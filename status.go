@@ -42,7 +42,7 @@ func connect(ctx context.Context, cfg *config.Config, src config.Source) (Status
 		return st, nil, classify(ctx, err, CodeServerUnreachable)
 	}
 	st.ServerVersion = hb.System.Version
-	st.Snapshots = hb.SaveSync.Snapshots
+	st.Snapshots = hb.Snapshots()
 	if err := hb.RequireSnapshots(); err != nil {
 		return st, nil, newError(CodeServerTooOld, err)
 	}

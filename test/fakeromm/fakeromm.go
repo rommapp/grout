@@ -341,8 +341,10 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 	case "/api/heartbeat":
 		f.mu.Lock()
 		body := map[string]any{
-			"SYSTEM":    map[string]any{"VERSION": f.version},
-			"SAVE_SYNC": map[string]any{"SNAPSHOTS": f.snapshots},
+			"SYSTEM": map[string]any{"VERSION": f.version},
+		}
+		if f.snapshots {
+			body["SAVE_SYNC"] = map[string]any{"SNAPSHOT_RETENTION": 10, "SNAPSHOT_BRANCH_LIFETIME_DAYS": 30}
 		}
 		f.mu.Unlock()
 		writeJSON(w, body)

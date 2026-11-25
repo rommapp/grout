@@ -11,9 +11,16 @@ type Heartbeat struct {
 	System struct {
 		Version string `json:"VERSION"`
 	} `json:"SYSTEM"`
-	SaveSync struct {
-		Snapshots bool `json:"SNAPSHOTS"`
-	} `json:"SAVE_SYNC"`
+	SaveSync *SaveSync `json:"SAVE_SYNC"`
+}
+
+type SaveSync struct {
+	SnapshotRetention          int `json:"SNAPSHOT_RETENTION"`
+	SnapshotBranchLifetimeDays int `json:"SNAPSHOT_BRANCH_LIFETIME_DAYS"`
+}
+
+func (h Heartbeat) Snapshots() bool {
+	return h.SaveSync != nil
 }
 
 func (c *Client) Heartbeat(ctx context.Context) (Heartbeat, error) {
@@ -23,7 +30,7 @@ func (c *Client) Heartbeat(ctx context.Context) (Heartbeat, error) {
 }
 
 func (h Heartbeat) RequireSnapshots() error {
-	if !h.SaveSync.Snapshots {
+	if !h.Snapshots() {
 		return ErrServerTooOld
 	}
 	return nil
