@@ -1,0 +1,80 @@
+package savesync
+
+type Action string
+
+const (
+	ActionNothing  Action = "nothing"
+	ActionPush     Action = "push"
+	ActionAdopt    Action = "adopt"
+	ActionDownload Action = "download"
+	ActionConflict Action = "conflict"
+)
+
+func Actions() []Action {
+	return []Action{ActionNothing, ActionPush, ActionAdopt, ActionDownload, ActionConflict}
+}
+
+type Reason string
+
+const (
+	ReasonNothingNoSave             Reason = "nothing-no-save"
+	ReasonNothingUpToDate           Reason = "nothing-up-to-date"
+	ReasonPushEmptyChannel          Reason = "push-empty-channel"
+	ReasonPushLocalChanged          Reason = "push-local-changed"
+	ReasonAdoptMatchesCurrent       Reason = "adopt-matches-current"
+	ReasonDownloadFirstSync         Reason = "download-first-sync"
+	ReasonDownloadLocalMissing      Reason = "download-local-missing"
+	ReasonDownloadServerAhead       Reason = "download-server-ahead"
+	ReasonConflictFirstSync         Reason = "conflict-first-sync"
+	ReasonConflictBothChanged       Reason = "conflict-both-changed"
+	ReasonConflictMoved             Reason = "conflict-moved"
+	ReasonConflictMovedFromOlder    Reason = "conflict-moved-from-older"
+	ReasonConflictHardcoreDowngrade Reason = "conflict-hardcore-downgrade"
+)
+
+type reasonInfo struct {
+	reason      Reason
+	action      Action
+	description string
+}
+
+var reasons = []reasonInfo{
+	{ReasonNothingNoSave, ActionNothing, "The channel has no current and the device has no save."},
+	{ReasonNothingUpToDate, ActionNothing, "The device holds the current and its save is unchanged."},
+	{ReasonPushEmptyChannel, ActionPush, "The channel has no current; the device's save becomes it."},
+	{ReasonPushLocalChanged, ActionPush, "The device holds the current and its save changed since."},
+	{ReasonAdoptMatchesCurrent, ActionAdopt, "First sync on this device; its save already equals the current."},
+	{ReasonDownloadFirstSync, ActionDownload, "First sync on this device, which has no save."},
+	{ReasonDownloadLocalMissing, ActionDownload, "The device holds the current but its save is gone."},
+	{ReasonDownloadServerAhead, ActionDownload, "The channel moved on and the device's save is unchanged."},
+	{ReasonConflictFirstSync, ActionConflict, "First sync on this device; its save differs from the current."},
+	{ReasonConflictBothChanged, ActionConflict, "The channel moved on and the device's save changed too."},
+	{ReasonConflictMoved, ActionConflict, "A push lost a race: the channel moved on from the current it expected."},
+	{ReasonConflictMovedFromOlder, ActionConflict, "A push lost a race: it built on a snapshot older than the current it expected."},
+	{ReasonConflictHardcoreDowngrade, ActionConflict, "A softcore save would replace a hardcore current."},
+}
+
+func Reasons() []Reason {
+	out := make([]Reason, len(reasons))
+	for i, r := range reasons {
+		out[i] = r.reason
+	}
+	return out
+}
+
+func (r Reason) info() reasonInfo {
+	for _, i := range reasons {
+		if i.reason == r {
+			return i
+		}
+	}
+	return reasonInfo{}
+}
+
+func (r Reason) Description() string {
+	return r.info().description
+}
+
+func (r Reason) Action() Action {
+	return r.info().action
+}
