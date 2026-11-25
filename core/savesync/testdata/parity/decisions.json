@@ -1,0 +1,92 @@
+[
+  {
+    "name": "empty channel, local save",
+    "rule": "Agreed rules / Decisions",
+    "source": "https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotDecision.kt#L18-L51",
+    "local": {"content": "aa", "identity": "aa"},
+    "action": "push"
+  },
+  {
+    "name": "empty channel, no local save",
+    "rule": "Agreed rules / Decisions",
+    "source": "https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotDecision.kt#L18-L51",
+    "held": {"id": 4, "save": {"content": "aa", "identity": "aa"}},
+    "action": "nothing"
+  },
+  {
+    "name": "nothing held, no local save",
+    "rule": "Agreed rules / Decisions",
+    "source": "https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotDecision.kt#L18-L51",
+    "current": {"id": 5, "save": {"content": "aa", "identity": "aa"}},
+    "action": "download"
+  },
+  {
+    "name": "nothing held, local equals current",
+    "rule": "Agreed rules / Decisions",
+    "source": "https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotDecision.kt#L18-L51",
+    "current": {"id": 5, "save": {"content": "aa", "identity": "aa"}},
+    "local": {"content": "aa", "identity": "aa"},
+    "action": "adopt"
+  },
+  {
+    "name": "nothing held, local equals current by identity only",
+    "rule": "Open disagreements / O4",
+    "source": "https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/snapshots/hashing.py#L18-L41",
+    "current": {"id": 5, "save": {"content": "cc", "identity": "aa"}},
+    "local": {"content": "dd", "identity": "aa"},
+    "action": "adopt"
+  },
+  {
+    "name": "nothing held, local differs",
+    "rule": "Agreed rules / Decisions",
+    "source": "https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotDecision.kt#L18-L51",
+    "current": {"id": 5, "save": {"content": "aa", "identity": "aa"}},
+    "local": {"content": "bb", "identity": "bb"},
+    "action": "conflict"
+  },
+  {
+    "name": "holds current, unchanged",
+    "rule": "Agreed rules / Decisions",
+    "source": "https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotDecision.kt#L18-L51",
+    "held": {"id": 5, "save": {"content": "aa", "identity": "aa"}},
+    "current": {"id": 5, "save": {"content": "aa", "identity": "aa"}},
+    "local": {"content": "aa", "identity": "aa"},
+    "action": "nothing"
+  },
+  {
+    "name": "holds current, only the clock changed",
+    "rule": "Agreed rules / Hashing",
+    "source": "https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/snapshots/hashing.py#L18-L41",
+    "held": {"id": 5, "save": {"content": "aa", "identity": "ii"}},
+    "current": {"id": 5, "save": {"content": "aa", "identity": "ii"}},
+    "local": {"content": "cc", "identity": "ii"},
+    "action": "nothing"
+  },
+  {
+    "name": "holds current, changed",
+    "rule": "Agreed rules / Decisions",
+    "source": "https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotDecision.kt#L18-L51",
+    "held": {"id": 5, "save": {"content": "aa", "identity": "aa"}},
+    "current": {"id": 5, "save": {"content": "aa", "identity": "aa"}},
+    "local": {"content": "bb", "identity": "bb"},
+    "action": "push"
+  },
+  {
+    "name": "holds an older snapshot, unchanged",
+    "rule": "Agreed rules / Decisions",
+    "source": "https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotDecision.kt#L18-L51",
+    "held": {"id": 4, "save": {"content": "aa", "identity": "aa"}},
+    "current": {"id": 5, "save": {"content": "bb", "identity": "bb"}},
+    "local": {"content": "aa", "identity": "aa"},
+    "action": "download"
+  },
+  {
+    "name": "holds an older snapshot, changed",
+    "rule": "Agreed rules / Decisions",
+    "source": "https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotDecision.kt#L18-L51",
+    "held": {"id": 4, "save": {"content": "aa", "identity": "aa"}},
+    "current": {"id": 5, "save": {"content": "bb", "identity": "bb"}},
+    "local": {"content": "cc", "identity": "cc"},
+    "action": "conflict"
+  }
+]

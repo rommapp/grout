@@ -34,6 +34,18 @@ tasks:
       - go run ./tools/gen-firmware-matrix -check
     silent: true
 
+  sync-reasons:
+    desc: Regenerate docs/contributing/sync-reasons.md from the reason codes
+    cmds:
+      - go run ./tools/gen-sync-reasons
+    silent: true
+
+  check-sync-reasons:
+    desc: Fail when docs/contributing/sync-reasons.md is stale
+    cmds:
+      - go run ./tools/gen-sync-reasons -check
+    silent: true
+
   mkroot:
     desc: Build a mock root for a firmware (pass --firmware <id> <dir>)
     cmds:

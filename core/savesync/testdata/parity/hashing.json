@@ -1,0 +1,56 @@
+[
+  {
+    "name": "plain file",
+    "rule": "Agreed rules / Hashing",
+    "source": "https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/filesystem/assets_handler.py#L223-L263",
+    "members": [{"name": "Game.srm", "data": "abc"}],
+    "shape": "SINGLE",
+    "content": "900150983cd24fb0d6963f7d28e17f72",
+    "identity": "900150983cd24fb0d6963f7d28e17f72"
+  },
+  {
+    "name": "empty file",
+    "rule": "Agreed rules / Hashing",
+    "source": "https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/filesystem/assets_handler.py#L223-L263",
+    "members": [{"name": "Game.srm", "data": ""}],
+    "shape": "SINGLE",
+    "content": "d41d8cd98f00b204e9800998ecf8427e",
+    "identity": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  {
+    "name": "save with a clock",
+    "rule": "Agreed rules / Hashing",
+    "source": "https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/snapshots/hashing.py#L18-L41",
+    "members": [{"name": "save.sram", "data": "abc"}, {"name": "clock.rtc", "data": "x"}],
+    "shape": "MULTI",
+    "content": "96cf2f4aa4cff4a47e01cc25e355c5a6",
+    "identity": "900150983cd24fb0d6963f7d28e17f72"
+  },
+  {
+    "name": "names sort by byte order",
+    "rule": "Agreed rules / Hashing",
+    "source": "https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/SaveArchiver.kt#L966-L993",
+    "members": [{"name": "a.srm", "data": "x"}, {"name": "B.srm", "data": "abc"}],
+    "shape": "MULTI",
+    "content": "717507852736eb07aa364e48d38e07bd",
+    "identity": "717507852736eb07aa364e48d38e07bd"
+  },
+  {
+    "name": "only clock members",
+    "rule": "Agreed rules / Hashing",
+    "source": "https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/snapshots/hashing.py#L18-L41",
+    "members": [{"name": "a.rtc", "data": "1"}, {"name": "b.rtc", "data": "2"}],
+    "shape": "MULTI",
+    "content": "9d94fb838d06c0ab30bb214d5b254d77",
+    "identity": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  {
+    "name": "folder save",
+    "rule": "Agreed rules / Hashing",
+    "source": "https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/SaveArchiver.kt#L966-L993",
+    "members": [{"name": "SLUS-20152/data.bin", "data": "abc"}, {"name": "SLUS-20152/icon.sys", "data": "x"}],
+    "shape": "FOLDER",
+    "content": "5e81eefb5dfb904323a5a43ff766026f",
+    "identity": "5e81eefb5dfb904323a5a43ff766026f"
+  }
+]

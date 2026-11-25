@@ -1,0 +1,50 @@
+[
+  {
+    "name": "created",
+    "rule": "Agreed rules / Push",
+    "source": "https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/endpoints/snapshots.py#L572-L594",
+    "status": 201,
+    "body": {"id": 12, "digest": "sha256:ab", "kind": "channel", "is_hardcore": false, "created_at": "2026-11-24T12:00:00Z", "save": null},
+    "kind": "written"
+  },
+  {
+    "name": "matched the current",
+    "rule": "Agreed rules / Push",
+    "source": "https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/endpoints/snapshots.py#L572-L594",
+    "status": 200,
+    "body": {"id": 9, "digest": "sha256:ab", "kind": "channel", "is_hardcore": false, "created_at": "2026-11-24T12:00:00Z", "save": null},
+    "kind": "unchanged"
+  },
+  {
+    "name": "parts missing",
+    "rule": "Agreed rules / Push",
+    "source": "https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotPusher.kt#L41-L62",
+    "status": 400,
+    "body": {"missing": ["save"]},
+    "kind": "missing"
+  },
+  {
+    "name": "parent not found",
+    "rule": "Agreed rules / Push",
+    "source": "https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotPusher.kt#L114-L124",
+    "status": 404,
+    "body": {"detail": "Parent snapshot not found"},
+    "kind": "parent_not_found"
+  },
+  {
+    "name": "lost a race",
+    "rule": "Agreed rules / Push",
+    "source": "https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/endpoints/snapshots.py#L572-L594",
+    "status": 409,
+    "body": {"current": {"id": 9, "digest": "sha256:cd", "kind": "channel", "is_hardcore": false, "created_at": "2026-11-24T12:00:00Z", "save": null}, "branch": {"id": 13, "digest": "sha256:ef", "kind": "branch", "is_hardcore": false, "created_at": "2026-11-24T12:01:00Z", "save": null}, "reason": "moved"},
+    "kind": "moved"
+  },
+  {
+    "name": "hardcore downgrade",
+    "rule": "Agreed rules / Push",
+    "source": "https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/endpoints/snapshots.py#L572-L594",
+    "status": 409,
+    "body": {"hardcore_downgrade": true},
+    "kind": "hardcore_downgrade"
+  }
+]

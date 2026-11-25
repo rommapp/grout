@@ -62,6 +62,7 @@ nav = [
     { "Unverified Platform Mappings" = "platforms/unverified.md" },
     { "State Machine Reference" = "contributing/state-machine.md" },
     { "Save Sync Parity" = "contributing/save-sync-parity.md" },
+    { "Sync Reason Codes" = "contributing/sync-reasons.md" },
     { "Kudos" = "contributing/kudos.md" },
   ] },
   { "FAQ" = "usage/faq.md" },

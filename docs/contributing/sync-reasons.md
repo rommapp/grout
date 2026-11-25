@@ -1,0 +1,41 @@
+# Sync reason codes
+
+Every save sync decision returns one of these reason codes.
+
+## nothing
+
+| Code | Meaning |
+|---|---|
+| `nothing-no-save` | The channel has no current and the device has no save. |
+| `nothing-up-to-date` | The device holds the current and its save is unchanged. |
+
+## push
+
+| Code | Meaning |
+|---|---|
+| `push-empty-channel` | The channel has no current; the device's save becomes it. |
+| `push-local-changed` | The device holds the current and its save changed since. |
+
+## adopt
+
+| Code | Meaning |
+|---|---|
+| `adopt-matches-current` | First sync on this device; its save already equals the current. |
+
+## download
+
+| Code | Meaning |
+|---|---|
+| `download-first-sync` | First sync on this device, which has no save. |
+| `download-local-missing` | The device holds the current but its save is gone. |
+| `download-server-ahead` | The channel moved on and the device's save is unchanged. |
+
+## conflict
+
+| Code | Meaning |
+|---|---|
+| `conflict-first-sync` | First sync on this device; its save differs from the current. |
+| `conflict-both-changed` | The channel moved on and the device's save changed too. |
+| `conflict-moved` | A push lost a race: the channel moved on from the current it expected. |
+| `conflict-moved-from-older` | A push lost a race: it built on a snapshot older than the current it expected. |
+| `conflict-hardcore-downgrade` | A softcore save would replace a hardcore current. |

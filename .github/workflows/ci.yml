@@ -53,6 +53,9 @@ jobs:
       - name: Firmware matrix is current
         run: go run ./tools/gen-firmware-matrix -check
 
+      - name: Sync reason codes are current
+        run: go run ./tools/gen-sync-reasons -check
+
   test:
     name: Build and test
     runs-on: ubuntu-latest
