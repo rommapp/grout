@@ -1,0 +1,146 @@
+package romm
+
+import (
+	"encoding/json"
+	"errors"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+const snapshotJSON = `{"id":ID,"digest":"sha256:ab","kind":"KIND","parent_snapshot_id":null,"channel_id":"0b6f9c1e-2f0a-4c55-9d1f-3a6e1c2b4d5f","author_user_id":1,"device":{"id":"d1","name":"Pocket","client":"grout","is_own":true},"emulator":null,"rom_id":4,"rom_sha1":null,"save_target":null,"is_hardcore":false,"is_pinned":false,"pin_count":0,"is_public":false,"created_at":"2026-11-24T12:00:00Z","held_by":[],"save":{"id":3,"file_name":"Game [2026-11-24_12-00-00-000].srm","file_size_bytes":3,"content_hash":"900150983cd24fb0d6963f7d28e17f72","identity_hash":"900150983cd24fb0d6963f7d28e17f72","shape":"SINGLE","format":"native","emulator":null,"emulator_version":null,"core":null,"core_version":null,"download_path":"/api/saves/3/content?timestamp=1&name=Game.srm","screenshot":null},"states":{},"thumbnail":null}`
+
+func snap(id int, kind string) string {
+	return strings.NewReplacer("ID", strconv.Itoa(id), "KIND", kind).Replace(snapshotJSON)
+}
+
+func TestManifestAlwaysSendsExpectedAndNeverParentOrStates(t *testing.T) {
+	m := Manifest{RomFileID: 7, ChannelID: "0b6f9c1e-2f0a-4c55-9d1f-3a6e1c2b4d5f", Label: "default",
+		Save: &ManifestSave{Hash: "900150983cd24fb0d6963f7d28e17f72", Shape: ShapeSingle, Format: FormatNative}}
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for _, want := range []string{`"expected_current_id":null`, `"rom_file_id":7`, `"label":"default"`,
+		`"save":{"hash":"900150983cd24fb0d6963f7d28e17f72","shape":"SINGLE","format":"native"}`, `"is_hardcore":false`} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("%s missing %s", s, want)
+		}
+	}
+	for _, absent := range []string{"parent_snapshot_id", "states", "approve_hardcore_downgrade"} {
+		if strings.Contains(s, absent) {
+			t.Fatalf("%s has %s", s, absent)
+		}
+	}
+	id := 42
+	m.ExpectedCurrentID = &id
+	b, _ = json.Marshal(m)
+	if !strings.Contains(string(b), `"expected_current_id":42`) {
+		t.Fatal(string(b))
+	}
+}
+
+func TestParsePushResponse(t *testing.T) {
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		kind   PushKind
+		check  func(t *testing.T, r PushResult)
+	}{
+		{"written", 201, snap(12, "channel"), PushWritten, func(t *testing.T, r PushResult) {
+			if r.Snapshot == nil || r.Snapshot.ID != 12 || r.Snapshot.Save == nil || r.Snapshot.Save.Shape != ShapeSingle {
+				t.Fatalf("%+v", r.Snapshot)
+			}
+		}},
+		{"unchanged", 200, snap(9, "channel"), PushUnchanged, func(t *testing.T, r PushResult) {
+			if r.Snapshot == nil || r.Snapshot.ID != 9 {
+				t.Fatalf("%+v", r.Snapshot)
+			}
+		}},
+		{"missing", 400, `{"missing":["save"]}`, PushMissing, func(t *testing.T, r PushResult) {
+			if len(r.Missing) != 1 || r.Missing[0] != "save" {
+				t.Fatalf("%v", r.Missing)
+			}
+		}},
+		{"parent not found", 404, `{"detail":"Parent snapshot not found"}`, PushParentNotFound, nil},
+		{"moved from older", 409, `{"current":` + snap(9, "channel") + `,"branch":` + snap(13, "branch") + `,"reason":"moved_from_older"}`, PushMoved, func(t *testing.T, r PushResult) {
+			if r.Current == nil || r.Current.ID != 9 || r.Snapshot == nil || r.Snapshot.ID != 13 || r.Reason != ReasonMovedFromOlder {
+				t.Fatalf("%+v", r)
+			}
+		}},
+		{"moved onto empty", 409, `{"current":null,"branch":` + snap(13, "branch") + `,"reason":"moved"}`, PushMoved, func(t *testing.T, r PushResult) {
+			if r.Current != nil || r.Reason != ReasonMoved {
+				t.Fatalf("%+v", r)
+			}
+		}},
+		{"hardcore downgrade", 409, `{"hardcore_downgrade":true}`, PushHardcoreDowngrade, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r, err := ParsePushResponse(c.status, []byte(c.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Kind != c.kind {
+				t.Fatalf("kind = %s", r.Kind)
+			}
+			if c.check != nil {
+				c.check(t, r)
+			}
+		})
+	}
+}
+
+func TestParsePushUnknownIsStatusError(t *testing.T) {
+	cases := []struct {
+		status int
+		body   string
+	}{
+		{409, `{"detail":"x"}`},
+		{409, `{"hardcore_downgrade":false}`},
+		{409, `{"current":null,"branch":` + snap(13, "branch") + `,"reason":"sideways"}`},
+		{400, `{"detail":"bad"}`},
+		{400, `{"missing":[]}`},
+		{404, `{"detail":"ROM file not found"}`},
+		{422, `{"save":"nope"}`},
+		{500, ``},
+	}
+	for _, c := range cases {
+		_, err := ParsePushResponse(c.status, []byte(c.body))
+		var se *StatusError
+		if !errors.As(err, &se) || se.Code != c.status {
+			t.Fatalf("%d %s: err = %v", c.status, c.body, err)
+		}
+	}
+}
+
+func TestChannelDecodes(t *testing.T) {
+	body := `{"id":"0b6f9c1e-2f0a-4c55-9d1f-3a6e1c2b4d5f","label":"default","is_public":false,"is_hardcore":true,"is_own":true,"owner_username":"me","current_snapshot_id":12,"rom_id":4,"rom_file_id":31,"created_at":"2026-11-20T10:00:00Z","updated_at":"2026-11-24T12:00:00Z","current":` + snap(12, "channel") + `,"snapshot_count":3}`
+	var c Channel
+	if err := json.Unmarshal([]byte(body), &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.ID != "0b6f9c1e-2f0a-4c55-9d1f-3a6e1c2b4d5f" || c.Label != "default" || !c.IsHardcore || !c.IsOwn ||
+		c.RomFileID == nil || *c.RomFileID != 31 || c.CurrentSnapshotID == nil || *c.CurrentSnapshotID != 12 {
+		t.Fatalf("%+v", c)
+	}
+	if c.Current == nil || c.Current.Save == nil {
+		t.Fatal("no current save")
+	}
+	s := c.Current.Save
+	if s.ContentHash != "900150983cd24fb0d6963f7d28e17f72" || s.IdentityHash != "900150983cd24fb0d6963f7d28e17f72" ||
+		s.Shape != ShapeSingle || s.Format != FormatNative || s.DownloadPath == "" {
+		t.Fatalf("%+v", s)
+	}
+	if c.Current.Device == nil || c.Current.Device.Name == nil || *c.Current.Device.Name != "Pocket" {
+		t.Fatalf("%+v", c.Current.Device)
+	}
+}
+
+func TestEnumListsAreComplete(t *testing.T) {
+	if len(SaveShapes()) != 3 || len(SaveFormats()) != 2 || len(SnapshotKinds()) != 3 || len(ConflictReasons()) != 2 || len(PushKinds()) != 6 {
+		t.Fatal("enum list sizes")
+	}
+}

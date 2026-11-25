@@ -144,3 +144,20 @@ func TestArtSourceMatchesV2(t *testing.T) {
 		}
 	}
 }
+
+func TestRomDetailChannelFileID(t *testing.T) {
+	var d RomDetail
+	if err := json.Unmarshal([]byte(`{"id":1,"channel_file_id":31}`), &d); err != nil {
+		t.Fatal(err)
+	}
+	if d.ChannelFileID == nil || *d.ChannelFileID != 31 {
+		t.Fatalf("channel file = %v", d.ChannelFileID)
+	}
+	var none RomDetail
+	if err := json.Unmarshal([]byte(`{"id":1}`), &none); err != nil {
+		t.Fatal(err)
+	}
+	if none.ChannelFileID != nil {
+		t.Fatalf("channel file = %v", *none.ChannelFileID)
+	}
+}

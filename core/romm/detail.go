@@ -67,6 +67,7 @@ type RomDetail struct {
 	PathManual        string           `json:"path_manual"`
 	URLManual         string           `json:"url_manual"`
 	SSMetadata        *SSMetadata      `json:"ss_metadata"`
+	ChannelFileID     *int             `json:"channel_file_id"`
 
 	client *Client
 }
