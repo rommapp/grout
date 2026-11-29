@@ -34,6 +34,18 @@ tasks:
       - go run ./tools/gen-firmware-matrix -check
     silent: true
 
+  emulators:
+    desc: Regenerate core/firmware/emulators.toml layouts from the linked sigil
+    cmds:
+      - go run ./tools/gen-emulators
+    silent: true
+
+  check-emulators:
+    desc: Fail when core/firmware/emulators.toml is stale against the linked sigil
+    cmds:
+      - go run ./tools/gen-emulators -check
+    silent: true
+
   sync-reasons:
     desc: Regenerate docs/contributing/sync-reasons.md from the reason codes
     cmds:

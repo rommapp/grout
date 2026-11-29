@@ -88,6 +88,9 @@ jobs:
       - name: Test
         run: go test ./... -race -cover
 
+      - name: Emulator catalog is current
+        run: go run ./tools/gen-emulators -check
+
   # A refactor that compiles on amd64 can still break a device target, and
   # every device grout runs on is arm.
   #
@@ -125,7 +128,8 @@ jobs:
             ./version \
             ./resources \
             ./tools/archcheck \
-            ./tools/gen-firmware-matrix
+            ./tools/gen-firmware-matrix \
+            ./tools/gen-emulators
 
   libgrout:
     name: Build libgrout
