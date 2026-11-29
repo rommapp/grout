@@ -6,6 +6,7 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,6 +17,19 @@ import (
 )
 
 var _ ident.Extractor = Sigil{}
+
+func TestSigilAtArgosyPin(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not on PATH")
+	}
+	out, err := exec.Command("git", "-C", "../../../third_party/argosy-sigil", "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head := strings.TrimSpace(string(out)); !strings.HasPrefix(head, "4d94424") {
+		t.Fatalf("sigil HEAD = %s, want 4d94424", head)
+	}
+}
 
 func TestVersionIsThePinnedRelease(t *testing.T) {
 	if got := (Sigil{}).Version(); got != "1.0.0" {
