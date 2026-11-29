@@ -97,7 +97,43 @@ func render(defs []*firmware.Definition) string {
 		header = append(header, cellText(d.ID))
 	}
 	writeTable(&b, header, platformRows(sorted))
+	writeEmulators(&b, sorted)
 	return b.String()
+}
+
+func writeEmulators(b *strings.Builder, defs []*firmware.Definition) {
+	b.WriteString("\n## Emulators\n")
+	var native []string
+	for _, d := range defs {
+		e := d.Emulators
+		if len(e.Entries) == 0 && e.Hook == "" {
+			native = append(native, cellText(d.Name))
+			continue
+		}
+		b.WriteString("\n### " + cellText(d.Name) + "\n\n")
+		if e.Hook != "" {
+			b.WriteString("Emulator hook: " + cellText(e.Hook) + "\n")
+		}
+		if len(e.Entries) == 0 {
+			continue
+		}
+		if e.Hook != "" {
+			b.WriteString("\n")
+		}
+		folders := make([]string, 0, len(e.Entries))
+		for k := range e.Entries {
+			folders = append(folders, k)
+		}
+		sort.Strings(folders)
+		rows := make([][]string, 0, len(folders))
+		for _, k := range folders {
+			rows = append(rows, []string{cellText(k), renderFact(d, e.Entries[k])})
+		}
+		writeTable(b, []string{"Folder", "Emulator"}, rows)
+	}
+	if len(native) > 0 {
+		b.WriteString("\nNative only: " + strings.Join(native, ", ") + ".\n")
+	}
 }
 
 func writeTable(b *strings.Builder, header []string, rows [][]string) {
@@ -198,6 +234,18 @@ func sections() []section {
 				}
 				return d.RetroArch.Overrides
 			})},
+			{"core options", factCell(func(d *firmware.Definition) *firmware.Fact {
+				if d.RetroArch == nil {
+					return nil
+				}
+				return d.RetroArch.CoreOptions
+			})},
+			{"settings hook", func(d *firmware.Definition) string {
+				if d.RetroArch == nil || d.RetroArch.SettingsHook == "" {
+					return ""
+				}
+				return "hook: " + cellText(d.RetroArch.SettingsHook)
+			}},
 		}},
 		{"Devices", []row{
 			{"default", func(d *firmware.Definition) string { return cellText(d.Devices.Default) }},
