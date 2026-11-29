@@ -163,7 +163,7 @@ func (f *Firmware) EmulatorFor(folder string) string {
 }
 
 func (f *Firmware) vars() map[string]string {
-	return map[string]string{"card": f.Card, "roms": f.Roms, "bios": f.Bios, "saves": f.Saves, "device": f.Device}
+	return map[string]string{"card": f.Card, "roms": f.Roms, "bios": f.Bios, "saves": f.Saves, "device": f.Device, "muos_rom_storage": f.Overrides.MuOSRomStorage}
 }
 
 func (f *Firmware) location(dir, source string, preferred bool, emulator string) SaveLocation {

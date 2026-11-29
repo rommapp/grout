@@ -42,6 +42,7 @@ type Registry struct {
 	Layout   map[string]LayoutHook
 	Exit     map[string]ExitHook
 	Emulator map[string]EmulatorHook
+	Settings map[string]SettingsHook
 }
 
 var hooks = Registry{

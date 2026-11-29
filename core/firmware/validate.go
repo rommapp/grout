@@ -311,6 +311,12 @@ func (v *validator) retroarch() {
 	if r.Overrides != nil {
 		v.fact("retroarch.overrides", *r.Overrides, factSpec{vars: vars})
 	}
+	if r.CoreOptions != nil {
+		v.fact("retroarch.core_options", *r.CoreOptions, factSpec{vars: vars})
+	}
+	if r.SettingsHook != "" {
+		v.nameHook("retroarch.settings_hook", r.SettingsHook, func(n string) bool { _, ok := v.reg.Settings[n]; return ok })
+	}
 }
 
 func (v *validator) platformSources() {

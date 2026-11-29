@@ -115,6 +115,7 @@ func (f *Firmware) checkTemplateEnv() error {
 	if r := d.RetroArch; r != nil {
 		addFact("retroarch.config", r.Config)
 		addFact("retroarch.overrides", r.Overrides)
+		addFact("retroarch.core_options", r.CoreOptions)
 	}
 	rows := f.Rows()
 	slugs := make([]string, 0, len(rows))

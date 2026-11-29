@@ -548,10 +548,7 @@ func TestValidatePackaging(t *testing.T) {
 
 func TestValidateRetroArch(t *testing.T) {
 	d := valid(t)
-	d.RetroArch = &struct {
-		Config    *Fact `toml:"config"`
-		Overrides *Fact `toml:"overrides"`
-	}{Config: &Fact{Value: "{card}/cfg", Src: "x"}, Overrides: &Fact{Value: "{bios}/ov", Src: "x"}}
+	d.RetroArch = &RetroArch{Config: &Fact{Value: "{card}/cfg", Src: "x"}, Overrides: &Fact{Value: "{bios}/ov", Src: "x"}}
 	if errs := check(d); len(errs) != 0 {
 		t.Fatal(errs)
 	}

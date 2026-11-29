@@ -138,6 +138,13 @@ func factValue(v any) (any, error) {
 	return nil, fmt.Errorf("fact value must be a string or an array of strings, got %T", v)
 }
 
+type RetroArch struct {
+	Config       *Fact  `toml:"config"`
+	Overrides    *Fact  `toml:"overrides"`
+	CoreOptions  *Fact  `toml:"core_options"`
+	SettingsHook string `toml:"settings_hook"`
+}
+
 type EmulatorTable struct {
 	Hook    string
 	Entries map[string]Fact
@@ -289,10 +296,7 @@ type Definition struct {
 
 	ExitActions []ExitAction `toml:"exit_actions"`
 
-	RetroArch *struct {
-		Config    *Fact `toml:"config"`
-		Overrides *Fact `toml:"overrides"`
-	} `toml:"retroarch"`
+	RetroArch *RetroArch `toml:"retroarch"`
 
 	Emulators EmulatorTable `toml:"emulators"`
 
