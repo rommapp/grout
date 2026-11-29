@@ -1,0 +1,158 @@
+package firmware
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/rommapp/grout/core/firmware/host"
+)
+
+func withEmulators(t *testing.T, table string) *Definition {
+	t.Helper()
+	return parseValid(t, validTOML+"\n[emulators]\n"+table+"\n")
+}
+
+func TestEmulatorsValid(t *testing.T) {
+	d := withEmulators(t, `GBA = { value = "gpsp", src = "sys/emu" }`)
+	if errs := check(d); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+}
+
+func TestEmulatorsUnknownID(t *testing.T) {
+	d := withEmulators(t, `GBA = { value = "PCSX-ReARMed", src = "sys/emu" }`)
+	wantErr(t, check(d), "emulators.GBA", `unknown emulator id "PCSX-ReARMed"`)
+}
+
+func TestEmulatorsUnknownFolder(t *testing.T) {
+	d := withEmulators(t, `Nope = { value = "gpsp", src = "sys/emu" }`)
+	wantErr(t, check(d), "emulators.Nope", "not a save folder of any platform")
+}
+
+func TestEmulatorsNeedSrcWhenUpstream(t *testing.T) {
+	d := withEmulators(t, `GBA = { value = "gpsp" }`)
+	wantErr(t, check(d), "emulators.GBA", "src is required")
+}
+
+func TestEmulatorsRejectArrayValue(t *testing.T) {
+	d := withEmulators(t, `GBA = { value = ["gpsp"], src = "sys/emu" }`)
+	wantErr(t, check(d), "emulators.GBA", "single string")
+}
+
+func TestEmulatorsRejectUnknownFactKey(t *testing.T) {
+	if _, err := Parse([]byte(validTOML + "\n[emulators]\nGBA = { value = \"gpsp\", src = \"x\", bogus = \"y\" }\n")); err == nil {
+		t.Fatal("unknown fact key accepted")
+	}
+}
+
+func TestEmulatorsBesideRomsKeyedByRomFolder(t *testing.T) {
+	src := strings.Replace(validTOML, `layout = { value = "per-emulator", src = "sys/f" }`, `layout = { value = "beside-roms", src = "sys/f" }`, 1)
+	src = strings.Replace(src, `saves = ["GBA"]`, `saves = []`, 1)
+	d := parseValid(t, src+"\n[emulators]\n\"Game Boy Advance (GBA)\" = { value = \"gpsp\", src = \"sys/emu\" }\n")
+	if errs := check(d); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	d = parseValid(t, src+"\n[emulators]\nGBA = { value = \"gpsp\", src = \"sys/emu\" }\n")
+	wantErr(t, check(d), "emulators.GBA", "not a ROM folder of any platform")
+}
+
+func TestEmulatorHookMustBeRegistered(t *testing.T) {
+	d := withEmulators(t, `emulator_hook = "fw_core"`)
+	if d.Emulators.Hook != "fw_core" || len(d.Emulators.Entries) != 0 {
+		t.Fatalf("%+v", d.Emulators)
+	}
+	wantErr(t, check(d), "emulators.emulator_hook", `unknown hook "fw_core"`)
+	reg := Registry{Emulator: map[string]EmulatorHook{"fw_core": nil}}
+	if errs := Validate(d, knownForTest, reg, fstest.MapFS{}); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+}
+
+func emuDef(extra string) string {
+	return locDef(extra) + `
+[emulators]
+GBA = { value = "gpsp" }
+PS = { value = "pcsx_rearmed" }
+`
+}
+
+func emulatorsOf(locs []SaveLocation) map[string]string {
+	out := map[string]string{}
+	for _, l := range locs {
+		out[l.Dir] = l.Emulator
+	}
+	return out
+}
+
+func TestSaveLocationsCarryEmulator(t *testing.T) {
+	f := locFirmware(t, emuDef(""), nil, Overrides{}, Registry{})
+	locs, _ := f.SaveLocations("gba", "/mnt/SDCARD/Roms/Game Boy Advance (GBA)/x.gba")
+	want := map[string]string{"/mnt/SDCARD/Saves/GBA": "gpsp", "/mnt/SDCARD/Saves/MGBA": ""}
+	if got := emulatorsOf(locs); !reflect.DeepEqual(got, want) {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestSaveLocationsBesideRomsEmulatorByRomFolder(t *testing.T) {
+	def := replaceOnce(locDef(""), `value = "per-emulator"`, `value = "beside-roms"`) + `
+[emulators]
+"Game Boy Advance (GBA)" = { value = "gpsp" }
+`
+	f := locFirmware(t, def, nil, Overrides{}, Registry{})
+	locs, _ := f.SaveLocations("gba", "/mnt/SDCARD/Roms/Game Boy Advance (GBA)/x.gba")
+	if len(locs) != 1 || locs[0].Emulator != "gpsp" {
+		t.Fatalf("%+v", locs)
+	}
+}
+
+func TestOverrideFolderKeepsReplacedEmulator(t *testing.T) {
+	files := fstest.MapFS{"mnt/SDCARD/Saves/Custom/keep": {}, "mnt/SDCARD/Saves/PS/keep": {}}
+	f := locFirmware(t, emuDef(""), files, Overrides{SaveFolders: map[string]string{"gba": "Custom"}}, Registry{})
+	locs, _ := f.SaveLocations("gba", "/mnt/SDCARD/Roms/Game Boy Advance (GBA)/x.gba")
+	if locs[0].Source != "override" || locs[0].Emulator != "gpsp" {
+		t.Fatalf("%+v", locs[0])
+	}
+	f = locFirmware(t, emuDef(""), files, Overrides{SaveFolders: map[string]string{"gba": "PS"}}, Registry{})
+	locs, _ = f.SaveLocations("gba", "/mnt/SDCARD/Roms/Game Boy Advance (GBA)/x.gba")
+	if locs[0].Source != "override" || locs[0].Emulator != "pcsx_rearmed" {
+		t.Fatalf("%+v", locs[0])
+	}
+}
+
+func TestHookFolderUnknownCoreIsNative(t *testing.T) {
+	reg := Registry{Folders: map[string]FoldersHook{
+		"extra": func(h host.Host, romFolder string) ([]ExtraFolder, bool) {
+			return []ExtraFolder{{Dir: "X", Emulator: "not_a_core"}, {Dir: "Y", Emulator: "pcsx_rearmed"}}, false
+		},
+	}}
+	f := locFirmware(t, emuDef(`extra_folders_hook = "extra"`), nil, Overrides{}, reg)
+	locs, _ := f.SaveLocations("psx", "/mnt/SDCARD/Roms/Sony PlayStation (PS)/x.cue")
+	got := emulatorsOf(locs)
+	if got["/mnt/SDCARD/Saves/X"] != "" || got["/mnt/SDCARD/Saves/Y"] != "pcsx_rearmed" {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestEmulatorHookWins(t *testing.T) {
+	var id string
+	var ok bool
+	var gotFolder string
+	reg := Registry{Emulator: map[string]EmulatorHook{
+		"core": func(h host.Host, vars map[string]string, folder string) (string, bool) {
+			gotFolder = folder
+			return id, ok
+		},
+	}}
+	def := emuDef("") + "emulator_hook = \"core\"\n"
+	f := locFirmware(t, def, nil, Overrides{}, reg)
+	id, ok = "snes9x", true
+	if got := f.EmulatorFor("GBA"); got != "snes9x" || gotFolder != "GBA" {
+		t.Fatalf("%q %q", got, gotFolder)
+	}
+	id, ok = "", false
+	if got := f.EmulatorFor("GBA"); got != "gpsp" {
+		t.Fatalf("%q", got)
+	}
+}

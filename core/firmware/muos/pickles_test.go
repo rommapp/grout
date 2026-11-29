@@ -4,7 +4,32 @@ import (
 	"path"
 	"slices"
 	"testing"
+
+	"github.com/rommapp/grout/core/firmware/host"
 )
+
+func picklesDirs(h host.Host, romFolder string) ([]string, bool) {
+	folders, prefer := PicklesFolders(h, romFolder)
+	var dirs []string
+	for _, f := range folders {
+		dirs = append(dirs, f.Dir)
+	}
+	return dirs, prefer
+}
+
+func TestPicklesFoldersNameTheirCore(t *testing.T) {
+	h := mockHost(t)
+	put(h, gbaConfig, "pcsx_rearmed_libretro.so\nNintendo Game Boy Advance\nNintendo Game Boy Advance\n0\nmu-pcsx_rearmed")
+	folders, _ := PicklesFolders(h, "gba")
+	if len(folders) == 0 || folders[0] != (host.Folder{Dir: "../pickles/sram/pcsx_rearmed/gba", Emulator: "pcsx_rearmed"}) {
+		t.Fatalf("folders = %+v", folders)
+	}
+	for _, f := range folders {
+		if path.Base(path.Dir(f.Dir)) != f.Emulator {
+			t.Errorf("%+v: emulator is not the core folder", f)
+		}
+	}
+}
 
 const gbaConfig = "/opt/muos/share/info/content/gba/core.cfg"
 
@@ -12,7 +37,7 @@ func TestPicklesFoldersAssignedToPickles(t *testing.T) {
 	h := mockHost(t)
 	put(h, gbaConfig, "gpsp_libretro.so\nNintendo Game Boy Advance\nNintendo Game Boy Advance\n0\nmu-gpsp")
 
-	folders, prefer := PicklesFolders(h, "gba")
+	folders, prefer := picklesDirs(h, "gba")
 	if !prefer {
 		t.Error("a folder on Pickles should prefer the Pickles folder")
 	}
@@ -30,7 +55,7 @@ func TestPicklesFoldersAssignedToRetroArch(t *testing.T) {
 	h := mockHost(t)
 	put(h, gbaConfig, "mgba_libretro.so\nNintendo Game Boy Advance\nNintendo Game Boy Advance\n0\nmgba")
 
-	folders, prefer := PicklesFolders(h, "gba")
+	folders, prefer := picklesDirs(h, "gba")
 	if prefer {
 		t.Error("a folder on RetroArch should not prefer Pickles")
 	}
@@ -43,7 +68,7 @@ func TestPicklesFoldersTagIsCaseInsensitive(t *testing.T) {
 	h := mockHost(t)
 	put(h, gbaConfig, "gpsp_libretro.so\nNintendo Game Boy Advance\nNintendo Game Boy Advance\n0\nMU-gpsp")
 
-	if _, prefer := PicklesFolders(h, "gba"); !prefer {
+	if _, prefer := picklesDirs(h, "gba"); !prefer {
 		t.Error("an upper case mu- tag is still Pickles")
 	}
 }
@@ -51,7 +76,7 @@ func TestPicklesFoldersTagIsCaseInsensitive(t *testing.T) {
 func TestPicklesFoldersUnassignedFolderDefaultsToPickles(t *testing.T) {
 	h := mockHost(t)
 
-	folders, prefer := PicklesFolders(h, "Game Boy-Advance")
+	folders, prefer := picklesDirs(h, "Game Boy-Advance")
 	if !prefer || len(folders) == 0 || folders[0] != "../pickles/sram/mgba/Game Boy-Advance" {
 		t.Errorf("folders = %v prefer=%v, want the default core under Pickles", folders, prefer)
 	}
@@ -60,7 +85,7 @@ func TestPicklesFoldersUnassignedFolderDefaultsToPickles(t *testing.T) {
 func TestPicklesFoldersUnassignedExternalSystem(t *testing.T) {
 	h := mockHost(t)
 
-	folders, prefer := PicklesFolders(h, "nds")
+	folders, prefer := picklesDirs(h, "nds")
 	if prefer {
 		t.Error("a system whose default runtime is external should not prefer Pickles")
 	}
@@ -74,7 +99,7 @@ func TestPicklesFoldersShortConfigIsUnassigned(t *testing.T) {
 	h := mockHost(t)
 	put(h, gbaConfig, "gpsp_libretro.so\nNintendo Game Boy Advance\n")
 
-	folders, prefer := PicklesFolders(h, "gba")
+	folders, prefer := picklesDirs(h, "gba")
 	if !prefer || len(folders) == 0 || folders[0] != "../pickles/sram/mgba/gba" {
 		t.Errorf("folders = %v prefer=%v, want the default core", folders, prefer)
 	}
@@ -86,7 +111,7 @@ func TestPicklesFoldersUserManifestWins(t *testing.T) {
 	put(h, "/run/muos/storage/info/manifest/core.json",
 		`{"Nintendo Game Boy Advance": {"default": "gpsp", "libretro": {"gpsp": {"core": "gpsp_libretro.so"}}}}`)
 
-	folders, _ := PicklesFolders(h, "gba")
+	folders, _ := picklesDirs(h, "gba")
 	if !slices.Equal(folders, []string{"../pickles/sram/gpsp/gba"}) {
 		t.Errorf("folders = %v, want only the user's default", folders)
 	}
@@ -97,7 +122,7 @@ func TestPicklesFoldersBrokenUserManifestFallsBack(t *testing.T) {
 	remove(h, gbaConfig)
 	put(h, "/run/muos/storage/info/manifest/core.json", "{not json")
 
-	folders, prefer := PicklesFolders(h, "gba")
+	folders, prefer := picklesDirs(h, "gba")
 	if !prefer || len(folders) == 0 || folders[0] != "../pickles/sram/mgba/gba" {
 		t.Errorf("folders = %v prefer=%v, want the bundled manifest", folders, prefer)
 	}
@@ -122,7 +147,7 @@ func TestPicklesFoldersMockFixture(t *testing.T) {
 	if !prefer || len(folders) == 0 {
 		t.Fatalf("folders = %v prefer=%v, want the mock's Pickles assignment", folders, prefer)
 	}
-	if got, want := path.Join("/run/muos/storage/save", folders[0]), "/run/muos/storage/pickles/sram/mgba/gba"; got != want {
+	if got, want := path.Join("/run/muos/storage/save", folders[0].Dir), "/run/muos/storage/pickles/sram/mgba/gba"; got != want {
 		t.Errorf("save path = %q, want %q", got, want)
 	}
 }

@@ -25,6 +25,9 @@ func Parse(data []byte) (*Definition, error) {
 	un := md.Undecoded()
 	var keys []string
 	for _, k := range un {
+		if len(k) > 1 && k[0] == "emulators" {
+			continue
+		}
 		if len(k) > 1 && factKeys[k[len(k)-1]] && factPaths[k[:len(k)-1].String()] {
 			continue
 		}

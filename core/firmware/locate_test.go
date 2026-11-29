@@ -136,9 +136,9 @@ func TestSaveLocationsOverrideMissingIsDropped(t *testing.T) {
 func TestSaveLocationsPreferredHookLeads(t *testing.T) {
 	var gotFolder string
 	reg := Registry{Folders: map[string]FoldersHook{
-		"pref": func(h host.Host, romFolder string) ([]string, bool) {
+		"pref": func(h host.Host, romFolder string) ([]ExtraFolder, bool) {
 			gotFolder = romFolder
-			return []string{"../pickles/sram/mGBA/GBA"}, true
+			return []ExtraFolder{{Dir: "../pickles/sram/mGBA/GBA"}}, true
 		},
 	}}
 	files := fstest.MapFS{"mnt/SDCARD/Saves/Custom/keep": {}}
@@ -216,8 +216,8 @@ func TestSaveLocationsLabelHookGetsRelativeFolder(t *testing.T) {
 	reg := Registry{
 		Label: map[string]LabelHook{"lab": func(s string) string { got = append(got, s); return s }},
 		Folders: map[string]FoldersHook{
-			"pref": func(h host.Host, romFolder string) ([]string, bool) {
-				return []string{"../pickles/sram/mGBA/GBA"}, false
+			"pref": func(h host.Host, romFolder string) ([]ExtraFolder, bool) {
+				return []ExtraFolder{{Dir: "../pickles/sram/mGBA/GBA"}}, false
 			},
 		},
 	}

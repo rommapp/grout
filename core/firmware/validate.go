@@ -61,6 +61,7 @@ func validate(v *validator) []error {
 	v.retroarch()
 	v.platformSources()
 	v.platforms()
+	v.emulators()
 	v.devices()
 	if !v.host {
 		v.packaging()
@@ -146,6 +147,49 @@ func (v *validator) paths() {
 		for i, leaf := range leaves(p.Saves) {
 			if leaf.String() == "{roms}" {
 				v.errorf("%s: {roms} requires saves.layout = \"beside-roms\"", leafPath("paths.saves", p.Saves, i))
+			}
+		}
+	}
+}
+
+func (v *validator) emulators() {
+	e := v.d.Emulators
+	if e.Hook != "" {
+		v.nameHook("emulators."+emulatorHookKey, e.Hook, func(n string) bool { _, ok := v.reg.Emulator[n]; return ok })
+	}
+	if len(e.Entries) == 0 {
+		return
+	}
+	catalog, err := KnownEmulators()
+	if err != nil {
+		v.errorf("emulators: %v", err)
+		return
+	}
+	beside := v.beside()
+	folders := map[string]bool{}
+	for _, row := range v.d.Platforms {
+		list := row.Saves
+		if beside {
+			list = row.Roms
+		}
+		for _, f := range list {
+			folders[f] = true
+		}
+	}
+	for _, key := range sortedKeys(e.Entries) {
+		path := "emulators." + key
+		if !folders[key] {
+			if beside {
+				v.errorf("%s: not a ROM folder of any platform", path)
+			} else {
+				v.errorf("%s: not a save folder of any platform", path)
+			}
+		}
+		fact := e.Entries[key]
+		v.fact(path, fact, factSpec{literal: true})
+		for _, l := range leaves(fact) {
+			if id, ok := l.Value.(string); ok && !catalog.Known(id) {
+				v.errorf("%s: unknown emulator id %q", path, id)
 			}
 		}
 	}

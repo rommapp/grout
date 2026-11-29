@@ -67,6 +67,9 @@ func ResolveWith(d *Definition, h host.Host, ov Overrides, reg Registry) (*Firmw
 	if n := d.Saves.ExtraFoldersHook; n != "" && reg.Folders[n] == nil {
 		return nil, fmt.Errorf("saves.extra_folders_hook: folders hook %q is not registered", n)
 	}
+	if n := d.Emulators.Hook; n != "" && reg.Emulator[n] == nil {
+		return nil, fmt.Errorf("emulators.emulator_hook: emulator hook %q is not registered", n)
+	}
 	if n := d.Saves.LabelHook; n != "" && reg.Label[n] == nil {
 		return nil, fmt.Errorf("saves.label_hook: label hook %q is not registered", n)
 	}

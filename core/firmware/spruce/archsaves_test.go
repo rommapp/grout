@@ -12,12 +12,12 @@ func TestArchFolders(t *testing.T) {
 	for _, tc := range []struct {
 		romFolder string
 		arch      string
-		want      []string
+		want      []host.Folder
 	}{
-		{"PS", "32", []string{"PCSX-ReARMed-32"}},
-		{"PS", "64", []string{"PCSX-ReARMed-64"}},
-		{"FAKE08", "32", []string{"fake-08-32"}},
-		{"FAKE08", "64", []string{"fake-08-64"}},
+		{"PS", "32", []host.Folder{{Dir: "PCSX-ReARMed-32", Emulator: "pcsx_rearmed"}}},
+		{"PS", "64", []host.Folder{{Dir: "PCSX-ReARMed-64", Emulator: "pcsx_rearmed"}}},
+		{"FAKE08", "32", []host.Folder{{Dir: "fake-08-32", Emulator: "fake08"}}},
+		{"FAKE08", "64", []host.Folder{{Dir: "fake-08-64", Emulator: "fake08"}}},
 		{"SFC", "64", nil},
 		{"MSU1", "64", nil},
 		{"PICO8", "64", nil},
@@ -37,7 +37,7 @@ func TestArchSaves(t *testing.T) {
 		want = "PCSX-ReARMed-32"
 	}
 	folders, preferred := ArchSaves(&host.Fake{}, "PS")
-	if !preferred || !slices.Equal(folders, []string{want}) {
+	if !preferred || !slices.Equal(folders, []host.Folder{{Dir: want, Emulator: "pcsx_rearmed"}}) {
 		t.Errorf("ArchSaves(PS) = %q %v, want [%s] true", folders, preferred, want)
 	}
 	if folders, preferred := ArchSaves(&host.Fake{}, "GBA"); folders != nil || preferred {

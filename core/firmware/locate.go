@@ -10,6 +10,7 @@ type SaveLocation struct {
 	Label     string
 	Source    string
 	Preferred bool
+	Emulator  string
 }
 
 type Dropped struct {
@@ -65,13 +66,16 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 	romDir := path.Clean(path.Dir(romPath))
 	layout, _ := f.Def.Saves.Layout.Pick(f.Version)
 	if layout.String() == "beside-roms" {
-		return []SaveLocation{f.location(romDir, "definition", false)}, nil
+		return []SaveLocation{f.location(romDir, "definition", false, f.EmulatorFor(path.Base(romDir)))}, nil
 	}
 
 	var defs []string
+	emulatorOf := map[string]string{}
 	if row, ok := f.Rows()[slug]; ok {
 		for _, s := range row.Saves {
-			defs = append(defs, path.Join(f.Saves, s))
+			dir := path.Join(f.Saves, s)
+			defs = append(defs, dir)
+			emulatorOf[dir] = f.EmulatorFor(s)
 		}
 	}
 	defs = f.tagFirst(defs, path.Base(romDir))
@@ -81,11 +85,17 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 	if name := f.Def.Saves.ExtraFoldersHook; name != "" {
 		folders, pref := f.reg.Folders[name](f.Host, path.Base(romDir))
 		preferred = pref
-		for _, d := range folders {
+		catalog, _ := KnownEmulators()
+		for _, x := range folders {
+			d := x.Dir
 			if !path.IsAbs(d) {
 				d = path.Join(f.Saves, d)
 			}
-			hookDirs = append(hookDirs, path.Clean(d))
+			d = path.Clean(d)
+			hookDirs = append(hookDirs, d)
+			if _, seen := emulatorOf[d]; !seen && catalog.Known(x.Emulator) {
+				emulatorOf[d] = x.Emulator
+			}
 		}
 	}
 
@@ -97,6 +107,11 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 			dropped = append(dropped, Dropped{Slug: slug, Dir: dir, Reason: "override folder does not exist"})
 		} else {
 			overrideDir = dir
+			if id := f.EmulatorFor(v); id != "" {
+				emulatorOf[dir] = id
+			} else if len(defs) > 0 {
+				emulatorOf[dir] = emulatorOf[defs[0]]
+			}
 		}
 	}
 
@@ -107,7 +122,7 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 			return
 		}
 		seen[dir] = true
-		locs = append(locs, f.location(dir, source, pref))
+		locs = append(locs, f.location(dir, source, pref, emulatorOf[dir]))
 	}
 	if preferred {
 		for _, d := range hookDirs {
@@ -128,12 +143,35 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 	return locs, dropped
 }
 
-func (f *Firmware) location(dir, source string, preferred bool) SaveLocation {
+func (f *Firmware) EmulatorFor(folder string) string {
+	if name := f.Def.Emulators.Hook; name != "" {
+		if hook := f.reg.Emulator[name]; hook != nil {
+			if id, ok := hook(f.Host, f.vars(), folder); ok {
+				return id
+			}
+		}
+	}
+	fact, ok := f.Def.Emulators.Entries[folder]
+	if !ok {
+		return ""
+	}
+	picked, ok := fact.Pick(f.Version)
+	if !ok {
+		return ""
+	}
+	return picked.String()
+}
+
+func (f *Firmware) vars() map[string]string {
+	return map[string]string{"card": f.Card, "roms": f.Roms, "bios": f.Bios, "saves": f.Saves, "device": f.Device}
+}
+
+func (f *Firmware) location(dir, source string, preferred bool, emulator string) SaveLocation {
 	label := path.Base(dir)
 	if name := f.Def.Saves.LabelHook; name != "" {
 		label = f.reg.Label[name](relSlash(f.Saves, dir))
 	}
-	return SaveLocation{Dir: dir, Label: label, Source: source, Preferred: preferred}
+	return SaveLocation{Dir: dir, Label: label, Source: source, Preferred: preferred, Emulator: emulator}
 }
 
 func (f *Firmware) tagFirst(dirs []string, parent string) []string {

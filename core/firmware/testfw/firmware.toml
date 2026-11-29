@@ -28,3 +28,7 @@ rules = [
 generic = "test.json"
 envdev = "test.json"
 filedev = "test.json"
+
+[emulators]
+GBA = { value = "gpsp" }
+PSX = { value = "pcsx_rearmed" }

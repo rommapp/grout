@@ -20,7 +20,11 @@ type VersionHook func(h host.Host) (string, error)
 
 type NamingHook func(h host.Host, vars map[string]string) (keepRomExt bool, ext string, ok bool)
 
-type FoldersHook func(h host.Host, romFolder string) (folders []string, preferred bool)
+type ExtraFolder = host.Folder
+
+type FoldersHook func(h host.Host, romFolder string) (folders []ExtraFolder, preferred bool)
+
+type EmulatorHook func(h host.Host, vars map[string]string, folder string) (string, bool)
 
 type LabelHook func(saveFolder string) string
 
@@ -29,14 +33,15 @@ type InputHook func(h host.Host) ([]byte, error)
 type LayoutHook func(fsName string, m3u []byte) (folder string, playlist []byte, beside bool)
 
 type Registry struct {
-	Path    map[string]PathHook
-	Version map[string]VersionHook
-	Naming  map[string]NamingHook
-	Folders map[string]FoldersHook
-	Label   map[string]LabelHook
-	Input   map[string]InputHook
-	Layout  map[string]LayoutHook
-	Exit    map[string]ExitHook
+	Path     map[string]PathHook
+	Version  map[string]VersionHook
+	Naming   map[string]NamingHook
+	Folders  map[string]FoldersHook
+	Label    map[string]LabelHook
+	Input    map[string]InputHook
+	Layout   map[string]LayoutHook
+	Exit     map[string]ExitHook
+	Emulator map[string]EmulatorHook
 }
 
 var hooks = Registry{

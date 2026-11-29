@@ -6,12 +6,12 @@ import (
 	"github.com/rommapp/grout/core/firmware/host"
 )
 
-var archCores = map[string]string{
-	"PS":     "PCSX-ReARMed",
-	"FAKE08": "fake-08",
+var archCores = map[string]host.Folder{
+	"PS":     {Dir: "PCSX-ReARMed", Emulator: "pcsx_rearmed"},
+	"FAKE08": {Dir: "fake-08", Emulator: "fake08"},
 }
 
-func ArchSaves(_ host.Host, romFolder string) ([]string, bool) {
+func ArchSaves(_ host.Host, romFolder string) ([]host.Folder, bool) {
 	arch := "64"
 	if runtime.GOARCH == "arm" {
 		arch = "32"
@@ -20,10 +20,10 @@ func ArchSaves(_ host.Host, romFolder string) ([]string, bool) {
 	return folders, folders != nil
 }
 
-func archFolders(romFolder, arch string) []string {
+func archFolders(romFolder, arch string) []host.Folder {
 	core, ok := archCores[romFolder]
 	if !ok {
 		return nil
 	}
-	return []string{core + "-" + arch}
+	return []host.Folder{{Dir: core.Dir + "-" + arch, Emulator: core.Emulator}}
 }

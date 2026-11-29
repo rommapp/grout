@@ -14,6 +14,11 @@ type Host interface {
 	Executable() (string, error)
 }
 
+type Folder struct {
+	Dir      string
+	Emulator string
+}
+
 type Writable interface {
 	Host
 	Real(p string) (string, error)

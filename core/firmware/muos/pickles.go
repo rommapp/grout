@@ -33,7 +33,7 @@ type coreSystem struct {
 
 type coreManifest map[string]coreSystem
 
-func PicklesFolders(h host.Host, romFolder string) ([]string, bool) {
+func PicklesFolders(h host.Host, romFolder string) ([]host.Folder, bool) {
 	manifest := readManifest(h)
 	if manifest == nil {
 		return nil, false
@@ -54,13 +54,13 @@ func PicklesFolders(h host.Host, romFolder string) ([]string, bool) {
 
 	onPickles := len(tagged) >= len(picklesTag) && strings.EqualFold(tagged[:len(picklesTag)], picklesTag)
 
-	var folders []string
+	var folders []host.Folder
 	add := func(file string) {
 		name, ok := strings.CutSuffix(path.Base(file), libretroSuffix)
 		if !ok || name == "" {
 			return
 		}
-		folder := path.Join(picklesSaveRoot, name, romFolder)
+		folder := host.Folder{Dir: path.Join(picklesSaveRoot, name, romFolder), Emulator: name}
 		if !slices.Contains(folders, folder) {
 			folders = append(folders, folder)
 		}

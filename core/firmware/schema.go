@@ -138,6 +138,38 @@ func factValue(v any) (any, error) {
 	return nil, fmt.Errorf("fact value must be a string or an array of strings, got %T", v)
 }
 
+type EmulatorTable struct {
+	Hook    string
+	Entries map[string]Fact
+}
+
+const emulatorHookKey = "emulator_hook"
+
+func (e *EmulatorTable) UnmarshalTOML(data any) error {
+	m, ok := data.(map[string]any)
+	if !ok {
+		return fmt.Errorf("emulators must be a table, got %T", data)
+	}
+	out := EmulatorTable{Entries: map[string]Fact{}}
+	for k, v := range m {
+		if k == emulatorHookKey {
+			s, ok := v.(string)
+			if !ok {
+				return fmt.Errorf("emulators.%s must be a string, got %T", k, v)
+			}
+			out.Hook = s
+			continue
+		}
+		var f Fact
+		if err := f.UnmarshalTOML(v); err != nil {
+			return fmt.Errorf("emulators.%s: %w", k, err)
+		}
+		out.Entries[k] = f
+	}
+	*e = out
+	return nil
+}
+
 type Row struct {
 	Roms   []string `toml:"roms"`
 	Saves  []string `toml:"saves"`
@@ -261,6 +293,8 @@ type Definition struct {
 		Config    *Fact `toml:"config"`
 		Overrides *Fact `toml:"overrides"`
 	} `toml:"retroarch"`
+
+	Emulators EmulatorTable `toml:"emulators"`
 
 	PlatformSources map[string]string `toml:"platform_sources"`
 	Platforms       map[string]Row    `toml:"platforms"`
