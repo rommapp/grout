@@ -20,6 +20,7 @@ type gameResult struct {
 	line     Line
 	local    *local
 	appeared bool
+	err      error
 }
 
 func (e *Engine) Run(ctx context.Context, games []Game, untracked []string, o RunOptions, progress func(done, total int)) (Report, error) {
@@ -97,6 +98,9 @@ func failedLine(line Line, err error) Line {
 
 func (e *Engine) runGame(ctx context.Context, g Game, channels []romm.Channel, o RunOptions) (Line, error) {
 	res := e.syncGame(ctx, g, channels, o)
+	if romm.IsUnauthorized(res.err) {
+		return res.line, res.err
+	}
 	if res.appeared {
 		relisted, err := e.Server.Channels(ctx, e.DeviceID, []int{g.RomFileID})
 		switch {
@@ -106,12 +110,15 @@ func (e *Engine) runGame(ctx context.Context, g Game, channels []romm.Channel, o
 			return failedLine(res.line, fmt.Errorf("listing channels for %s: %w", g.Name, err)), nil
 		}
 		res = e.syncGame(ctx, g, channelsFor(relisted, g.RomFileID), o)
+		if romm.IsUnauthorized(res.err) {
+			return res.line, res.err
+		}
 		if res.appeared {
 			return failedLine(res.line, errChannelAppeared), nil
 		}
 	}
 	line := res.line
-	if o.Phase == PhasePre && !o.DryRun && res.local != nil && res.local.PreState != nil && line.Outcome != OutcomeDone {
+	if o.Phase == PhasePre && !o.DryRun && res.local != nil && res.local.PreState != nil && line.Outcome != OutcomeDone && line.Outcome != OutcomeFailed {
 		if err := e.Records.SetPreState(ctx, e.DeviceID, g.RomFileID, res.local.PreState); err != nil {
 			line = failedLine(line, err)
 		}
@@ -203,6 +210,7 @@ func (e *Engine) syncGame(ctx context.Context, g Game, channels []romm.Channel, 
 			return res
 		}
 		res.line = failedLine(res.line, err)
+		res.err = err
 	}
 	return res
 }
@@ -219,6 +227,9 @@ func (e *Engine) act(ctx context.Context, g Game, t target, l local, snap *romm.
 			}
 		}
 		line.Outcome = OutcomeRecorded
+		if o.DryRun {
+			line.Outcome = OutcomePlanned
+		}
 		return nil
 	}
 	if d.Action == savesync.ActionPush && o.Phase == PhasePre ||

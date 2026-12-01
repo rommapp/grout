@@ -233,7 +233,7 @@ func TestRunDryRunStoresNoConflict(t *testing.T) {
 	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "mine")
 	r.srv.Channel = []romm.Channel{channelFor("ch-1", "default", 5, r.snapshot(t, 4, "theirs"))}
 	line := oneLine(t, r.run(t, []Game{gbaGame()}, RunOptions{Phase: PhaseAll, DryRun: true}))
-	if line.Action != savesync.ActionConflict {
+	if line.Action != savesync.ActionConflict || line.Outcome != OutcomePlanned {
 		t.Fatalf("line %+v", line)
 	}
 	if _, ok, _ := r.e.Records.Conflict(context.Background(), 5); ok {
@@ -286,8 +286,12 @@ func TestRunChoiceWinsOverRecord(t *testing.T) {
 	ctx := context.Background()
 	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "same")
 	h := hashOf(t, []byte("same"))
-	r.e.Records.PutRecord(ctx, Record{DeviceID: "dev-a", RomFileID: 5, ChannelID: "ch-1", Held: 3, Hashes: h, Shape: romm.ShapeSingle, Format: romm.FormatNative})
-	r.e.Records.SetChoice(ctx, 5, "ch-2")
+	if err := r.e.Records.PutRecord(ctx, Record{DeviceID: "dev-a", RomFileID: 5, ChannelID: "ch-1", Held: 3, Hashes: h, Shape: romm.ShapeSingle, Format: romm.FormatNative}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.e.Records.SetChoice(ctx, 5, "ch-2"); err != nil {
+		t.Fatal(err)
+	}
 	r.srv.Channel = []romm.Channel{
 		channelFor("ch-1", "default", 5, r.snapshot(t, 3, "same")),
 		channelFor("ch-2", "Other", 5, r.snapshot(t, 4, "same")),
@@ -303,7 +307,9 @@ func TestRunNewDeviceIDIsFirstSync(t *testing.T) {
 	ctx := context.Background()
 	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "same")
 	h := hashOf(t, []byte("same"))
-	r.e.Records.PutRecord(ctx, Record{DeviceID: "dev-old", RomFileID: 5, ChannelID: "ch-1", Held: 4, Hashes: h, Shape: romm.ShapeSingle, Format: romm.FormatNative})
+	if err := r.e.Records.PutRecord(ctx, Record{DeviceID: "dev-old", RomFileID: 5, ChannelID: "ch-1", Held: 4, Hashes: h, Shape: romm.ShapeSingle, Format: romm.FormatNative}); err != nil {
+		t.Fatal(err)
+	}
 	r.srv.Channel = []romm.Channel{channelFor("ch-1", "default", 5, r.snapshot(t, 4, "same"))}
 	line := oneLine(t, r.run(t, []Game{gbaGame()}, RunOptions{Phase: PhaseAll}))
 	if line.Reason != savesync.ReasonAdoptMatchesCurrent {
@@ -369,5 +375,80 @@ func TestRunLegacyLabelSeedsChoice(t *testing.T) {
 	}
 	if id, ok, _ := r.e.Records.Choice(context.Background(), 5); !ok || id != "ch-9" {
 		t.Fatalf("choice %q %v", id, ok)
+	}
+}
+
+func TestRunUnauthorizedPushStops(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "one")
+	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game2.sav", "two")
+	second := Game{ID: 2, Name: "Game2", Platform: "gba", RomFileID: 6, Launch: "/mnt/SDCARD/Roms/GBA/Game2.gba"}
+	r.srv.Pushes = []pushResult{{Err: &romm.StatusError{Code: 401}}}
+	rep, err := r.e.Run(context.Background(), []Game{gbaGame(), second}, nil, RunOptions{Phase: PhaseAll}, nil)
+	if !romm.IsUnauthorized(err) {
+		t.Fatalf("err = %v", err)
+	}
+	if len(rep.Lines) != 1 || rep.Lines[0].Outcome != OutcomeFailed || rep.Lines[0].Error == "" {
+		t.Fatalf("lines %+v", rep.Lines)
+	}
+	if len(r.srv.PushCalls) != 1 {
+		t.Fatalf("pushes = %d", len(r.srv.PushCalls))
+	}
+}
+
+func neutralRunEnv(t *testing.T) *runEnv {
+	t.Helper()
+	r := newRunEnv(t)
+	root := r.real(gbaDir)
+	r.units.Collects[root] = nil
+	r.units.script(root, collectResult{C: Collected{
+		Data:     []byte("same"),
+		Artifact: "game.sigil",
+		Shape:    romm.ShapeSingle,
+		Hashes:   hashOf(t, []byte("same")),
+		State:    []byte{1},
+		Unowned:  []string{"x"},
+	}})
+	return r
+}
+
+func TestRunPreFailedClaimKeepsNoPreState(t *testing.T) {
+	r := neutralRunEnv(t)
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "default", 5, r.snapshot(t, 4, "same"))}
+	r.srv.HoldErr = errors.New("hold failed")
+	line := oneLine(t, r.run(t, []Game{gbaGame()}, RunOptions{Phase: PhasePre}))
+	if line.Action != savesync.ActionAdopt || line.Outcome != OutcomeFailed {
+		t.Fatalf("line %+v", line)
+	}
+	rec, ok, _ := r.e.Records.Record(context.Background(), "dev-a", 5)
+	if ok && len(rec.PreState) != 0 {
+		t.Fatalf("record %+v", rec)
+	}
+}
+
+func TestRunPreStoresPreStateWhenDeferred(t *testing.T) {
+	r := neutralRunEnv(t)
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "default", 5, nil)}
+	line := oneLine(t, r.run(t, []Game{gbaGame()}, RunOptions{Phase: PhasePre}))
+	if line.Outcome != OutcomeDeferred {
+		t.Fatalf("line %+v", line)
+	}
+	rec, ok, _ := r.e.Records.Record(context.Background(), "dev-a", 5)
+	if !ok || string(rec.PreState) != "\x01" {
+		t.Fatalf("record %+v", rec)
+	}
+}
+
+func TestRunPlaceholderRecordIsFirstSync(t *testing.T) {
+	r := newRunEnv(t)
+	ctx := context.Background()
+	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "same")
+	if err := r.e.Records.SetPreState(ctx, "dev-a", 5, []byte{9}); err != nil {
+		t.Fatal(err)
+	}
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "default", 5, r.snapshot(t, 4, "same"))}
+	line := oneLine(t, r.run(t, []Game{gbaGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Reason != savesync.ReasonAdoptMatchesCurrent || line.RecordedHash != "" {
+		t.Fatalf("line %+v", line)
 	}
 }
