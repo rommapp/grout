@@ -56,7 +56,28 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	return c.doURL(ctx, method, target, body, contentType, withAuth)
 }
 
+func (c *Client) sendRaw(ctx context.Context, method, path string, query url.Values, body io.Reader, contentType string) (*http.Response, error) {
+	target := c.baseURL + path
+	if len(query) > 0 {
+		target += "?" + query.Encode()
+	}
+	return c.doURLRaw(ctx, method, target, body, contentType, true)
+}
+
 func (c *Client) doURL(ctx context.Context, method, target string, body io.Reader, contentType string, withAuth bool) (*http.Response, error) {
+	resp, err := c.doURLRaw(ctx, method, target, body, contentType, withAuth)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		defer resp.Body.Close()
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
+		return nil, &StatusError{Code: resp.StatusCode, Body: string(msg)}
+	}
+	return resp, nil
+}
+
+func (c *Client) doURLRaw(ctx context.Context, method, target string, body io.Reader, contentType string, withAuth bool) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, target, body)
 	if err != nil {
 		return nil, err
@@ -85,16 +106,7 @@ func (c *Client) doURL(ctx context.Context, method, target string, body io.Reade
 		}
 		hc = &cp
 	}
-	resp, err := hc.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		defer resp.Body.Close()
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
-		return nil, &StatusError{Code: resp.StatusCode, Body: string(msg)}
-	}
-	return resp, nil
+	return hc.Do(req)
 }
 
 func (c *Client) getJSON(ctx context.Context, path string, query url.Values, out any) error {
