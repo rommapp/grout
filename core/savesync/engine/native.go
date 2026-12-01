@@ -120,9 +120,13 @@ type placement struct {
 func PlaceNative(w host.Writable, dir, name, blob string, shape romm.SaveShape) ([]string, error) {
 	switch shape {
 	case romm.ShapeSingle:
+		existed := primaryExists(w, path.Join(dir, name))
 		placed, err := placeFiles(w, []placement{{dest: path.Join(dir, name), open: func() (io.ReadCloser, error) { return os.Open(blob) }}})
 		if err != nil {
 			return placed, err
+		}
+		if !existed {
+			return placed, nil
 		}
 		return dropStaleClock(w, dir, name, placed)
 	case romm.ShapeMulti:
@@ -131,6 +135,11 @@ func PlaceNative(w host.Writable, dir, name, blob string, shape romm.SaveShape) 
 		return placeFolder(w, dir, name, blob)
 	}
 	return nil, ErrUnplaceable
+}
+
+func primaryExists(w host.Writable, full string) bool {
+	_, err := w.Stat(full)
+	return err == nil
 }
 
 func dropStaleClock(w host.Writable, dir, name string, placed []string) ([]string, error) {
@@ -213,8 +222,9 @@ func placeMulti(w host.Writable, dir, name, blob string) ([]string, error) {
 		stem := strings.TrimSuffix(name, path.Ext(name))
 		places = append(places, placement{dest: path.Join(dir, stem+clockExt), open: entryOpener(clock)})
 	}
+	existed := primaryExists(w, path.Join(dir, name))
 	placed, err := placeFiles(w, places)
-	if err != nil || clock != nil {
+	if err != nil || clock != nil || !existed {
 		return placed, err
 	}
 	return dropStaleClock(w, dir, name, placed)

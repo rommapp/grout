@@ -157,6 +157,20 @@ func TestPlaceNativeSingle(t *testing.T) {
 	}
 }
 
+func TestPlaceNativeSingleKeepsOrphanClock(t *testing.T) {
+	w, root := newNativeHost(t)
+	put(t, root, "/saves/Game.rtc", "clock")
+	blob := filepath.Join(root, "blob")
+	os.WriteFile(blob, []byte("new"), 0644)
+	placed, err := PlaceNative(w, "/saves", "Game.sav", blob, romm.ShapeSingle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if get(t, root, "/saves/Game.rtc") != "clock" || !reflect.DeepEqual(placed, []string{"/saves/Game.sav"}) {
+		t.Fatalf("%v", placed)
+	}
+}
+
 func TestPlaceNativeMultiRenamesToLocator(t *testing.T) {
 	w, root := newNativeHost(t)
 	blob := makeZip(t, root, map[string]string{"Other.srm": "s", "Other.rtc": "c"}, []string{"Other.srm", "Other.rtc"})
