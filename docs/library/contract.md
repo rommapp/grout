@@ -423,13 +423,13 @@ Errors: `cancelled`, `storage`.
 
 ### `sync.run`
 
-Arguments: `{ "game_id", "rom_path", "phase", "dry_run" }`. Syncs saves with RomM. Without `game_id` or `rom_path` it syncs every game on the card and every untracked ROM. `game_id` and `rom_path` are mutually exclusive; each syncs one game. `phase` is `all` (the default), `pre` (before the game launches: fetch a newer save) or `post` (after it exits: push the new save); `pre` and `post` need `game_id` or `rom_path`. `dry_run` plans without changing anything. This device must be registered; pairing does it.
+Arguments: `{ "game_id", "rom_path", "phase", "dry_run" }`. Syncs saves with RomM. Without `game_id` or `rom_path` it syncs every game on the card and every untracked ROM. `game_id` and `rom_path` are mutually exclusive; each syncs one game. `phase` is `all` (the default), `pre` or `post`; `pre` and `post` need `game_id` or `rom_path`. `pre` runs adopts and downloads and defers pushes, `post` runs pushes and defers adopts and downloads, and conflicts are recorded in both. `dry_run` plans without changing anything. This device must be registered; pairing does it.
 
-Result: SyncReport. A sync that fails part way returns `"ok": false` with both `error` and the partial `result`; failed games show `outcome` `failed` in their lines.
+Result: SyncReport. A sync that fails part way returns `"ok": false` with both `error` and the partial `result`; failed games show `outcome` `failed` in their lines. A game that is not on the card, or that RomM names no channel file for, comes back as a `failed` line with `error` set, not as an error.
 
 Events: `progress` with stage `sync`.
 
-Errors: `not_configured` (no host, no token or no registered device), `bad_request` (unknown `phase`, a negative `game_id`, both `game_id` and `rom_path`, a `phase` other than `all` without a game, or a game that is not on the card), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `busy` (a sync, refresh, scan or download is running, or the game is downloading), `cancelled`, `storage`.
+Errors: `not_configured` (no host, no token or no registered device), `bad_request` (unknown `phase`, a negative or unknown `game_id`, both `game_id` and `rom_path`, or a `phase` other than `all` without a game), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `busy` (a sync, refresh, scan or download is running, or the game is downloading), `cancelled`, `storage`.
 
 ### `sync.resolve`
 
