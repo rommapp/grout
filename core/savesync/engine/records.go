@@ -1,0 +1,221 @@
+package engine
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/rommapp/grout/core/romm"
+	"github.com/rommapp/grout/core/savesync"
+	"github.com/rommapp/grout/core/store"
+)
+
+const SchemaVersion = 1
+
+const FileName = "sync.db"
+
+type Record struct {
+	DeviceID  string
+	RomFileID int
+	ChannelID string
+	Held      int
+	Hashes    savesync.Hashes
+	Shape     romm.SaveShape
+	Format    romm.SaveFormat
+	State     []byte
+	PreState  []byte
+	SyncedAt  time.Time
+}
+
+type Conflict struct {
+	RomFileID   int
+	GameID      int
+	ChannelID   string
+	Reason      savesync.Reason
+	Local       savesync.Hashes
+	LocalShape  romm.SaveShape
+	LocalFormat romm.SaveFormat
+	HeldID      int
+	CurrentID   int
+	Current     savesync.Hashes
+	BranchID    int
+	RecordedAt  time.Time
+}
+
+type Records struct{ DB *sql.DB }
+
+func quoted[T ~string](values []T) string {
+	parts := make([]string, len(values))
+	for i, v := range values {
+		parts[i] = "'" + strings.ReplaceAll(string(v), "'", "''") + "'"
+	}
+	return strings.Join(parts, ", ")
+}
+
+func Tables() []store.Table {
+	shapes := quoted(romm.SaveShapes())
+	formats := quoted(romm.SaveFormats())
+	reasons := quoted(savesync.Reasons())
+	return []store.Table{
+		{Name: "sync_records", DDL: []string{fmt.Sprintf(`CREATE TABLE sync_records (
+			device_id TEXT NOT NULL,
+			rom_file_id INTEGER NOT NULL,
+			channel_id TEXT NOT NULL,
+			held INTEGER NOT NULL,
+			content_hash TEXT NOT NULL,
+			identity_hash TEXT NOT NULL,
+			shape TEXT NOT NULL CHECK (shape IN (%s)),
+			format TEXT NOT NULL CHECK (format IN (%s)),
+			state BLOB,
+			pre_state BLOB,
+			synced_at TEXT NOT NULL,
+			PRIMARY KEY (device_id, rom_file_id)
+		)`, shapes, formats)}},
+		{Name: "sync_choices", DDL: []string{`CREATE TABLE sync_choices (
+			rom_file_id INTEGER PRIMARY KEY,
+			channel_id TEXT NOT NULL
+		)`}},
+		{Name: "sync_conflicts", DDL: []string{fmt.Sprintf(`CREATE TABLE sync_conflicts (
+			rom_file_id INTEGER PRIMARY KEY,
+			game_id INTEGER NOT NULL,
+			channel_id TEXT NOT NULL,
+			reason TEXT NOT NULL CHECK (reason IN (%s)),
+			local_content TEXT NOT NULL,
+			local_identity TEXT NOT NULL,
+			local_shape TEXT NOT NULL CHECK (local_shape IN (%s)),
+			local_format TEXT NOT NULL CHECK (local_format IN (%s)),
+			held_id INTEGER NOT NULL,
+			current_id INTEGER NOT NULL,
+			current_content TEXT NOT NULL,
+			current_identity TEXT NOT NULL,
+			branch_id INTEGER NOT NULL,
+			recorded_at TEXT NOT NULL
+		)`, reasons, shapes, formats)}},
+	}
+}
+
+func stamp(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339Nano)
+}
+
+func parseStamp(s string) (time.Time, error) {
+	if s == "" {
+		return time.Time{}, nil
+	}
+	return time.Parse(time.RFC3339Nano, s)
+}
+
+func (r Records) Record(ctx context.Context, deviceID string, romFileID int) (Record, bool, error) {
+	var rec Record
+	var shape, format, synced string
+	err := r.DB.QueryRowContext(ctx, `SELECT device_id, rom_file_id, channel_id, held, content_hash, identity_hash,
+		shape, format, state, pre_state, synced_at FROM sync_records WHERE device_id = ? AND rom_file_id = ?`,
+		deviceID, romFileID).Scan(&rec.DeviceID, &rec.RomFileID, &rec.ChannelID, &rec.Held, &rec.Hashes.Content,
+		&rec.Hashes.Identity, &shape, &format, &rec.State, &rec.PreState, &synced)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Record{}, false, nil
+	}
+	if err != nil {
+		return Record{}, false, fmt.Errorf("reading sync record %d: %w", romFileID, err)
+	}
+	rec.Shape = romm.SaveShape(shape)
+	rec.Format = romm.SaveFormat(format)
+	if rec.SyncedAt, err = parseStamp(synced); err != nil {
+		return Record{}, false, fmt.Errorf("reading sync record %d: %w", romFileID, err)
+	}
+	return rec, true, nil
+}
+
+func (r Records) PutRecord(ctx context.Context, rec Record) error {
+	_, err := r.DB.ExecContext(ctx, `INSERT INTO sync_records (device_id, rom_file_id, channel_id, held, content_hash,
+		identity_hash, shape, format, state, pre_state, synced_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(device_id, rom_file_id) DO UPDATE SET channel_id = excluded.channel_id, held = excluded.held,
+			content_hash = excluded.content_hash, identity_hash = excluded.identity_hash, shape = excluded.shape,
+			format = excluded.format, state = excluded.state, synced_at = excluded.synced_at`,
+		rec.DeviceID, rec.RomFileID, rec.ChannelID, rec.Held, rec.Hashes.Content, rec.Hashes.Identity,
+		string(rec.Shape), string(rec.Format), rec.State, rec.PreState, stamp(rec.SyncedAt))
+	if err != nil {
+		return fmt.Errorf("saving sync record %d: %w", rec.RomFileID, err)
+	}
+	return nil
+}
+
+func (r Records) SetPreState(ctx context.Context, deviceID string, romFileID int, state []byte) error {
+	_, err := r.DB.ExecContext(ctx, "UPDATE sync_records SET pre_state = ? WHERE device_id = ? AND rom_file_id = ?",
+		state, deviceID, romFileID)
+	if err != nil {
+		return fmt.Errorf("saving pre state %d: %w", romFileID, err)
+	}
+	return nil
+}
+
+func (r Records) Choice(ctx context.Context, romFileID int) (string, bool, error) {
+	var channelID string
+	err := r.DB.QueryRowContext(ctx, "SELECT channel_id FROM sync_choices WHERE rom_file_id = ?", romFileID).Scan(&channelID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("reading choice %d: %w", romFileID, err)
+	}
+	return channelID, true, nil
+}
+
+func (r Records) SetChoice(ctx context.Context, romFileID int, channelID string) error {
+	_, err := r.DB.ExecContext(ctx, `INSERT INTO sync_choices (rom_file_id, channel_id) VALUES (?, ?)
+		ON CONFLICT(rom_file_id) DO UPDATE SET channel_id = excluded.channel_id`, romFileID, channelID)
+	if err != nil {
+		return fmt.Errorf("saving choice %d: %w", romFileID, err)
+	}
+	return nil
+}
+
+func (r Records) Conflict(ctx context.Context, romFileID int) (Conflict, bool, error) {
+	var c Conflict
+	var reason, shape, format, recorded string
+	err := r.DB.QueryRowContext(ctx, `SELECT rom_file_id, game_id, channel_id, reason, local_content, local_identity,
+		local_shape, local_format, held_id, current_id, current_content, current_identity, branch_id, recorded_at
+		FROM sync_conflicts WHERE rom_file_id = ?`, romFileID).Scan(&c.RomFileID, &c.GameID, &c.ChannelID, &reason,
+		&c.Local.Content, &c.Local.Identity, &shape, &format, &c.HeldID, &c.CurrentID, &c.Current.Content,
+		&c.Current.Identity, &c.BranchID, &recorded)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Conflict{}, false, nil
+	}
+	if err != nil {
+		return Conflict{}, false, fmt.Errorf("reading conflict %d: %w", romFileID, err)
+	}
+	c.Reason = savesync.Reason(reason)
+	c.LocalShape = romm.SaveShape(shape)
+	c.LocalFormat = romm.SaveFormat(format)
+	if c.RecordedAt, err = parseStamp(recorded); err != nil {
+		return Conflict{}, false, fmt.Errorf("reading conflict %d: %w", romFileID, err)
+	}
+	return c, true, nil
+}
+
+func (r Records) PutConflict(ctx context.Context, c Conflict) error {
+	_, err := r.DB.ExecContext(ctx, `INSERT OR REPLACE INTO sync_conflicts (rom_file_id, game_id, channel_id, reason,
+		local_content, local_identity, local_shape, local_format, held_id, current_id, current_content,
+		current_identity, branch_id, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.RomFileID, c.GameID, c.ChannelID, string(c.Reason), c.Local.Content, c.Local.Identity,
+		string(c.LocalShape), string(c.LocalFormat), c.HeldID, c.CurrentID, c.Current.Content,
+		c.Current.Identity, c.BranchID, stamp(c.RecordedAt))
+	if err != nil {
+		return fmt.Errorf("saving conflict %d: %w", c.RomFileID, err)
+	}
+	return nil
+}
+
+func (r Records) ClearConflict(ctx context.Context, romFileID int) error {
+	if _, err := r.DB.ExecContext(ctx, "DELETE FROM sync_conflicts WHERE rom_file_id = ?", romFileID); err != nil {
+		return fmt.Errorf("clearing conflict %d: %w", romFileID, err)
+	}
+	return nil
+}

@@ -148,6 +148,51 @@ func TestConcurrentWritersDoNotFailBusy(t *testing.T) {
 	}
 }
 
+func TestOpenDurableKeepsData(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sync.db")
+	s, err := OpenDurable(path, 1, testTables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.DB.Exec("INSERT INTO games (id, name) VALUES (1, 'a')")
+	s.Close()
+	s, err = OpenDurable(path, 1, testTables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var n int
+	s.DB.QueryRow("SELECT COUNT(*) FROM games").Scan(&n)
+	if n != 1 {
+		t.Fatalf("rows %d", n)
+	}
+}
+
+func TestOpenDurableRefusesOtherVersion(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sync.db")
+	s, err := OpenDurable(path, 1, testTables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.DB.Exec("INSERT INTO games (id, name) VALUES (1, 'a')")
+	s.DB.Exec("PRAGMA user_version = 2")
+	s.Close()
+	if s, err := OpenDurable(path, 1, testTables); err == nil {
+		s.Close()
+		t.Fatal("expected an error")
+	}
+	s, err = OpenDurable(path, 2, testTables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var n int
+	s.DB.QueryRow("SELECT COUNT(*) FROM games").Scan(&n)
+	if n != 1 {
+		t.Fatalf("rows %d", n)
+	}
+}
+
 func TestVersionChangeWithForeignKeysRecreates(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
 	tables := []Table{
