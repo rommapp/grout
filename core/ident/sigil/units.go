@@ -117,6 +117,8 @@ func mapError(err error) error {
 	switch {
 	case errors.Is(err, binding.ErrAmbiguous):
 		return fmt.Errorf("%w: %s", engine.ErrNeedsChoice, text)
+	case errors.Is(err, binding.ErrUnsupportedFormat), errors.Is(err, binding.ErrUnknownPlatform):
+		return fmt.Errorf("%w: %s", engine.ErrNoLayout, text)
 	case errors.Is(err, binding.ErrConflict):
 		return fmt.Errorf("%w: %s", engine.ErrLocalChanged, text)
 	}

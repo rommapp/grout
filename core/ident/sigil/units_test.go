@@ -83,18 +83,31 @@ func TestUnitsPrimaryExpected(t *testing.T) {
 
 func TestUnitsMapsErrors(t *testing.T) {
 	cases := []struct {
-		in           error
-		choice, lost bool
+		in                     error
+		choice, lost, nolayout bool
 	}{
-		{binding.ErrAmbiguous, true, false},
-		{&binding.ProblemError{Err: binding.ErrAmbiguous, Problem: "a\nb"}, true, false},
-		{binding.ErrConflict, false, true},
-		{binding.ErrIO, false, false},
+		{binding.ErrAmbiguous, true, false, false},
+		{&binding.ProblemError{Err: binding.ErrAmbiguous, Problem: "a\nb"}, true, false, false},
+		{binding.ErrConflict, false, true, false},
+		{binding.ErrUnsupportedFormat, false, false, true},
+		{binding.ErrUnknownPlatform, false, false, true},
+		{binding.ErrIO, false, false, false},
 	}
 	for _, c := range cases {
 		err := mapError(c.in)
-		if errors.Is(err, engine.ErrNeedsChoice) != c.choice || errors.Is(err, engine.ErrLocalChanged) != c.lost {
+		if errors.Is(err, engine.ErrNeedsChoice) != c.choice || errors.Is(err, engine.ErrLocalChanged) != c.lost || errors.Is(err, engine.ErrNoLayout) != c.nolayout {
 			t.Fatalf("%v mapped to %v", c.in, err)
 		}
+	}
+}
+
+func TestUnitsCollectGBAIsNoLayout(t *testing.T) {
+	r := unitRequest(t.TempDir())
+	r.Emulator = "gpsp"
+	r.Content = "/Roms/GBA/Game.gba"
+	r.Game = engine.Identity{Platform: "gba"}
+	_, err := Units{}.Collect(r)
+	if !errors.Is(err, engine.ErrNoLayout) {
+		t.Fatalf("got %v", err)
 	}
 }

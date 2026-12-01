@@ -51,4 +51,5 @@ type Units interface {
 var (
 	ErrNeedsChoice  = errors.New("sigil needs a choice")
 	ErrLocalChanged = errors.New("the saves changed since the last sync")
+	ErrNoLayout     = errors.New("sigil builds no unit for this emulator and platform")
 )
