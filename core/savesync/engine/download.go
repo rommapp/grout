@@ -77,14 +77,17 @@ func (e *Engine) download(ctx context.Context, g Game, t target, l local, curren
 	hashes, state, err := e.place(kind, l, temp, *snap, overwrite)
 	switch {
 	case errors.Is(err, ErrUnplaceable):
+		dropBackup(line)
 		line.Reason = savesync.ReasonUnsupported
 		line.Outcome = OutcomeSkipped
 		return nil
 	case errors.Is(err, ErrNeedsChoice):
+		dropBackup(line)
 		line.Reason = savesync.ReasonNeedsSigilChoice
 		line.Outcome = OutcomeSkipped
 		return nil
 	case errors.Is(err, ErrLocalChanged):
+		dropBackup(line)
 		return e.recordDownloadConflict(ctx, g, t, l, current, line)
 	case err != nil:
 		return fmt.Errorf("placing %s: %w", g.Name, err)
@@ -94,7 +97,16 @@ func (e *Engine) download(ctx context.Context, g Game, t target, l local, curren
 	if !hashes.Same(want) {
 		return fmt.Errorf("placing %s: the saved file does not match the snapshot", g.Name)
 	}
+	e.pruneBackups(g)
 	return e.claim(ctx, g, t, current, hashes, snap.Shape, snap.Format, state, line)
+}
+
+func dropBackup(line *Line) {
+	if line.Backup == "" {
+		return
+	}
+	os.RemoveAll(line.Backup)
+	line.Backup = ""
 }
 
 func (e *Engine) fetchVerified(ctx context.Context, g Game, s romm.SnapshotSave) (string, func(), error) {

@@ -403,3 +403,107 @@ func TestAdoptClaimsWithoutWriting(t *testing.T) {
 		t.Fatalf("line = %+v", line)
 	}
 }
+
+func seedBackups(t *testing.T, d *downloadEnv, names ...string) {
+	t.Helper()
+	for _, n := range names {
+		if err := os.MkdirAll(filepath.Join(d.e.BackupDir, "3", n), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func backupNames(t *testing.T, d *downloadEnv) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(d.e.BackupDir, "3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, en := range entries {
+		out = append(out, en.Name())
+	}
+	return out
+}
+
+func TestDownloadSkipKeepsOlderBackups(t *testing.T) {
+	for name, failure := range map[string]error{"needs choice": ErrNeedsChoice, "local changed": ErrLocalChanged} {
+		t.Run(name, func(t *testing.T) {
+			d := newDownloadEnv(t)
+			d.e.BackupLimit = 2
+			seedBackups(t, d, "20261201T000001Z", "20261201T000002Z")
+			cur := d.snapshot(t, 40, []byte("unit"), romm.ShapeFolder, romm.FormatNeutral)
+			d.units.scriptRestore("/r1", collectResult{Err: failure})
+			var line Line
+			if err := d.e.download(context.Background(), pushGame(), channelTarget(), restoreLocal(), cur, false, &line); err != nil {
+				t.Fatal(err)
+			}
+			if got := backupNames(t, d); len(got) != 2 || got[0] != "20261201T000001Z" || got[1] != "20261201T000002Z" {
+				t.Fatalf("backups = %v", got)
+			}
+			if line.Backup != "" {
+				t.Fatalf("line.Backup = %q", line.Backup)
+			}
+		})
+	}
+}
+
+func TestDownloadUnplaceableSkipKeepsOlderBackups(t *testing.T) {
+	d := newDownloadEnv(t)
+	d.e.BackupLimit = 2
+	seedBackups(t, d, "20261201T000001Z", "20261201T000002Z")
+	put(t, d.root, "/saves/g.srm", "old")
+	cur := d.snapshot(t, 41, []byte("not a zip"), romm.ShapeMulti, romm.FormatNative)
+	old := hashOf(t, []byte("old"))
+	l := nativeLocal("/saves", "g.srm")
+	l.Save = &old
+	members, err := NativeMembers(d.e.Host, "/saves", "g.srm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Members = members
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err != nil {
+		t.Fatal(err)
+	}
+	if line.Outcome != OutcomeSkipped || line.Backup != "" {
+		t.Fatalf("line = %+v", line)
+	}
+	if got := backupNames(t, d); len(got) != 2 {
+		t.Fatalf("backups = %v", got)
+	}
+}
+
+func TestDownloadNativeSingleReplacesStaleClock(t *testing.T) {
+	d := newDownloadEnv(t)
+	put(t, d.root, "/saves/g.srm", "old")
+	put(t, d.root, "/saves/g.rtc", "clock")
+	cur := d.snapshot(t, 42, []byte("new-save"), romm.ShapeSingle, romm.FormatNative)
+	old, err := NativeMembers(d.e.Host, "/saves", "g.srm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unit, err := savesync.HashMembers(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := nativeLocal("/saves", "g.srm")
+	l.Save = &unit.Hashes
+	l.Members = old
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, d.root, "/saves/g.srm"); got != "new-save" {
+		t.Fatalf("card = %q", got)
+	}
+	if _, err := os.Stat(d.real("/saves/g.rtc")); !os.IsNotExist(err) {
+		t.Fatal("stale clock kept")
+	}
+	if len(d.srv.HoldCalls) != 1 || line.Outcome != OutcomeDone {
+		t.Fatalf("line = %+v holds %v", line, d.srv.HoldCalls)
+	}
+	if b, err := os.ReadFile(filepath.Join(line.Backup, "g.rtc")); err != nil || string(b) != "clock" {
+		t.Fatalf("backup clock = %q, %v", b, err)
+	}
+}

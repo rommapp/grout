@@ -120,13 +120,36 @@ type placement struct {
 func PlaceNative(w host.Writable, dir, name, blob string, shape romm.SaveShape) ([]string, error) {
 	switch shape {
 	case romm.ShapeSingle:
-		return placeFiles(w, []placement{{dest: path.Join(dir, name), open: func() (io.ReadCloser, error) { return os.Open(blob) }}})
+		placed, err := placeFiles(w, []placement{{dest: path.Join(dir, name), open: func() (io.ReadCloser, error) { return os.Open(blob) }}})
+		if err != nil {
+			return placed, err
+		}
+		return dropStaleClock(w, dir, name, placed)
 	case romm.ShapeMulti:
 		return placeMulti(w, dir, name, blob)
 	case romm.ShapeFolder:
 		return placeFolder(w, dir, name, blob)
 	}
 	return nil, ErrUnplaceable
+}
+
+func dropStaleClock(w host.Writable, dir, name string, placed []string) ([]string, error) {
+	stem := strings.TrimSuffix(name, path.Ext(name))
+	clock := path.Join(dir, stem+clockExt)
+	if clock == path.Join(dir, name) {
+		return placed, nil
+	}
+	real, err := w.Real(clock)
+	if err != nil {
+		return placed, err
+	}
+	if err := os.Remove(real); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return placed, nil
+		}
+		return placed, err
+	}
+	return append(placed, clock), nil
 }
 
 func zipFiles(zr *zip.ReadCloser) ([]*zip.File, error) {
@@ -190,7 +213,11 @@ func placeMulti(w host.Writable, dir, name, blob string) ([]string, error) {
 		stem := strings.TrimSuffix(name, path.Ext(name))
 		places = append(places, placement{dest: path.Join(dir, stem+clockExt), open: entryOpener(clock)})
 	}
-	return placeFiles(w, places)
+	placed, err := placeFiles(w, places)
+	if err != nil || clock != nil {
+		return placed, err
+	}
+	return dropStaleClock(w, dir, name, placed)
 }
 
 func placeFiles(w host.Writable, places []placement) ([]string, error) {

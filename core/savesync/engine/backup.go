@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -37,7 +38,6 @@ func (e *Engine) backup(g Game, l local) (string, error) {
 		os.RemoveAll(dir)
 		return "", err
 	}
-	pruneBackups(base, e.BackupLimit)
 	return dir, nil
 }
 
@@ -74,19 +74,24 @@ func copyMember(dst string, open func() (io.ReadCloser, error)) error {
 	return err
 }
 
-func backupOrder(name string) (string, int) {
-	stamp, suffix, ok := strings.Cut(name, "-")
-	if !ok {
-		return stamp, 1
+func backupOrder(name string) (string, int, bool) {
+	stamp, suffix, hasSuffix := strings.Cut(name, "-")
+	if _, err := time.Parse(backupStamp, stamp); err != nil {
+		return "", 0, false
+	}
+	if !hasSuffix {
+		return stamp, 1, true
 	}
 	n, err := strconv.Atoi(suffix)
-	if err != nil {
-		return stamp, 1
+	if err != nil || n < 2 {
+		return "", 0, false
 	}
-	return stamp, n
+	return stamp, n, true
 }
 
-func pruneBackups(base string, limit int) {
+func (e *Engine) pruneBackups(g Game) {
+	base := filepath.Join(e.BackupDir, strconv.Itoa(g.ID))
+	limit := e.BackupLimit
 	if limit <= 0 {
 		limit = defaultBackupLimit
 	}
@@ -96,13 +101,16 @@ func pruneBackups(base string, limit int) {
 	}
 	var names []string
 	for _, en := range entries {
-		if en.IsDir() {
+		if !en.IsDir() {
+			continue
+		}
+		if _, _, ok := backupOrder(en.Name()); ok {
 			names = append(names, en.Name())
 		}
 	}
 	sort.Slice(names, func(i, j int) bool {
-		si, ni := backupOrder(names[i])
-		sj, nj := backupOrder(names[j])
+		si, ni, _ := backupOrder(names[i])
+		sj, nj, _ := backupOrder(names[j])
 		if si != sj {
 			return si > sj
 		}

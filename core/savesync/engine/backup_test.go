@@ -62,6 +62,7 @@ func TestBackupKeepsNewest(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		d.e.pruneBackups(pushGame())
 		dirs = append(dirs, dir)
 		*now = now.Add(time.Minute)
 	}
@@ -101,10 +102,29 @@ func TestBackupDefaultLimit(t *testing.T) {
 		if _, err := d.e.backup(pushGame(), neutralLocal()); err != nil {
 			t.Fatal(err)
 		}
+		d.e.pruneBackups(pushGame())
 		*now = now.Add(time.Minute)
 	}
 	entries, _ := os.ReadDir(filepath.Join(d.e.BackupDir, "3"))
 	if len(entries) != 5 {
 		t.Fatalf("kept %d", len(entries))
+	}
+}
+
+func TestPruneIgnoresForeignFolders(t *testing.T) {
+	d, _ := backupEnv(t)
+	d.e.BackupLimit = 1
+	base := filepath.Join(d.e.BackupDir, "3")
+	for _, n := range []string{"20261201T000001Z", "20261201T000002Z", "notes"} {
+		if err := os.MkdirAll(filepath.Join(base, n), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.e.pruneBackups(pushGame())
+	for n, want := range map[string]bool{"20261201T000001Z": false, "20261201T000002Z": true, "notes": true} {
+		_, err := os.Stat(filepath.Join(base, n))
+		if (err == nil) != want {
+			t.Errorf("%s exists = %v, want %v", n, err == nil, want)
+		}
 	}
 }
