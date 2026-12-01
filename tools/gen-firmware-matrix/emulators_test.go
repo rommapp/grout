@@ -33,6 +33,18 @@ emulator_hook = "x_core"
 	}
 }
 
+func TestRenderOtherRepoSrc(t *testing.T) {
+	d := mustParse(t, minimal+`
+[retroarch]
+config = { value = "{card}/ra.cfg", src = "github.com/x/tool@abc123/src/paths c.c" }
+`)
+	out := render([]*firmware.Definition{d})
+	want := "[{card}/ra.cfg](https://github.com/x/tool/blob/abc123/src/paths%20c.c)"
+	if !strings.Contains(out, want) {
+		t.Errorf("missing %q", want)
+	}
+}
+
 func TestRenderRetroArchCoreOptionsAndHook(t *testing.T) {
 	d := mustParse(t, minimal+`
 [retroarch]

@@ -498,6 +498,9 @@ func (v *validator) leaf(path string, f Fact, spec factSpec) {
 	if !v.upstream && f.Src != "" {
 		v.errorf("%s: src is not allowed unless maintained = \"upstream\"", path)
 	}
+	if _, _, _, ok := SplitSrc(f.Src); otherRepo(f.Src) && !ok {
+		v.errorf("%s: src %q in another repo must be github.com/<owner>/<repo>@<ref>/<path>", path, f.Src)
+	}
 	v.rangeOf(path, f.Since, f.Until, spec.noRange)
 }
 

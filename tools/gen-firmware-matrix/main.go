@@ -294,7 +294,7 @@ func renderOne(d *firmware.Definition, f firmware.Fact) string {
 		return ""
 	}
 	if f.Src != "" && d.Upstream.Repo != "" {
-		text = fmt.Sprintf("[%s](https://%s/blob/%s/%s)", text, d.Upstream.Repo, d.Upstream.Ref, escapePath(f.Src))
+		text = "[" + text + "](" + srcURL(d, f.Src) + ")"
 	}
 	return text + rangeSuffix(f.Since, f.Until)
 }
@@ -367,7 +367,7 @@ func commandCell(d *firmware.Definition, f firmware.Fact) string {
 	for _, a := range alts {
 		text := cellText(strings.Join(a.Strings(), " "))
 		if a.Src != "" && d.Upstream.Repo != "" {
-			text = fmt.Sprintf("[%s](https://%s/blob/%s/%s)", text, d.Upstream.Repo, d.Upstream.Ref, escapePath(a.Src))
+			text = "[" + text + "](" + srcURL(d, a.Src) + ")"
 		}
 		parts = append(parts, text+rangeSuffix(a.Since, a.Until))
 	}
@@ -441,7 +441,7 @@ func sourcesCell(d *firmware.Definition) string {
 		path := d.PlatformSources[k]
 		v := cellText(path)
 		if d.Upstream.Repo != "" {
-			v = fmt.Sprintf("[%s](https://%s/blob/%s/%s)", v, d.Upstream.Repo, d.Upstream.Ref, escapePath(path))
+			v = "[" + v + "](" + srcURL(d, path) + ")"
 		}
 		lines = append(lines, cellText(k)+": "+v)
 	}
@@ -494,6 +494,14 @@ func platformRows(defs []*firmware.Definition) [][]string {
 		rows = append(rows, line)
 	}
 	return rows
+}
+
+func srcURL(d *firmware.Definition, src string) string {
+	repo, ref, file := d.Upstream.Repo, d.Upstream.Ref, src
+	if r, f, p, ok := firmware.SplitSrc(src); ok {
+		repo, ref, file = r, f, p
+	}
+	return "https://" + repo + "/blob/" + ref + "/" + escapePath(file)
 }
 
 func escapePath(p string) string {

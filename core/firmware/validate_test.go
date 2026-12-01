@@ -124,6 +124,18 @@ install_depth = 1
 	}
 }
 
+func TestValidateOtherRepoSrc(t *testing.T) {
+	d := valid(t)
+	d.Paths.Roms.Src = "github.com/x/tool@abc123/src/paths.c"
+	if errs := check(d); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	for _, bad := range []string{"github.com/x/tool/src/paths.c", "github.com/x/tool@abc123", "github.com/x@abc/paths.c", "github.com/x/tool@/paths.c"} {
+		d.Paths.Roms.Src = bad
+		wantErr(t, check(d), "paths.roms", "github.com/<owner>/<repo>@<ref>/<path>")
+	}
+}
+
 func TestValidateMissingSrc(t *testing.T) {
 	d := valid(t)
 	d.Paths.Roms.Src = ""
