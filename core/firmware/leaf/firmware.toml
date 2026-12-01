@@ -30,6 +30,43 @@ format = "none"
 when = "games_changed"
 hook = "leaf_rescan"
 
+[retroarch]
+config = { value = "{card}/.umrk/mlp1/retroarch/retroarch.cfg", src = "github.com/Utility-Muffin-Research-Kitchen/Jawaka@1a572852717babfde74038a6986c2fe6e4875590/internal/platform/paths.c" }
+overrides = { value = "{card}/.umrk/mlp1/retroarch/.config/retroarch/config", src = "github.com/Utility-Muffin-Research-Kitchen/Jawaka@1a572852717babfde74038a6986c2fe6e4875590/internal/platform/paths.c" }
+hardcore_keys = { value = ["cheevos_hardcore_mode_enable"], src = "github.com/Utility-Muffin-Research-Kitchen/Jawaka@1a572852717babfde74038a6986c2fe6e4875590/internal/platform/paths.c" }
+
+[emulators]
+"Beetle NeoPop" = { value = "mednafen_ngp", src = "config/retroarch/mlp1/systems.json" }
+"Beetle PCE Fast" = { value = "mednafen_pce_fast", src = "config/retroarch/mlp1/systems.json" }
+"Beetle WonderSwan" = { value = "mednafen_wswan", src = "config/retroarch/mlp1/systems.json" }
+"DOSBox-pure" = { value = "dosbox_pure", src = "config/retroarch/mlp1/systems.json" }
+"FB Alpha 2012" = { value = "fbalpha2012", src = "config/retroarch/mlp1/systems.json" }
+"FCEUmm" = { value = "fceumm", src = "config/retroarch/mlp1/systems.json" }
+"FinalBurn Neo" = { value = "fbneo", src = "config/retroarch/mlp1/systems.json" }
+"Flycast" = { value = "flycast", src = "config/retroarch/mlp1/systems.json" }
+"Gambatte" = { value = "gambatte", src = "config/retroarch/mlp1/systems.json" }
+"Game & Watch" = { value = "gw", src = "config/retroarch/mlp1/systems.json" }
+"Genesis Plus GX" = { value = "genesis_plus_gx", src = "config/retroarch/mlp1/systems.json" }
+"Handy" = { value = "handy", src = "config/retroarch/mlp1/systems.json" }
+"MAME" = { value = "mame", src = "config/retroarch/mlp1/systems.json" }
+"MAME 2003-Plus" = { value = "mame2003_plus", src = "config/retroarch/mlp1/systems.json" }
+"MAME 2010" = { value = "mame2010", src = "config/retroarch/mlp1/systems.json" }
+"Mupen64Plus-Next" = { value = "mupen64plus_next", src = "config/retroarch/mlp1/systems.json" }
+"Neko Project II kai" = { value = "np2kai", src = "config/retroarch/mlp1/systems.json" }
+"PCSX-ReARMed" = { value = "pcsx_rearmed", src = "config/retroarch/mlp1/systems.json" }
+"PUAE" = { value = "puae", src = "config/retroarch/mlp1/systems.json" }
+"PUAE 2021" = { value = "puae2021", src = "config/retroarch/mlp1/systems.json" }
+"PicoDrive" = { value = "picodrive", src = "config/retroarch/mlp1/systems.json" }
+"PokeMini" = { value = "pokemini", src = "config/retroarch/mlp1/systems.json" }
+"ProSystem" = { value = "prosystem", src = "config/retroarch/mlp1/systems.json" }
+"Snes9x" = { value = "snes9x", src = "config/retroarch/mlp1/systems.json" }
+"Stella 2014" = { value = "stella2014", src = "config/retroarch/mlp1/systems.json" }
+"SwanStation" = { value = "swanstation", src = "config/retroarch/mlp1/systems.json" }
+"YabaSanshiro" = { value = "yabasanshiro", src = "config/retroarch/mlp1/systems.json" }
+"fake-08" = { value = "fake08", src = "config/retroarch/mlp1/systems.json" }
+"gpSP" = { value = "gpsp", src = "config/retroarch/mlp1/systems.json" }
+"mGBA" = { value = "mgba", src = "config/retroarch/mlp1/systems.json" }
+
 [platform_sources]
 roms = "config/retroarch/mlp1/systems.json"
 saves = "config/retroarch/mlp1/cores.json"

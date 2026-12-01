@@ -84,10 +84,19 @@ func cheevosInConfig(f *Firmware) fstest.MapFS {
 	return fstest.MapFS{p[1:]: &fstest.MapFile{Data: []byte(bothCheevos)}}
 }
 
+func hardcoreKeyOnly(f *Firmware) fstest.MapFS {
+	files := cheevosInConfig(f)
+	for k := range files {
+		files[k] = &fstest.MapFile{Data: []byte("cheevos_hardcore_mode_enable = \"true\"\n")}
+	}
+	return files
+}
+
 func TestFirmwareEmulatorSpots(t *testing.T) {
 	for _, tc := range []emulatorSpot{
 		{firmware: "allium", want: map[string]string{"psx": "pcsx_rearmed", "gba": "gpsp", "snes": "mednafen_supafaust"}, hardcore: "psx"},
 		{firmware: "onion", want: map[string]string{"psx": "pcsx_rearmed", "gba": "mgba", "snes": "mednafen_supafaust"}, hardcore: "psx"},
+		{firmware: "leaf", want: map[string]string{"psx": "pcsx_rearmed", "gba": "mgba", "snes": "snes9x"}, hardcore: "psx", cheevos: hardcoreKeyOnly},
 	} {
 		t.Run(tc.firmware, func(t *testing.T) {
 			f := mockFirmware(t, tc.firmware, tc.files)
