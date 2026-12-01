@@ -11,6 +11,7 @@ import (
 	"github.com/rommapp/grout/core/firmware"
 	"github.com/rommapp/grout/core/library"
 	"github.com/rommapp/grout/core/romm"
+	"github.com/rommapp/grout/core/savesync"
 	"github.com/rommapp/grout/core/savesync/engine"
 )
 
@@ -631,27 +632,85 @@ type SyncGameArgs struct {
 	RomPath string `json:"rom_path"`
 }
 
+type SyncAction string
+
+const (
+	SyncActionNothing  = SyncAction(savesync.ActionNothing)
+	SyncActionPush     = SyncAction(savesync.ActionPush)
+	SyncActionAdopt    = SyncAction(savesync.ActionAdopt)
+	SyncActionDownload = SyncAction(savesync.ActionDownload)
+	SyncActionConflict = SyncAction(savesync.ActionConflict)
+	SyncActionSkip     = SyncAction(savesync.ActionSkip)
+)
+
+func SyncActions() []SyncAction {
+	var out []SyncAction
+	for _, a := range savesync.Actions() {
+		out = append(out, SyncAction(a))
+	}
+	return out
+}
+
+type SyncOutcome string
+
+const (
+	SyncOutcomeDone     = SyncOutcome(engine.OutcomeDone)
+	SyncOutcomePlanned  = SyncOutcome(engine.OutcomePlanned)
+	SyncOutcomeDeferred = SyncOutcome(engine.OutcomeDeferred)
+	SyncOutcomeRecorded = SyncOutcome(engine.OutcomeRecorded)
+	SyncOutcomeSkipped  = SyncOutcome(engine.OutcomeSkipped)
+	SyncOutcomeFailed   = SyncOutcome(engine.OutcomeFailed)
+)
+
+func SyncOutcomes() []SyncOutcome {
+	var out []SyncOutcome
+	for _, o := range engine.Outcomes() {
+		out = append(out, SyncOutcome(o))
+	}
+	return out
+}
+
+type SyncReason string
+
+const (
+	SyncReasonPushLocalChanged    = SyncReason(savesync.ReasonPushLocalChanged)
+	SyncReasonConflictBothChanged = SyncReason(savesync.ReasonConflictBothChanged)
+	SyncReasonNeedsChannelChoice  = SyncReason(savesync.ReasonNeedsChannelChoice)
+	SyncReasonNeedsSigilChoice    = SyncReason(savesync.ReasonNeedsSigilChoice)
+	SyncReasonUntracked           = SyncReason(savesync.ReasonUntracked)
+	SyncReasonUnsupported         = SyncReason(savesync.ReasonUnsupported)
+	SyncReasonFailed              = SyncReason(savesync.ReasonFailed)
+)
+
+func SyncReasons() []SyncReason {
+	var out []SyncReason
+	for _, r := range savesync.Reasons() {
+		out = append(out, SyncReason(r))
+	}
+	return out
+}
+
 type SyncLine struct {
-	GameID        int    `json:"game_id"`
-	Game          string `json:"game"`
-	RomFileID     int    `json:"rom_file_id"`
-	RomPath       string `json:"rom_path"`
-	ChannelID     string `json:"channel_id"`
-	ChannelLabel  string `json:"channel_label"`
-	Format        string `json:"format"`
-	Shape         string `json:"shape"`
-	Emulator      string `json:"emulator"`
-	LocalHash     string `json:"local_hash"`
-	RecordedHash  string `json:"recorded_hash"`
-	ServerCurrent *int   `json:"server_current"`
-	ServerHash    string `json:"server_hash"`
-	Action        string `json:"action"`
-	Reason        string `json:"reason"`
-	Outcome       string `json:"outcome"`
-	Snapshot      *int   `json:"snapshot"`
-	SavePath      string `json:"save_path"`
-	Backup        string `json:"backup"`
-	Error         string `json:"error"`
+	GameID        int         `json:"game_id"`
+	Game          string      `json:"game"`
+	RomFileID     int         `json:"rom_file_id"`
+	RomPath       string      `json:"rom_path"`
+	ChannelID     string      `json:"channel_id"`
+	ChannelLabel  string      `json:"channel_label"`
+	Format        string      `json:"format"`
+	Shape         string      `json:"shape"`
+	Emulator      string      `json:"emulator"`
+	LocalHash     string      `json:"local_hash"`
+	RecordedHash  string      `json:"recorded_hash"`
+	ServerCurrent *int        `json:"server_current"`
+	ServerHash    string      `json:"server_hash"`
+	Action        SyncAction  `json:"action"`
+	Reason        SyncReason  `json:"reason"`
+	Outcome       SyncOutcome `json:"outcome"`
+	Snapshot      *int        `json:"snapshot"`
+	SavePath      string      `json:"save_path"`
+	Backup        string      `json:"backup"`
+	Error         string      `json:"error"`
 }
 
 type SyncReport struct {
@@ -700,9 +759,9 @@ func toSyncReport(r engine.Report) SyncReport {
 			RecordedHash:  l.RecordedHash,
 			ServerCurrent: l.ServerCurrent,
 			ServerHash:    l.ServerHash,
-			Action:        string(l.Action),
-			Reason:        string(l.Reason),
-			Outcome:       string(l.Outcome),
+			Action:        SyncAction(l.Action),
+			Reason:        SyncReason(l.Reason),
+			Outcome:       SyncOutcome(l.Outcome),
 			Snapshot:      l.Snapshot,
 			SavePath:      l.SavePath,
 			Backup:        l.Backup,

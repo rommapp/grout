@@ -34,25 +34,6 @@ func syncPhases() []syncPhase {
 	return []syncPhase{syncPhaseAll, syncPhasePre, syncPhasePost}
 }
 
-type lineOutcome string
-
-const (
-	lineRecorded lineOutcome = "recorded"
-	linePlanned  lineOutcome = "planned"
-	lineFailed   lineOutcome = "failed"
-)
-
-type lineReason string
-
-const (
-	reasonNeedsChannelChoice lineReason = "needs-channel-choice"
-	reasonNeedsSigilChoice   lineReason = "needs-sigil-choice"
-	reasonUnsupported        lineReason = "unsupported"
-	reasonUntracked          lineReason = "untracked"
-)
-
-const lineConflict = "conflict"
-
 func (c syncChoice) wire() string {
 	switch c {
 	case syncChoiceKeepLocal:
@@ -118,24 +99,24 @@ func reportExit(r api.SyncReport, countUntracked bool) ExitCode {
 		}
 	}
 	for _, l := range r.Lines {
-		outcome := lineOutcome(l.Outcome)
-		reason := lineReason(l.Reason)
-		if outcome == lineRecorded || (outcome == linePlanned && l.Action == lineConflict) {
+		outcome := l.Outcome
+		reason := l.Reason
+		if outcome == api.SyncOutcomeRecorded || (outcome == api.SyncOutcomePlanned && l.Action == api.SyncActionConflict) {
 			add(ExitPending)
 		}
-		if reason == reasonNeedsChannelChoice {
+		if reason == api.SyncReasonNeedsChannelChoice {
 			add(ExitChannelChoice)
 		}
-		if reason == reasonNeedsSigilChoice {
+		if reason == api.SyncReasonNeedsSigilChoice {
 			add(ExitSigilChoice)
 		}
-		if reason == reasonUnsupported {
+		if reason == api.SyncReasonUnsupported {
 			add(ExitUnsupported)
 		}
-		if outcome == lineFailed {
+		if outcome == api.SyncOutcomeFailed {
 			add(ExitFailedLines)
 		}
-		if reason == reasonUntracked && countUntracked {
+		if reason == api.SyncReasonUntracked && countUntracked {
 			add(ExitUntracked)
 		}
 	}

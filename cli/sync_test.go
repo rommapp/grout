@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,10 +11,12 @@ import (
 
 	"github.com/rommapp/grout/api"
 	"github.com/rommapp/grout/core/config"
+	"github.com/rommapp/grout/core/romm"
+	"github.com/rommapp/grout/core/savesync"
 	"github.com/rommapp/grout/test/fakeromm"
 )
 
-func line(action, reason, outcome string) api.SyncLine {
+func line(action api.SyncAction, reason api.SyncReason, outcome api.SyncOutcome) api.SyncLine {
 	return api.SyncLine{Action: action, Reason: reason, Outcome: outcome}
 }
 
@@ -25,16 +28,17 @@ func TestReportExit(t *testing.T) {
 		want  ExitCode
 	}{
 		{"empty", nil, true, ExitOK},
-		{"recorded", []api.SyncLine{line("conflict", "conflict-both-changed", "recorded")}, true, ExitPending},
-		{"planned conflict", []api.SyncLine{line("conflict", "conflict-both-changed", "planned")}, true, ExitPending},
-		{"channel choice", []api.SyncLine{line("skip", "needs-channel-choice", "skipped")}, true, ExitChannelChoice},
-		{"sigil choice", []api.SyncLine{line("skip", "needs-sigil-choice", "skipped")}, true, ExitSigilChoice},
-		{"unsupported", []api.SyncLine{line("skip", "unsupported", "skipped")}, true, ExitUnsupported},
-		{"failed", []api.SyncLine{line("push", "failed", "failed")}, true, ExitFailedLines},
-		{"untracked counted", []api.SyncLine{line("skip", "untracked", "skipped")}, true, ExitUntracked},
-		{"untracked ignored", []api.SyncLine{line("skip", "untracked", "skipped")}, false, ExitOK},
-		{"conflict and failed", []api.SyncLine{line("conflict", "conflict-both-changed", "recorded"), line("push", "failed", "failed")}, true, ExitMixed},
-		{"done", []api.SyncLine{line("push", "push-local-changed", "done")}, true, ExitOK},
+		{"recorded", []api.SyncLine{line(api.SyncActionConflict, api.SyncReasonConflictBothChanged, api.SyncOutcomeRecorded)}, true, ExitPending},
+		{"planned conflict", []api.SyncLine{line(api.SyncActionConflict, api.SyncReasonConflictBothChanged, api.SyncOutcomePlanned)}, true, ExitPending},
+		{"channel choice", []api.SyncLine{line(api.SyncActionSkip, api.SyncReasonNeedsChannelChoice, api.SyncOutcomeSkipped)}, true, ExitChannelChoice},
+		{"sigil choice", []api.SyncLine{line(api.SyncActionSkip, api.SyncReasonNeedsSigilChoice, api.SyncOutcomeSkipped)}, true, ExitSigilChoice},
+		{"unsupported", []api.SyncLine{line(api.SyncActionSkip, api.SyncReasonUnsupported, api.SyncOutcomeSkipped)}, true, ExitUnsupported},
+		{"failed", []api.SyncLine{line(api.SyncActionPush, api.SyncReasonFailed, api.SyncOutcomeFailed)}, true, ExitFailedLines},
+		{"untracked counted", []api.SyncLine{line(api.SyncActionSkip, api.SyncReasonUntracked, api.SyncOutcomeSkipped)}, true, ExitUntracked},
+		{"untracked ignored", []api.SyncLine{line(api.SyncActionSkip, api.SyncReasonUntracked, api.SyncOutcomeSkipped)}, false, ExitOK},
+		{"conflict and failed", []api.SyncLine{line(api.SyncActionConflict, api.SyncReasonConflictBothChanged, api.SyncOutcomeRecorded), line(api.SyncActionPush, api.SyncReasonFailed, api.SyncOutcomeFailed)}, true, ExitMixed},
+		{"untracked ignored with conflict", []api.SyncLine{line(api.SyncActionSkip, api.SyncReasonUntracked, api.SyncOutcomeSkipped), line(api.SyncActionConflict, api.SyncReasonConflictBothChanged, api.SyncOutcomeRecorded)}, false, ExitPending},
+		{"done", []api.SyncLine{line(api.SyncActionPush, api.SyncReasonPushLocalChanged, api.SyncOutcomeDone)}, true, ExitOK},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -139,6 +143,40 @@ func TestSyncRomBothPathAndGame(t *testing.T) {
 	}
 }
 
+func (f *syncFixture) seedChannel(t *testing.T, save []byte) {
+	t.Helper()
+	hashes, err := savesync.HashBlob(bytes.NewReader(save), int64(len(save)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, sid, saveID, romFileID := "chan-1", 7, 3, 101
+	f.srv.Mutate(func() {
+		f.srv.Saves[saveID] = save
+		snap := romm.Snapshot{
+			ID:        sid,
+			ChannelID: &id,
+			Save: &romm.SnapshotSave{
+				ID:            saveID,
+				FileName:      "game1.srm",
+				FileSizeBytes: int64(len(save)),
+				ContentHash:   hashes.Content,
+				IdentityHash:  hashes.Identity,
+				Shape:         romm.ShapeSingle,
+				Format:        romm.FormatNative,
+				DownloadPath:  fmt.Sprintf("/api/saves/%d/content?name=game1.srm", saveID),
+			},
+		}
+		f.srv.Channels = append(f.srv.Channels, romm.Channel{
+			ID:                id,
+			Label:             "default",
+			IsOwn:             true,
+			RomFileID:         &romFileID,
+			CurrentSnapshotID: &sid,
+			Current:           &snap,
+		})
+	})
+}
+
 func TestSyncResolveKeepRemote(t *testing.T) {
 	if got := syncChoiceKeepRemote.wire(); got != "keep_server" {
 		t.Fatalf("wire = %q", got)
@@ -150,9 +188,21 @@ func TestSyncResolveKeepRemote(t *testing.T) {
 	if code, _, raw := f.run(t, "fetch", "game", "1"); code != ExitOK {
 		t.Fatalf("fetch code=%d env=%s", code, raw)
 	}
-	_, e, raw := f.run(t, "sync", "resolve", "--game", "1", "--choice", "keep-remote", "--dry-run")
-	if e.Error == nil || !strings.Contains(e.Error.Message, "no pending conflict") {
-		t.Fatalf("env=%s", raw)
+	f.seedChannel(t, []byte("server save"))
+	f.card(t, "Saves/GBA/game1.srm", "local save")
+	if code, _, raw := f.run(t, "sync", "rom", "--game", "1"); code != ExitPending {
+		t.Fatalf("sync code=%d env=%s", code, raw)
+	}
+	code, _, raw := f.run(t, "sync", "resolve", "--game", "1", "--choice", "keep-remote")
+	if code != ExitOK {
+		t.Fatalf("resolve code=%d env=%s", code, raw)
+	}
+	got, err := os.ReadFile(filepath.Join(f.root, "mnt", "SDCARD", "Saves", "GBA", "game1.srm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "server save" {
+		t.Fatalf("card save = %q", got)
 	}
 }
 
