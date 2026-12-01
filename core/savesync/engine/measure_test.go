@@ -195,7 +195,7 @@ func TestMeasurePostClaimsChanged(t *testing.T) {
 	root := m.real(gbaDir)
 	m.units.script(root,
 		collectResult{C: Collected{Unowned: []string{"A", "B", "C"}, UnownedChanged: 2, Hashes: savesync.Hashes{Content: "first"}}},
-		collectResult{C: Collected{Hashes: savesync.Hashes{Content: "second", Identity: "second"}, State: []byte{8}}},
+		collectResult{C: Collected{Data: []byte("d"), Hashes: savesync.Hashes{Content: "second", Identity: "second"}, State: []byte{8}}},
 	)
 	rec := &Record{State: []byte{1}, PreState: []byte{2}}
 	l, err := m.e.measure(gbaGame(), rec, PhasePost)
@@ -236,6 +236,7 @@ func TestMeasurePreKeepsPreState(t *testing.T) {
 	m.units.script(m.real(gbaDir), collectResult{C: Collected{
 		Unowned: []string{"A"},
 		State:   []byte{6, 6},
+		Data:    []byte("d"),
 		Hashes:  savesync.Hashes{Content: "c", Identity: "c"},
 	}})
 	l, err := m.e.measure(gbaGame(), &Record{State: []byte{1}, PreState: []byte{2}}, PhasePre)
@@ -272,6 +273,18 @@ func TestMeasureNoLayoutIsNative(t *testing.T) {
 	}
 	if l.Save == nil || l.Save.Content != sum("srm") || l.Name != "Game.srm" {
 		t.Fatalf("name %q save %+v", l.Name, l.Save)
+	}
+}
+
+func TestMeasureNeutralHashesWithoutDataIsNoSave(t *testing.T) {
+	m := newMeasureEnv(t)
+	m.units.script(m.real(gbaDir), collectResult{C: Collected{Hashes: savesync.Hashes{Content: "c", Identity: "i"}}})
+	l, err := m.e.measure(gbaGame(), nil, PhaseAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Save != nil || !l.Neutral || l.Loc.Dir != gbaDir {
+		t.Fatalf("save %v neutral %v dir %s", l.Save, l.Neutral, l.Loc.Dir)
 	}
 }
 

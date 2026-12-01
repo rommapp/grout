@@ -106,7 +106,7 @@ func (e *Engine) measureAt(g Game, rec *Record, phase Phase, loc firmware.SaveLo
 	if phase == PhasePre && len(c.Unowned) > 0 {
 		l.PreState = c.State
 	}
-	if c.RestoreAgain || (c.Hashes.Content == "" && c.Hashes.Identity == "") {
+	if c.RestoreAgain || len(c.Data) == 0 {
 		return l, nil
 	}
 	h := c.Hashes
