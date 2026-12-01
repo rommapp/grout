@@ -106,7 +106,7 @@ func writeEmulators(b *strings.Builder, defs []*firmware.Definition) {
 	var native []string
 	for _, d := range defs {
 		e := d.Emulators
-		if len(e.Entries) == 0 && e.Hook == "" {
+		if len(e.Entries) == 0 && e.Hook == "" && len(e.SaveRoots) == 0 {
 			native = append(native, cellText(d.Name))
 			continue
 		}
@@ -114,26 +114,36 @@ func writeEmulators(b *strings.Builder, defs []*firmware.Definition) {
 		if e.Hook != "" {
 			b.WriteString("Emulator hook: " + cellText(e.Hook) + "\n")
 		}
-		if len(e.Entries) == 0 {
-			continue
+		if len(e.Entries) > 0 {
+			if e.Hook != "" {
+				b.WriteString("\n")
+			}
+			writeTable(b, []string{"Folder", "Emulator"}, factRows(d, e.Entries))
 		}
-		if e.Hook != "" {
-			b.WriteString("\n")
+		if len(e.SaveRoots) > 0 {
+			if e.Hook != "" || len(e.Entries) > 0 {
+				b.WriteString("\n")
+			}
+			b.WriteString("Save roots:\n\n")
+			writeTable(b, []string{"Emulator", "Save root"}, factRows(d, e.SaveRoots))
 		}
-		folders := make([]string, 0, len(e.Entries))
-		for k := range e.Entries {
-			folders = append(folders, k)
-		}
-		sort.Strings(folders)
-		rows := make([][]string, 0, len(folders))
-		for _, k := range folders {
-			rows = append(rows, []string{cellText(k), renderFact(d, e.Entries[k])})
-		}
-		writeTable(b, []string{"Folder", "Emulator"}, rows)
 	}
 	if len(native) > 0 {
 		b.WriteString("\nNative only: " + strings.Join(native, ", ") + ".\n")
 	}
+}
+
+func factRows(d *firmware.Definition, facts map[string]firmware.Fact) [][]string {
+	keys := make([]string, 0, len(facts))
+	for k := range facts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	rows := make([][]string, 0, len(keys))
+	for _, k := range keys {
+		rows = append(rows, []string{cellText(k), renderFact(d, facts[k])})
+	}
+	return rows
 }
 
 func writeTable(b *strings.Builder, header []string, rows [][]string) {

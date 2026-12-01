@@ -157,7 +157,7 @@ func (v *validator) emulators() {
 	if e.Hook != "" {
 		v.nameHook("emulators."+emulatorHookKey, e.Hook, func(n string) bool { _, ok := v.reg.Emulator[n]; return ok })
 	}
-	if len(e.Entries) == 0 {
+	if len(e.Entries) == 0 && len(e.SaveRoots) == 0 {
 		return
 	}
 	catalog, err := KnownEmulators()
@@ -165,6 +165,7 @@ func (v *validator) emulators() {
 		v.errorf("emulators: %v", err)
 		return
 	}
+	v.saveRoots(catalog)
 	beside := v.beside()
 	folders := map[string]bool{}
 	for _, row := range v.d.Platforms {
@@ -190,6 +191,23 @@ func (v *validator) emulators() {
 		for _, l := range leaves(fact) {
 			if id, ok := l.Value.(string); ok && !catalog.Known(id) {
 				v.errorf("%s: unknown emulator id %q", path, id)
+			}
+		}
+	}
+}
+
+func (v *validator) saveRoots(catalog Catalog) {
+	pathHook := func(n string) bool { _, ok := v.reg.Path[n]; return ok }
+	for _, id := range sortedKeys(v.d.Emulators.SaveRoots) {
+		path := "emulators.save_roots." + id
+		if !catalog.Known(id) {
+			v.errorf("%s: unknown emulator id %q", path, id)
+		}
+		fact := v.d.Emulators.SaveRoots[id]
+		v.fact(path, fact, factSpec{vars: []string{"card", "roms", "bios", "saves"}, hook: pathHook, hasHooks: true})
+		for i, l := range leaves(fact) {
+			if s, ok := l.Value.(string); ok && s != "" && !strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "{") {
+				v.errorf("%s: root must be an absolute path", leafPath(path, fact, i))
 			}
 		}
 	}

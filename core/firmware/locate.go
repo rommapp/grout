@@ -66,7 +66,8 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 	romDir := path.Clean(path.Dir(romPath))
 	layout, _ := f.Def.Saves.Layout.Pick(f.Version)
 	if layout.String() == "beside-roms" {
-		return []SaveLocation{f.location(romDir, "definition", false, f.EmulatorFor(path.Base(romDir), romPath))}, nil
+		emulator := f.EmulatorFor(path.Base(romDir), romPath)
+		return []SaveLocation{f.location(f.rootOr(romDir, emulator), "definition", false, emulator)}, nil
 	}
 
 	var defs []string
@@ -118,11 +119,15 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 	var locs []SaveLocation
 	seen := map[string]bool{}
 	add := func(dir, source string, pref bool) {
+		emulator := emulatorOf[dir]
+		if source != "override" {
+			dir = f.rootOr(dir, emulator)
+		}
 		if seen[dir] {
 			return
 		}
 		seen[dir] = true
-		locs = append(locs, f.location(dir, source, pref, emulatorOf[dir]))
+		locs = append(locs, f.location(dir, source, pref, emulator))
 	}
 	if preferred {
 		for _, d := range hookDirs {
@@ -163,6 +168,28 @@ func (f *Firmware) EmulatorFor(folder, romPath string) string {
 		return ""
 	}
 	return picked.String()
+}
+
+func (f *Firmware) SaveRoot(emulator string) (string, bool, error) {
+	fact, ok := f.Def.Emulators.SaveRoots[emulator]
+	if !ok {
+		return "", false, nil
+	}
+	if _, ok := fact.Pick(f.Version); !ok {
+		return "", false, nil
+	}
+	dir, err := resolvePath("emulators.save_roots."+emulator, fact, f.Version, f.Host, f.vars(), f.reg)
+	if err != nil {
+		return "", false, err
+	}
+	return path.Clean(dir), true, nil
+}
+
+func (f *Firmware) rootOr(dir, emulator string) string {
+	if root, ok, err := f.SaveRoot(emulator); err == nil && ok {
+		return root
+	}
+	return dir
 }
 
 func (f *Firmware) vars() map[string]string {

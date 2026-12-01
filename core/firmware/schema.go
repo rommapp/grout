@@ -147,11 +147,15 @@ type RetroArch struct {
 }
 
 type EmulatorTable struct {
-	Hook    string
-	Entries map[string]Fact
+	Hook      string
+	Entries   map[string]Fact
+	SaveRoots map[string]Fact
 }
 
-const emulatorHookKey = "emulator_hook"
+const (
+	emulatorHookKey      = "emulator_hook"
+	emulatorSaveRootsKey = "save_roots"
+)
 
 func (e *EmulatorTable) UnmarshalTOML(data any) error {
 	m, ok := data.(map[string]any)
@@ -166,6 +170,21 @@ func (e *EmulatorTable) UnmarshalTOML(data any) error {
 				return fmt.Errorf("emulators.%s must be a string, got %T", k, v)
 			}
 			out.Hook = s
+			continue
+		}
+		if k == emulatorSaveRootsKey {
+			roots, ok := v.(map[string]any)
+			if !ok {
+				return fmt.Errorf("emulators.%s must be a table, got %T", k, v)
+			}
+			out.SaveRoots = map[string]Fact{}
+			for id, rv := range roots {
+				var f Fact
+				if err := f.UnmarshalTOML(rv); err != nil {
+					return fmt.Errorf("emulators.%s.%s: %w", k, id, err)
+				}
+				out.SaveRoots[id] = f
+			}
 			continue
 		}
 		var f Fact

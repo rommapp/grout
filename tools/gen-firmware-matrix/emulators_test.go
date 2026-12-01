@@ -60,3 +60,21 @@ hardcore_keys = { value = ["cheevos_hardcore_mode_enable"], src = "ra.c" }
 		}
 	}
 }
+
+func TestMatrixListsSaveRoots(t *testing.T) {
+	d := mustParse(t, minimal+`
+[emulators]
+GBA = { value = "gpsp", src = "a.cfg" }
+[emulators.save_roots]
+flycast = { value = "{bios}/dc", src = "a/b c.cfg" }
+`)
+	out := render([]*firmware.Definition{d})
+	for _, want := range []string{
+		"| Emulator | Save root |",
+		"| flycast | [{bios}/dc](https://github.com/LoveRetro/NextUI/blob/v6.4.1/a/b%20c.cfg) |",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+}

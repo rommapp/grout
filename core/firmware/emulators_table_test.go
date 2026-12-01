@@ -175,3 +175,99 @@ func TestMergeHooksKeepsEmulatorAndHardcore(t *testing.T) {
 		t.Fatalf("%+v", m)
 	}
 }
+
+func TestSaveRootParsed(t *testing.T) {
+	d := withEmulators(t, "GBA = { value = \"gpsp\", src = \"sys/emu\" }\n[emulators.save_roots]\nflycast = { value = \"{bios}/dc\", src = \"sys/root\" }")
+	if _, folder := d.Emulators.Entries["save_roots"]; folder || len(d.Emulators.SaveRoots) != 1 || d.Emulators.SaveRoots["flycast"].String() != "{bios}/dc" {
+		t.Fatalf("%+v", d.Emulators)
+	}
+	if errs := check(d); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+}
+
+func TestSaveRootUnknownID(t *testing.T) {
+	d := withEmulators(t, "[emulators.save_roots]\nnotacore = { value = \"{bios}/dc\", src = \"sys/root\" }")
+	wantErr(t, check(d), "emulators.save_roots.notacore", "unknown emulator id")
+}
+
+func TestSaveRootNeedsSrc(t *testing.T) {
+	d := withEmulators(t, "[emulators.save_roots]\nflycast = { value = \"{bios}/dc\" }")
+	wantErr(t, check(d), "emulators.save_roots.flycast", "src is required")
+}
+
+func TestSaveRootNotAbsolute(t *testing.T) {
+	d := withEmulators(t, "[emulators.save_roots]\nflycast = { value = \"dc\", src = \"sys/root\" }")
+	wantErr(t, check(d), "emulators.save_roots.flycast", "absolute")
+}
+
+func rootDef(roots, extra string) string {
+	def := locDef(extra) + `
+[emulators]
+DC = { value = "flycast" }
+NAOMI = { value = "flycast" }
+[emulators.save_roots]
+` + roots + "\n"
+	return replaceOnce(def, `psx = {`, `dc = { roms = ["Dreamcast (DC)"], saves = ["DC", "NAOMI"] }`+"\n"+`psx = {`)
+}
+
+func TestSaveRootReplacesFolder(t *testing.T) {
+	f := locFirmware(t, rootDef(`flycast = { value = "{bios}/dc" }`, ""), nil, Overrides{}, Registry{})
+	locs, _ := f.SaveLocations("dc", "/mnt/SDCARD/Roms/Dreamcast (DC)/x.gdi")
+	if len(locs) != 1 || locs[0].Dir != "/mnt/SDCARD/Bios/dc" || locs[0].Emulator != "flycast" || locs[0].Label != "dc" {
+		t.Fatalf("%+v", locs)
+	}
+}
+
+func TestSaveRootDedupes(t *testing.T) {
+	f := locFirmware(t, rootDef(`flycast = { value = "{bios}/dc" }`, ""), nil, Overrides{}, Registry{})
+	locs, _ := f.SaveLocations("dc", "/mnt/SDCARD/Roms/Dreamcast (DC)/x.gdi")
+	if len(locs) != 1 {
+		t.Fatalf("%+v", locs)
+	}
+}
+
+func TestSaveRootOverrideWins(t *testing.T) {
+	files := fstest.MapFS{"mnt/SDCARD/Saves/Mine/keep": {}}
+	f := locFirmware(t, rootDef(`flycast = { value = "{bios}/dc" }`, ""), files, Overrides{SaveFolders: map[string]string{"dc": "Mine"}}, Registry{})
+	locs, _ := f.SaveLocations("dc", "/mnt/SDCARD/Roms/Dreamcast (DC)/x.gdi")
+	if len(locs) == 0 || locs[0].Dir != "/mnt/SDCARD/Saves/Mine" || locs[0].Source != "override" {
+		t.Fatalf("%+v", locs)
+	}
+}
+
+func TestSaveRootBesideRoms(t *testing.T) {
+	def := replaceOnce(locDef(""), `value = "per-emulator"`, `value = "beside-roms"`) + `
+[emulators]
+"Game Boy Advance (GBA)" = { value = "flycast" }
+[emulators.save_roots]
+flycast = { value = "{bios}/dc" }
+`
+	f := locFirmware(t, def, nil, Overrides{}, Registry{})
+	locs, _ := f.SaveLocations("gba", "/mnt/SDCARD/Roms/Game Boy Advance (GBA)/x.gba")
+	if len(locs) != 1 || locs[0].Dir != "/mnt/SDCARD/Bios/dc" || locs[0].Emulator != "flycast" {
+		t.Fatalf("%+v", locs)
+	}
+}
+
+func TestSaveRootVersioned(t *testing.T) {
+	def := replaceOnce(rootDef(`flycast = { value = "{bios}/dc", since = "2" }`, ""), "[saves]", "[version]\nfile = { value = \"{card}/version.txt\" }\n[saves]")
+	for version, want := range map[string]string{"1": "/mnt/SDCARD/Saves/DC", "3": "/mnt/SDCARD/Bios/dc"} {
+		files := fstest.MapFS{"mnt/SDCARD/version.txt": {Data: []byte(version)}}
+		f := locFirmware(t, def, files, Overrides{}, Registry{})
+		locs, _ := f.SaveLocations("dc", "/mnt/SDCARD/Roms/Dreamcast (DC)/x.gdi")
+		if len(locs) == 0 || locs[0].Dir != want {
+			t.Fatalf("version %s: %+v", version, locs)
+		}
+	}
+}
+
+func TestSaveRootAccessor(t *testing.T) {
+	f := locFirmware(t, rootDef(`flycast = { value = "{bios}/dc/" }`, ""), nil, Overrides{}, Registry{})
+	if got, ok, err := f.SaveRoot("flycast"); err != nil || !ok || got != "/mnt/SDCARD/Bios/dc" {
+		t.Fatalf("%q %v %v", got, ok, err)
+	}
+	if _, ok, _ := f.SaveRoot("gpsp"); ok {
+		t.Fatal("unexpected root")
+	}
+}
