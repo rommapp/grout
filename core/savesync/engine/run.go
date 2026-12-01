@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/rommapp/grout/core/romm"
 	"github.com/rommapp/grout/core/savesync"
@@ -48,7 +49,7 @@ func (e *Engine) Run(ctx context.Context, games []Game, untracked []string, o Ru
 		}
 		channels, err := e.Server.Channels(ctx, e.DeviceID, ids)
 		if err != nil {
-			if romm.IsUnauthorized(err) {
+			if stopsRun(err) {
 				return report, err
 			}
 			for _, g := range batch {
@@ -98,19 +99,19 @@ func failedLine(line Line, err error) Line {
 
 func (e *Engine) runGame(ctx context.Context, g Game, channels []romm.Channel, o RunOptions) (Line, error) {
 	res := e.syncGame(ctx, g, channels, o)
-	if romm.IsUnauthorized(res.err) {
+	if stopsRun(res.err) {
 		return res.line, res.err
 	}
 	if res.appeared {
 		relisted, err := e.Server.Channels(ctx, e.DeviceID, []int{g.RomFileID})
 		switch {
-		case romm.IsUnauthorized(err):
+		case stopsRun(err):
 			return failedLine(res.line, err), err
 		case err != nil:
 			return failedLine(res.line, fmt.Errorf("listing channels for %s: %w", g.Name, err)), nil
 		}
 		res = e.syncGame(ctx, g, channelsFor(relisted, g.RomFileID), o)
-		if romm.IsUnauthorized(res.err) {
+		if stopsRun(res.err) {
 			return res.line, res.err
 		}
 		if res.appeared {
@@ -275,4 +276,9 @@ func (e *Engine) conflictFor(g Game, t target, l local, snap *romm.Snapshot, onP
 		}
 	}
 	return c
+}
+
+func stopsRun(err error) bool {
+	var se *romm.StatusError
+	return errors.As(err, &se) && se.Code == http.StatusUnauthorized
 }

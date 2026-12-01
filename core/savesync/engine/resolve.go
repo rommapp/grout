@@ -54,7 +54,7 @@ func (e *Engine) Resolve(ctx context.Context, g Game, choice Choice, dryRun bool
 		line = failedLine(line, err)
 	}
 	report := Report{Phase: PhaseAll, DryRun: dryRun, Lines: []Line{line}}
-	if romm.IsUnauthorized(err) {
+	if stopsRun(err) {
 		return report, err
 	}
 	return report, nil

@@ -396,6 +396,27 @@ func TestRunUnauthorizedPushStops(t *testing.T) {
 	}
 }
 
+func TestRunForbiddenPushContinues(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "one")
+	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game2.sav", "two")
+	second := Game{ID: 2, Name: "Game2", Platform: "gba", RomFileID: 6, Launch: "/mnt/SDCARD/Roms/GBA/Game2.gba"}
+	r.srv.Pushes = []pushResult{{Err: &romm.StatusError{Code: 403}}, {R: written(9)}}
+	rep, err := r.e.Run(context.Background(), []Game{gbaGame(), second}, nil, RunOptions{Phase: PhaseAll}, nil)
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if len(rep.Lines) != 2 || rep.Lines[0].Outcome != OutcomeFailed || rep.Lines[0].Error == "" {
+		t.Fatalf("lines %+v", rep.Lines)
+	}
+	if rep.Lines[1].Outcome == OutcomeFailed {
+		t.Fatalf("second %+v", rep.Lines[1])
+	}
+	if len(r.srv.PushCalls) != 2 {
+		t.Fatalf("pushes = %d", len(r.srv.PushCalls))
+	}
+}
+
 func neutralRunEnv(t *testing.T) *runEnv {
 	t.Helper()
 	r := newRunEnv(t)
