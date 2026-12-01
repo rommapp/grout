@@ -33,6 +33,72 @@ format = "miyoo"
 config = { value = "{card}/RetroArch/.retroarch/retroarch.cfg", src = "src/common/system/settings.h" }
 overrides = { value = "{card}/Saves/CurrentProfile/config", src = "static/configs/RetroArch/.retroarch/retroarch.cfg" }
 
+[emulators]
+"Arduous" = { value = "arduous", src = "static/packages/RApp/Arduboy (Arduous)/RApp/arduous/launch.sh" }
+"Atari800" = { value = "atari800", src = "static/packages/RApp/Atari - 5200 (atari800)/RApp/atari5200/launch.sh" }
+"Beetle GBA" = { value = "mednafen_gba", src = "static/packages/RApp/Nintendo - GBA (Mednafen GBA)/RApp/mednafen_gba/launch.sh" }
+"Beetle NeoPop" = { value = "mednafen_ngp", src = "static/packages/Emu/SNK - Neo Geo Pocket Color (B. NeoPop)/Emu/NGP/launch.sh" }
+"Beetle PC-FX" = { value = "mednafen_pcfx", src = "static/packages/RApp/NEC - PC-FX (Mednafen PC-FX)/RApp/mednafen_pcfx/launch.sh" }
+"Beetle PCE" = { value = "mednafen_pce", src = "static/packages/RApp/NEC - TurboGrafx-16 (Beetle PCE)/RApp/beetlepce/launch.sh" }
+"Beetle PCE Fast" = { value = "mednafen_pce_fast", src = "static/packages/Emu/NEC - TurboGrafx CD (Beetle PCE FAST)/Emu/PCECD/launch.sh" }
+"Beetle SuperGrafx" = { value = "mednafen_supergrafx", src = "static/packages/Emu/NEC - SuperGrafx (Beetle SuperGrafx)/Emu/SGFX/launch.sh" }
+"Beetle VB" = { value = "mednafen_vb", src = "static/packages/Emu/Nintendo - Virtual Boy (Beetle VB)/Emu/VB/launch.sh" }
+"Beetle WonderSwan" = { value = "mednafen_wswan", src = "static/packages/Emu/Bandai - WonderSwanColor (B. Cygne)/Emu/WS/launch.sh" }
+"ChimeraSNES" = { value = "chimerasnes", src = "static/packages/RApp/Nintendo - SNES (ChimeraSNES)/RApp/chimerasnes/launch.sh" }
+"DOSBox-pure" = { value = "dosbox_pure", src = "static/packages/Emu/Microsoft - DOS (DOSBox-Pure)/Emu/DOS/launch.sh" }
+"FB Alpha 2012 CPS-1" = { value = "fbalpha2012_cps1", src = "static/packages/Emu/Capcom - CPS1 (FB Alpha 2012 CPS-1)/Emu/CPS1/launch.sh" }
+"FB Alpha 2012 CPS-2" = { value = "fbalpha2012_cps2", src = "static/packages/Emu/Capcom - CPS2 (FB Alpha 2012 CPS-2)/Emu/CPS2/launch.sh" }
+"FB Alpha 2012 CPS-3" = { value = "fbalpha2012_cps3", src = "static/packages/Emu/Capcom - CPS3 (FB Alpha 2012 CPS-3)/Emu/CPS3/launch.sh" }
+"FB Alpha 2012 Neo Geo" = { value = "fbalpha2012_neogeo", src = "static/packages/Emu/SNK - Neo Geo (fbalpha2012 neogeo)/Emu/NEOGEO/launch.sh" }
+"FCEUmm" = { value = "fceumm", src = "static/packages/Emu/Nintendo - Famicom Disk Syst. (FCEUmm)/Emu/FDS/launch.sh" }
+"FinalBurn Neo" = { value = "fbneo", src = "static/packages/RApp/Arcade (Final Burn Neo)/RApp/fbneo/launch.sh" }
+"FreeChaF" = { value = "freechaf", src = "static/packages/Emu/Fairchild - ChannelF (FreeChaF)/Emu/FAIRCHILD/launch.sh" }
+"FreeIntv" = { value = "freeintv", src = "static/packages/Emu/Mattel - Intellivision (FreeIntv)/Emu/INTELLIVISION/launch.sh" }
+"GW" = { value = "gw", src = "static/packages/Emu/Nintendo - Game & Watch (gw)/Emu/GW/launch.sh" }
+"Gambatte" = { value = "gambatte", src = "static/packages/Emu/Nintendo - Game Boy (Gambatte)/Emu/GB/launch.sh" }
+"Gearsystem" = { value = "gearsystem", src = "static/packages/Emu/Sega - SG-1000 (Gearsystem)/Emu/SEGASGONE/launch.sh" }
+"Genesis Plus GX" = { value = "genesis_plus_gx", src = "static/packages/RApp/Sega - Game Gear (Genesis Plus GX)/RApp/genesis_plus_gx_gg/launch.sh" }
+"Handy" = { value = "handy", src = "static/packages/Emu/Atari - Lynx (Handy)/Emu/LYNX/launch.sh" }
+"Hatari" = { value = "hatari", src = "static/packages/RApp/Atari - ST (hatari)/RApp/ATARIST/launch.sh" }
+"MAME 2003-Plus" = { value = "mame2003_plus", src = "static/packages/Emu/Arcade (MAME 2003-Plus)/Emu/ARCADE/launch.sh" }
+"Neko Project II" = { value = "nekop2", src = "static/packages/RApp/NEC - PC-98 (Neko Project II)/RApp/nekop2/launch.sh" }
+"Neko Project II Kai" = { value = "np2kai", src = "static/packages/RApp/NEC - PC-98 (Neko Project II Kai)/RApp/nekop2kai/launch.sh" }
+"NeoCD" = { value = "neocd", src = "static/packages/Emu/SNK - Neo Geo CD (NeoCD)/Emu/NEOCD/launch.sh" }
+"Nestopia" = { value = "nestopia", src = "static/packages/RApp/Nintendo - NES (Nestopia)/RApp/NESTOPIA/launch.sh" }
+"O2EM" = { value = "o2em", src = "static/packages/Emu/Magnavox - Odyssey2 (O2EM)/Emu/ODYSSEY/launch.sh" }
+"Opera" = { value = "opera", src = "static/packages/RApp/3DO (Opera)/RApp/opera/launch.sh" }
+"PCSX-ReARMed" = { value = "pcsx_rearmed", src = "static/packages/Emu/Sony - PlayStation (PCSX ReARMed)/Emu/PSX/launch.sh" }
+"PUAE 2021" = { value = "puae2021", src = "static/packages/Emu/Commodore - Amiga (PUAE 2021)/Emu/AMIGA/launch.sh" }
+"PX68k" = { value = "px68k", src = "static/packages/RApp/Sharp - X68000 (PX68k)/RApp/X68000/launch.sh" }
+"PicoDrive" = { value = "picodrive", src = "static/packages/Emu/Sega - 32X (PicoDrive)/Emu/THIRTYTWOX/launch.sh" }
+"PokeMini" = { value = "pokemini", src = "static/packages/Emu/Nintendo - Pokemon Mini (PokeMini)/Emu/POKE/launch.sh" }
+"Potator" = { value = "potator", src = "static/packages/Emu/Watara - Supervision (Potator)/Emu/SUPERVISION/launch.sh" }
+"ProSystem" = { value = "prosystem", src = "static/packages/Emu/Atari - 7800 (ProSystem)/Emu/SEVENTYEIGHTHUNDRED/launch.sh" }
+"QUASI88" = { value = "quasi88", src = "static/packages/RApp/NEC - PC-8000 (Quasi88)/RApp/quasi88/launch.sh" }
+"SameDuck" = { value = "sameduck", src = "static/packages/Emu/Mega Duck (SameDuck)/Emu/MEGADUCK/launch.sh" }
+"Snes9x" = { value = "snes9x", src = "static/packages/Emu/Bandai - Sufami Turbo (snes9x)/Emu/SUFAMI/launch.sh" }
+"Snes9x 2005" = { value = "snes9x2005", src = "static/packages/RApp/Nintendo - SNES (Snes9x 2005)/RApp/snes9x2005/launch.sh" }
+"Snes9x 2005 Plus" = { value = "snes9x2005_plus", src = "static/packages/App/Display Calibration (240pSuite)/App/240pSuite/launch.sh" }
+"Snes9x 2010" = { value = "snes9x2010", src = "static/packages/RApp/Nintendo - SNES (Snes9x 2010)/RApp/snes9x2010/launch.sh" }
+"Stella 2014" = { value = "stella2014", src = "static/packages/Emu/Atari - 2600 (Stella 2014)/Emu/ATARI/launch.sh" }
+"Supafaust" = { value = "mednafen_supafaust", src = "static/packages/Emu/Nintendo - SNES (Beetle Supafaust)/Emu/SFC/launch.sh" }
+"TGB Dual" = { value = "tgbdual", src = "static/packages/RApp/Nintendo - GB (TGB Dual)/RApp/TGB_Dual/launch.sh" }
+"TIC-80" = { value = "tic80", src = "static/packages/Emu/TIC-80 (TIC-80)/Emu/TIC/launch.sh" }
+"VBA-M" = { value = "vbam", src = "static/packages/RApp/Nintendo - GBA (VBA-M)/RApp/vba_m/launch.sh" }
+"VICE x64" = { value = "vice_x64", src = "static/packages/Emu/Commodore - C64 (VICE x64)/Emu/COMMODORE/launch.sh" }
+"VICE xvic" = { value = "vice_xvic", src = "static/packages/Emu/Commodore - VIC-20 (VICE xvic)/Emu/VIC20/launch.sh" }
+"VecX" = { value = "vecx", src = "static/packages/Emu/GCE - Vectrex (vecx)/Emu/VECTREX/launch.sh" }
+"Virtual Jaguar" = { value = "virtualjaguar", src = "static/packages/RApp/Atari - Jaguar (Virtual Jaguar)/RApp/JAGUAR/launch.sh" }
+"a5200" = { value = "a5200", src = "static/packages/Emu/Atari - 5200 (a5200)/Emu/FIFTYTWOHUNDRED/launch.sh" }
+"blueMSX" = { value = "bluemsx", src = "static/packages/Emu/Coleco - ColecoVision (blueMSX)/Emu/COLECO/launch.sh" }
+"cap32" = { value = "cap32", src = "static/packages/RApp/Amstrad - CPC (Caprice32)/RApp/CPC/launch.sh" }
+"crocods" = { value = "crocods", src = "static/packages/Emu/Amstrad - CPC (CrocoDS)/Emu/CPC/launch.sh" }
+"fake-08" = { value = "fake08", src = "static/packages/Emu/PICO-8 (Fake8)/Emu/PICO/launch.sh" }
+"fuse" = { value = "fuse", src = "static/packages/Emu/Sinclair - ZX Spectrum (Fuse)/Emu/ZXS/launch.sh" }
+"gpSP" = { value = "gpsp", src = "static/packages/RApp/Nintendo - GBA (gpSP)/RApp/gpsp/launch.sh" }
+"mGBA" = { value = "mgba", src = "static/packages/Emu/Nintendo - GBA (mGBA)/Emu/GBA/launch.sh" }
+"x1" = { value = "x1", src = "static/packages/RApp/Commodore - Sharp X1 (x1)/RApp/x1/launch.sh" }
+
 [platform_sources]
 roms = "static/packages"
 saves = "static/configs/Saves/CurrentProfile/config"

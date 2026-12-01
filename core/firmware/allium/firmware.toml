@@ -33,6 +33,68 @@ format = "miyoo"
 config = { value = "{card}/RetroArch/.retroarch/retroarch.cfg", src = "static/.allium/cores/retroarch/launch_without_savestate_auto_load.sh" }
 overrides = { value = "{card}/Saves/CurrentProfile/config", src = "static/.allium/migrations/0001-retroarch-core-overrides/run.sh" }
 
+[emulators]
+"Atari800" = { value = "atari800", src = "static/.allium/config/consoles.toml" }
+"Beetle NeoPop" = { value = "mednafen_ngp", src = "static/.allium/config/consoles.toml" }
+"Beetle PC-FX" = { value = "mednafen_pcfx", src = "static/.allium/config/consoles.toml" }
+"Beetle PCE Fast" = { value = "mednafen_pce_fast", src = "static/.allium/config/consoles.toml" }
+"Beetle SuperGrafx" = { value = "mednafen_supergrafx", src = "static/.allium/config/consoles.toml" }
+"Beetle VB" = { value = "mednafen_vb", src = "static/.allium/config/consoles.toml" }
+"Beetle WonderSwan" = { value = "mednafen_wswan", src = "static/.allium/config/consoles.toml" }
+"ChimeraSNES" = { value = "chimerasnes", src = "static/.allium/config/consoles.toml" }
+"DOSBox-pure" = { value = "dosbox_pure", src = "static/.allium/config/consoles.toml" }
+"FB Alpha 2012 CPS-1" = { value = "fbalpha2012_cps1", src = "static/.allium/config/consoles.toml" }
+"FB Alpha 2012 CPS-2" = { value = "fbalpha2012_cps2", src = "static/.allium/config/consoles.toml" }
+"FB Alpha 2012 CPS-3" = { value = "fbalpha2012_cps3", src = "static/.allium/config/consoles.toml" }
+"FB Alpha 2012 Neo Geo" = { value = "fbalpha2012_neogeo", src = "static/.allium/config/consoles.toml" }
+"FCEUmm" = { value = "fceumm", src = "static/.allium/config/consoles.toml" }
+"FinalBurn Neo" = { value = "fbneo", src = "static/.allium/config/consoles.toml" }
+"FreeChaF" = { value = "freechaf", src = "static/.allium/config/consoles.toml" }
+"FreeIntv" = { value = "freeintv", src = "static/.allium/config/consoles.toml" }
+"GW" = { value = "gw", src = "static/.allium/config/consoles.toml" }
+"Gambatte" = { value = "gambatte", src = "static/.allium/config/consoles.toml" }
+"Gearsystem" = { value = "gearsystem", src = "static/.allium/config/consoles.toml" }
+"Genesis Plus GX" = { value = "genesis_plus_gx", src = "static/.allium/config/consoles.toml" }
+"Handy" = { value = "handy", src = "static/.allium/config/consoles.toml" }
+"Hatari" = { value = "hatari", src = "static/.allium/config/consoles.toml" }
+"MAME 2003-Plus" = { value = "mame2003_plus", src = "static/.allium/config/consoles.toml" }
+"Neko Project II Kai" = { value = "np2kai", src = "static/.allium/config/consoles.toml" }
+"NeoCD" = { value = "neocd", src = "static/.allium/config/consoles.toml" }
+"Nestopia" = { value = "nestopia", src = "static/.allium/config/consoles.toml" }
+"O2EM" = { value = "o2em", src = "static/.allium/config/consoles.toml" }
+"Opera" = { value = "opera", src = "static/.allium/config/consoles.toml" }
+"PCSX-ReARMed" = { value = "pcsx_rearmed", src = "static/.allium/config/consoles.toml" }
+"PUAE" = { value = "puae", src = "static/.allium/config/consoles.toml" }
+"PUAE 2021" = { value = "puae2021", src = "static/.allium/config/consoles.toml" }
+"PX68k" = { value = "px68k", src = "static/.allium/config/consoles.toml" }
+"PicoDrive" = { value = "picodrive", src = "static/.allium/config/consoles.toml" }
+"PokeMini" = { value = "pokemini", src = "static/.allium/config/consoles.toml" }
+"Potator" = { value = "potator", src = "static/.allium/config/consoles.toml" }
+"ProSystem" = { value = "prosystem", src = "static/.allium/config/consoles.toml" }
+"QUASI88" = { value = "quasi88", src = "static/.allium/config/consoles.toml" }
+"SameDuck" = { value = "sameduck", src = "static/.allium/config/consoles.toml" }
+"Snes9x" = { value = "snes9x", src = "static/.allium/config/consoles.toml" }
+"Snes9x 2005" = { value = "snes9x2005", src = "static/.allium/config/consoles.toml" }
+"Snes9x 2005 Plus" = { value = "snes9x2005_plus", src = "static/.allium/config/consoles.toml" }
+"Snes9x 2010" = { value = "snes9x2010", src = "static/.allium/config/consoles.toml" }
+"Stella 2014" = { value = "stella2014", src = "static/.allium/config/consoles.toml" }
+"Supafaust" = { value = "mednafen_supafaust", src = "static/.allium/config/consoles.toml" }
+"TGB Dual" = { value = "tgbdual", src = "static/.allium/config/consoles.toml" }
+"TIC-80" = { value = "tic80", src = "static/.allium/config/consoles.toml" }
+"VBA-M" = { value = "vbam", src = "static/.allium/config/consoles.toml" }
+"VICE x64" = { value = "vice_x64", src = "static/.allium/config/consoles.toml" }
+"VICE xvic" = { value = "vice_xvic", src = "static/.allium/config/consoles.toml" }
+"VecX" = { value = "vecx", src = "static/.allium/config/consoles.toml" }
+"Virtual Jaguar" = { value = "virtualjaguar", src = "static/.allium/config/consoles.toml" }
+"a5200" = { value = "a5200", src = "static/.allium/config/consoles.toml" }
+"blueMSX" = { value = "bluemsx", src = "static/.allium/config/consoles.toml" }
+"crocods" = { value = "crocods", src = "static/.allium/config/consoles.toml" }
+"fake-08" = { value = "fake08", src = "static/.allium/config/consoles.toml" }
+"fuse" = { value = "fuse", src = "static/.allium/config/consoles.toml" }
+"gpSP" = { value = "gpsp", src = "static/.allium/config/consoles.toml" }
+"mGBA" = { value = "mgba", src = "static/.allium/config/consoles.toml" }
+"x1" = { value = "x1", src = "static/.allium/config/consoles.toml" }
+
 [platform_sources]
 roms = "static/.allium/config/consoles.toml"
 saves = "migrations/0001-retroarch-core-overrides/retroarch-core-overrides"

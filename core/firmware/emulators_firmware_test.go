@@ -1,0 +1,120 @@
+package firmware
+
+import (
+	"io/fs"
+	"path"
+	"testing"
+	"testing/fstest"
+
+	"github.com/rommapp/grout/core/firmware/host"
+)
+
+func mockFirmware(t *testing.T, id string, extra fstest.MapFS) *Firmware {
+	t.Helper()
+	d, err := Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mock, err := MockFS(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env, err := MockEnv(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{}
+	err = fs.WalkDir(mock, ".", func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(mock, p)
+		if err != nil {
+			return err
+		}
+		files[p] = &fstest.MapFile{Data: data}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range extra {
+		files[k] = v
+	}
+	f, err := Resolve(d, &host.Fake{Files: files, Env: env}, Overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func romPath(t *testing.T, f *Firmware, slug string) string {
+	t.Helper()
+	dirs := f.RomDirs(slug)
+	if len(dirs) == 0 {
+		t.Fatalf("%s has no ROM folder", slug)
+	}
+	return path.Join(dirs[0], "Game.bin")
+}
+
+func firstEmulator(t *testing.T, f *Firmware, slug string) string {
+	t.Helper()
+	locs, _ := f.SaveLocations(slug, romPath(t, f, slug))
+	if len(locs) == 0 {
+		t.Fatalf("%s has no save location", slug)
+	}
+	return locs[0].Emulator
+}
+
+type emulatorSpot struct {
+	firmware string
+	want     map[string]string
+	hardcore string
+	files    fstest.MapFS
+	cheevos  func(f *Firmware) fstest.MapFS
+}
+
+const bothCheevos = "cheevos_enable = \"true\"\ncheevos_hardcore_mode_enable = \"true\"\n"
+
+func cheevosInConfig(f *Firmware) fstest.MapFS {
+	p, err := resolvePath("retroarch.config", *f.Def.RetroArch.Config, f.Version, f.Host, f.vars(), f.reg)
+	if err != nil {
+		panic(err)
+	}
+	return fstest.MapFS{p[1:]: &fstest.MapFile{Data: []byte(bothCheevos)}}
+}
+
+func TestFirmwareEmulatorSpots(t *testing.T) {
+	for _, tc := range []emulatorSpot{
+		{firmware: "allium", want: map[string]string{"psx": "pcsx_rearmed", "gba": "gpsp", "snes": "mednafen_supafaust"}, hardcore: "psx"},
+		{firmware: "onion", want: map[string]string{"psx": "pcsx_rearmed", "gba": "mgba", "snes": "mednafen_supafaust"}, hardcore: "psx"},
+	} {
+		t.Run(tc.firmware, func(t *testing.T) {
+			f := mockFirmware(t, tc.firmware, tc.files)
+			for slug, want := range tc.want {
+				if got := firstEmulator(t, f, slug); got != want {
+					t.Errorf("%s: emulator %q, want %q", slug, got, want)
+				}
+			}
+			if tc.hardcore == "" {
+				return
+			}
+			cheevos := tc.cheevos
+			if cheevos == nil {
+				cheevos = cheevosInConfig
+			}
+			files := fstest.MapFS{}
+			for k, v := range tc.files {
+				files[k] = v
+			}
+			for k, v := range cheevos(f) {
+				files[k] = v
+			}
+			f = mockFirmware(t, tc.firmware, files)
+			s, err := f.RetroArchSettings(firstEmulator(t, f, tc.hardcore), romPath(t, f, tc.hardcore))
+			if err != nil || !s.Hardcore {
+				t.Fatalf("hardcore %+v %v", s, err)
+			}
+		})
+	}
+}
