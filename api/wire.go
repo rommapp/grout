@@ -614,14 +614,21 @@ type SyncArgs struct {
 }
 
 type SyncResolveArgs struct {
-	GameID int    `json:"game_id"`
-	Choice string `json:"choice"`
-	DryRun bool   `json:"dry_run"`
+	GameID  int    `json:"game_id"`
+	RomPath string `json:"rom_path"`
+	Choice  string `json:"choice"`
+	DryRun  bool   `json:"dry_run"`
 }
 
 type SyncChooseArgs struct {
 	GameID    int    `json:"game_id"`
+	RomPath   string `json:"rom_path"`
 	ChannelID string `json:"channel_id"`
+}
+
+type SyncGameArgs struct {
+	GameID  int    `json:"game_id"`
+	RomPath string `json:"rom_path"`
 }
 
 type SyncLine struct {

@@ -1280,3 +1280,30 @@ func TestSyncResolveMethodNoConflict(t *testing.T) {
 	mustOK(t, s, "sync.run", `{"game_id":1}`)
 	wantError(t, call(t, s, "sync.resolve", `{"game_id":1,"choice":"keep_local","dry_run":true}`), CodeBadRequest)
 }
+
+const syncRomPath = "/mnt/SDCARD/Roms/GBA/game1.gba"
+
+func TestSyncResolveRomPath(t *testing.T) {
+	s, _ := syncedServer(t)
+	mustOK(t, s, "sync.run", `{"game_id":1}`)
+	wantError(t, call(t, s, "sync.resolve", fmt.Sprintf(`{"rom_path":%q,"choice":"keep_local","dry_run":true}`, syncRomPath)), CodeBadRequest)
+	wantError(t, call(t, s, "sync.resolve", `{"rom_path":"/mnt/SDCARD/Roms/GBA/nothing.gba","choice":"keep_local"}`), CodeBadRequest)
+	wantError(t, call(t, s, "sync.resolve", fmt.Sprintf(`{"game_id":1,"rom_path":%q,"choice":"keep_local"}`, syncRomPath)), CodeBadRequest)
+}
+
+func TestSyncChannelsRomPath(t *testing.T) {
+	s, _ := syncedServer(t)
+	mustOK(t, s, "sync.run", `{"game_id":1}`)
+	raw := mustOK(t, s, "sync.channels", fmt.Sprintf(`{"rom_path":%q}`, syncRomPath))
+	if len(items(t, field(t, raw, "channels"))) != 1 {
+		t.Fatalf("channels = %s", raw)
+	}
+	wantError(t, call(t, s, "sync.channels", `{"rom_path":"/mnt/SDCARD/Roms/GBA/nothing.gba"}`), CodeBadRequest)
+}
+
+func TestSyncChooseRomPath(t *testing.T) {
+	s, _ := syncedServer(t)
+	mustOK(t, s, "sync.run", `{"game_id":1}`)
+	wantError(t, call(t, s, "sync.choose_channel", fmt.Sprintf(`{"rom_path":%q,"channel_id":"nope"}`, syncRomPath)), CodeBadRequest)
+	wantError(t, call(t, s, "sync.choose_channel", `{"rom_path":"/mnt/SDCARD/Roms/GBA/nothing.gba","channel_id":"x"}`), CodeBadRequest)
+}

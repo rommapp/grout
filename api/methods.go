@@ -692,19 +692,29 @@ func syncRun(ctx context.Context, s *Server, args []byte, emit func(Event)) (any
 	return toSyncReport(rep), err
 }
 
+func checkSyncRef(id int, romPath string) error {
+	if romPath == "" {
+		return positiveID("game_id", id)
+	}
+	if id != 0 {
+		return badRequest(errors.New("give a game id or a rom path, not both"))
+	}
+	return nil
+}
+
 func syncResolve(ctx context.Context, s *Server, args []byte, _ func(Event)) (any, error) {
 	a, err := decodeArgs[SyncResolveArgs](args)
 	if err != nil {
 		return nil, err
 	}
-	if err := positiveID("game_id", a.GameID); err != nil {
+	if err := checkSyncRef(a.GameID, a.RomPath); err != nil {
 		return nil, err
 	}
 	choice := engine.Choice(a.Choice)
 	if !slices.Contains(engine.Choices(), choice) {
 		return nil, badRequest(fmt.Errorf("unknown choice %q", a.Choice))
 	}
-	rep, err := s.g.ResolveConflict(ctx, a.GameID, choice, a.DryRun)
+	rep, err := s.g.ResolveConflict(ctx, grout.GameRef{ID: a.GameID, Path: a.RomPath}, choice, a.DryRun)
 	if len(rep.Lines) == 0 && err != nil {
 		return nil, err
 	}
@@ -716,10 +726,10 @@ func syncChooseChannel(ctx context.Context, s *Server, args []byte, _ func(Event
 	if err != nil {
 		return nil, err
 	}
-	if err := positiveID("game_id", a.GameID); err != nil {
+	if err := checkSyncRef(a.GameID, a.RomPath); err != nil {
 		return nil, err
 	}
-	rep, err := s.g.ChooseChannel(ctx, a.GameID, a.ChannelID)
+	rep, err := s.g.ChooseChannel(ctx, grout.GameRef{ID: a.GameID, Path: a.RomPath}, a.ChannelID)
 	if len(rep.Lines) == 0 && err != nil {
 		return nil, err
 	}
@@ -727,14 +737,14 @@ func syncChooseChannel(ctx context.Context, s *Server, args []byte, _ func(Event
 }
 
 func syncChannels(ctx context.Context, s *Server, args []byte, _ func(Event)) (any, error) {
-	a, err := decodeArgs[GameIDArgs](args)
+	a, err := decodeArgs[SyncGameArgs](args)
 	if err != nil {
 		return nil, err
 	}
-	if err := positiveID("game_id", a.GameID); err != nil {
+	if err := checkSyncRef(a.GameID, a.RomPath); err != nil {
 		return nil, err
 	}
-	chs, err := s.g.SyncChannels(ctx, a.GameID)
+	chs, err := s.g.SyncChannels(ctx, grout.GameRef{ID: a.GameID, Path: a.RomPath})
 	if err != nil {
 		return nil, err
 	}

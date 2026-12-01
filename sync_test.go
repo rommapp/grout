@@ -226,7 +226,7 @@ func TestSyncBusyWhileSyncing(t *testing.T) {
 	_, err := e.g.Sync(context.Background(), SyncOptions{GameID: 2}, nil)
 	wantCode(t, err, CodeBusy)
 	wantMessage(t, err, "a sync is running")
-	_, err = e.g.ResolveConflict(context.Background(), 2, engine.ChoiceKeepServer, false)
+	_, err = e.g.ResolveConflict(context.Background(), GameRef{ID: 2}, engine.ChoiceKeepServer, false)
 	wantCode(t, err, CodeBusy)
 	gt.unblock()
 	if err := <-done; err != nil {
@@ -264,7 +264,7 @@ func TestSyncSkipsGameBeingFetched(t *testing.T) {
 func TestResolveConflictKeepServer(t *testing.T) {
 	e := newSyncEnv(t)
 	ctx := context.Background()
-	_, err := e.g.ResolveConflict(ctx, 1, engine.ChoiceKeepServer, false)
+	_, err := e.g.ResolveConflict(ctx, GameRef{ID: 1}, engine.ChoiceKeepServer, false)
 	wantCode(t, err, CodeBadRequest)
 
 	e.writeSave(t, 1, "local save")
@@ -276,7 +276,7 @@ func TestResolveConflictKeepServer(t *testing.T) {
 	if l := lineFor(t, r, 1); l.Outcome != engine.OutcomeRecorded {
 		t.Fatalf("line = %+v", l)
 	}
-	r, err = e.g.ResolveConflict(ctx, 1, engine.ChoiceKeepServer, false)
+	r, err = e.g.ResolveConflict(ctx, GameRef{ID: 1}, engine.ChoiceKeepServer, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,28 +291,28 @@ func TestResolveConflictKeepServer(t *testing.T) {
 
 func TestChooseChannelUnknown(t *testing.T) {
 	e := newSyncEnv(t)
-	_, err := e.g.ChooseChannel(context.Background(), 1, "nope")
+	_, err := e.g.ChooseChannel(context.Background(), GameRef{ID: 1}, "nope")
 	wantCode(t, err, CodeBadRequest)
 }
 
 func TestSyncChannels(t *testing.T) {
 	e := newSyncEnv(t)
 	seedChannel(e.srv, "c1", 101, []byte("server save"))
-	chs, err := e.g.SyncChannels(context.Background(), 1)
+	chs, err := e.g.SyncChannels(context.Background(), GameRef{ID: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(chs) != 1 || chs[0].ID != "c1" || !chs[0].InUse {
 		t.Fatalf("channels = %+v", chs)
 	}
-	_, err = e.g.SyncChannels(context.Background(), 99)
+	_, err = e.g.SyncChannels(context.Background(), GameRef{ID: 99})
 	wantCode(t, err, CodeBadRequest)
 }
 
 func TestSyncChannelsWhileWriteLockedIsBusy(t *testing.T) {
 	e := newSyncEnv(t)
 	e.g.writer.Lock()
-	_, err := e.g.SyncChannels(context.Background(), 1)
+	_, err := e.g.SyncChannels(context.Background(), GameRef{ID: 1})
 	e.g.writer.Unlock()
 	wantCode(t, err, CodeBusy)
 }
@@ -352,7 +352,7 @@ func TestResolveConflictCancelledByClose(t *testing.T) {
 	t.Cleanup(gt.unblock)
 	done := make(chan error, 1)
 	go func() {
-		_, err := e.g.ResolveConflict(ctx, 1, engine.ChoiceKeepServer, false)
+		_, err := e.g.ResolveConflict(ctx, GameRef{ID: 1}, engine.ChoiceKeepServer, false)
 		done <- err
 	}()
 	<-gt.entered
@@ -391,7 +391,7 @@ func TestChooseChannelSwitches(t *testing.T) {
 	ctx := context.Background()
 	seedChannelAt(e.srv, "c1", 101, []byte("first"), 7, 3)
 	seedChannelAt(e.srv, "c2", 101, []byte("second"), 8, 4)
-	r, err := e.g.ChooseChannel(ctx, 1, "c2")
+	r, err := e.g.ChooseChannel(ctx, GameRef{ID: 1}, "c2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -402,7 +402,7 @@ func TestChooseChannelSwitches(t *testing.T) {
 	if err != nil || string(got) != "second" {
 		t.Fatalf("save = %q err = %v", got, err)
 	}
-	chs, err := e.g.SyncChannels(ctx, 1)
+	chs, err := e.g.SyncChannels(ctx, GameRef{ID: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -427,5 +427,64 @@ func TestSyncPushesMultiMemberSave(t *testing.T) {
 	l := lineFor(t, r, 1)
 	if l.Outcome != engine.OutcomeDone || l.Action != savesync.ActionPush || l.Shape != romm.ShapeMulti {
 		t.Fatalf("line = %+v", l)
+	}
+}
+
+func TestResolveConflictByPath(t *testing.T) {
+	e := newSyncEnv(t)
+	ctx := context.Background()
+	e.writeSave(t, 1, "local save")
+	seedChannel(e.srv, "c1", 101, []byte("server save"))
+	if _, err := e.g.Sync(ctx, SyncOptions{GameID: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	ref := GameRef{Path: path.Join(e.romDir(t), "game1.gba")}
+	r, err := e.g.ResolveConflict(ctx, ref, engine.ChoiceKeepServer, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lineFor(t, r, 1); l.Outcome != engine.OutcomeDone || l.Action != savesync.ActionDownload {
+		t.Fatalf("line = %+v", l)
+	}
+	got, err := os.ReadFile(e.savePath(t, 1))
+	if err != nil || string(got) != "server save" {
+		t.Fatalf("save = %q err = %v", got, err)
+	}
+}
+
+func TestSyncChannelsByPath(t *testing.T) {
+	e := newSyncEnv(t)
+	seedChannel(e.srv, "c1", 101, []byte("server save"))
+	chs, err := e.g.SyncChannels(context.Background(), GameRef{Path: path.Join(e.romDir(t), "game1.gba")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(chs) != 1 || chs[0].ID != "c1" {
+		t.Fatalf("channels = %+v", chs)
+	}
+}
+
+func TestSyncResolveUnknownPath(t *testing.T) {
+	e := newSyncEnv(t)
+	missing := path.Join(e.romDir(t), "nothing.gba")
+	_, err := e.g.ResolveConflict(context.Background(), GameRef{Path: missing}, engine.ChoiceKeepServer, false)
+	wantCode(t, err, CodeBadRequest)
+	wantMessage(t, err, "no game at "+missing)
+	_, err = e.g.ChooseChannel(context.Background(), GameRef{Path: missing}, "c1")
+	wantCode(t, err, CodeBadRequest)
+	_, err = e.g.SyncChannels(context.Background(), GameRef{Path: missing})
+	wantCode(t, err, CodeBadRequest)
+}
+
+func TestGameRefBothOrNeither(t *testing.T) {
+	e := newSyncEnv(t)
+	ctx := context.Background()
+	for _, ref := range []GameRef{{}, {ID: 1, Path: "/x/game1.gba"}} {
+		_, err := e.g.ResolveConflict(ctx, ref, engine.ChoiceKeepServer, false)
+		wantCode(t, err, CodeBadRequest)
+		_, err = e.g.ChooseChannel(ctx, ref, "c1")
+		wantCode(t, err, CodeBadRequest)
+		_, err = e.g.SyncChannels(ctx, ref)
+		wantCode(t, err, CodeBadRequest)
 	}
 }

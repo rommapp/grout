@@ -312,37 +312,70 @@ func (g *Grout) Sync(ctx context.Context, o SyncOptions, progress func(library.P
 	return rep, finish(ctx, runErr)
 }
 
-func (g *Grout) lockGame(ctx context.Context, gameID int) (context.Context, syncSession, func(), error) {
+type GameRef struct {
+	ID   int
+	Path string
+}
+
+func checkGameRef(ref GameRef) error {
+	if (ref.ID != 0) == (ref.Path != "") {
+		return newError(CodeBadRequest, errors.New("name a game by id or by rom path, not both or neither"))
+	}
+	return nil
+}
+
+func (g *Grout) refID(ctx context.Context, s syncSession, ref GameRef) (int, error) {
+	if ref.ID != 0 {
+		return ref.ID, nil
+	}
+	id, ok, err := s.lib.GameAt(ctx, ref.Path)
+	if err != nil {
+		return 0, classify(ctx, err, CodeStorage)
+	}
+	if !ok {
+		return 0, newError(CodeBadRequest, fmt.Errorf("no game at %s", ref.Path))
+	}
+	return id, nil
+}
+
+func (g *Grout) lockGame(ctx context.Context, ref GameRef) (context.Context, syncSession, int, func(), error) {
+	if err := checkGameRef(ref); err != nil {
+		return nil, syncSession{}, 0, nil, err
+	}
 	cfg, src, w, err := g.checkSync()
 	if err != nil {
-		return nil, syncSession{}, nil, err
+		return nil, syncSession{}, 0, nil, err
 	}
 	ctx, end, err := g.lockSync(ctx)
 	if err != nil {
-		return nil, syncSession{}, nil, err
-	}
-	free, _, release := g.reserve([]int{gameID})
-	if len(free) == 0 {
-		end()
-		return nil, syncSession{}, nil, newError(CodeBusy, errFetching)
+		return nil, syncSession{}, 0, nil, err
 	}
 	s, err := g.prepareSync(ctx, cfg, src, w)
 	if err != nil {
-		release()
 		end()
-		return nil, syncSession{}, nil, err
+		return nil, syncSession{}, 0, nil, err
 	}
-	return ctx, s, func() {
+	id, err := g.refID(ctx, s, ref)
+	if err != nil {
+		end()
+		return nil, syncSession{}, 0, nil, err
+	}
+	free, _, release := g.reserve([]int{id})
+	if len(free) == 0 {
+		end()
+		return nil, syncSession{}, 0, nil, newError(CodeBusy, errFetching)
+	}
+	return ctx, s, id, func() {
 		release()
 		end()
 	}, nil
 }
 
-func (g *Grout) ResolveConflict(ctx context.Context, gameID int, choice engine.Choice, dryRun bool) (engine.Report, error) {
+func (g *Grout) ResolveConflict(ctx context.Context, ref GameRef, choice engine.Choice, dryRun bool) (engine.Report, error) {
 	if !slices.Contains(engine.Choices(), choice) {
 		return engine.Report{}, newError(CodeBadRequest, fmt.Errorf("unknown choice %q", choice))
 	}
-	ctx, s, end, err := g.lockGame(ctx, gameID)
+	ctx, s, gameID, end, err := g.lockGame(ctx, ref)
 	if err != nil {
 		return engine.Report{}, err
 	}
@@ -355,8 +388,8 @@ func (g *Grout) ResolveConflict(ctx context.Context, gameID int, choice engine.C
 	return rep, syncError(ctx, err)
 }
 
-func (g *Grout) ChooseChannel(ctx context.Context, gameID int, channelID string) (engine.Report, error) {
-	ctx, s, end, err := g.lockGame(ctx, gameID)
+func (g *Grout) ChooseChannel(ctx context.Context, ref GameRef, channelID string) (engine.Report, error) {
+	ctx, s, gameID, end, err := g.lockGame(ctx, ref)
 	if err != nil {
 		return engine.Report{}, err
 	}
@@ -369,7 +402,10 @@ func (g *Grout) ChooseChannel(ctx context.Context, gameID int, channelID string)
 	return rep, syncError(ctx, err)
 }
 
-func (g *Grout) SyncChannels(ctx context.Context, gameID int) ([]engine.ChannelInfo, error) {
+func (g *Grout) SyncChannels(ctx context.Context, ref GameRef) ([]engine.ChannelInfo, error) {
+	if err := checkGameRef(ref); err != nil {
+		return nil, err
+	}
 	cfg, src, w, err := g.checkSync()
 	if err != nil {
 		return nil, err
@@ -384,6 +420,10 @@ func (g *Grout) SyncChannels(ctx context.Context, gameID int) ([]engine.ChannelI
 	}
 	defer g.writer.RUnlock()
 	s, err := g.prepareSync(ctx, cfg, src, w)
+	if err != nil {
+		return nil, err
+	}
+	gameID, err := g.refID(ctx, s, ref)
 	if err != nil {
 		return nil, err
 	}
