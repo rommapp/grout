@@ -68,7 +68,7 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 	layout, _ := f.Def.Saves.Layout.Pick(f.Version)
 	if layout.String() == "beside-roms" {
 		emulator := f.EmulatorFor(path.Base(romDir), romPath)
-		return []SaveLocation{f.location(f.rootOr(romDir, emulator), romDir, "definition", false, emulator)}, nil
+		return []SaveLocation{f.location(f.rootOr(slug, romDir, emulator), romDir, "definition", false, emulator)}, nil
 	}
 
 	var defs []string
@@ -123,7 +123,7 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 		emulator := emulatorOf[dir]
 		target := dir
 		if source != "override" {
-			target = f.rootOr(dir, emulator)
+			target = f.rootOr(slug, dir, emulator)
 		}
 		if seen[target] {
 			return
@@ -172,27 +172,28 @@ func (f *Firmware) EmulatorFor(folder, romPath string) string {
 	return picked.String()
 }
 
-func (f *Firmware) SaveRoot(emulator string) (string, bool, error) {
-	fact, ok := f.Def.Emulators.SaveRoots[emulator]
+func (f *Firmware) SaveRoot(slug, emulator string) (string, bool, error) {
+	fact, ok := f.Def.Emulators.SaveRoots[slug][emulator]
 	if !ok {
 		return "", false, nil
 	}
 	if _, ok := fact.Pick(f.Version); !ok {
 		return "", false, nil
 	}
-	dir, err := resolvePath("emulators.save_roots."+emulator, fact, f.Version, f.Host, f.vars(), f.reg)
+	key := "emulators.save_roots." + slug + "." + emulator
+	dir, err := resolvePath(key, fact, f.Version, f.Host, f.vars(), f.reg)
 	if err != nil {
 		return "", false, err
 	}
 	dir = path.Clean(dir)
 	if !path.IsAbs(dir) {
-		return "", false, fmt.Errorf("emulators.save_roots.%s: %q is not an absolute path", emulator, dir)
+		return "", false, fmt.Errorf("%s: %q is not an absolute path", key, dir)
 	}
 	return dir, true, nil
 }
 
-func (f *Firmware) rootOr(dir, emulator string) string {
-	if root, ok, err := f.SaveRoot(emulator); err == nil && ok {
+func (f *Firmware) rootOr(slug, dir, emulator string) string {
+	if root, ok, err := f.SaveRoot(slug, emulator); err == nil && ok {
 		return root
 	}
 	return dir

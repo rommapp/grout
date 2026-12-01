@@ -198,16 +198,22 @@ func (v *validator) emulators() {
 
 func (v *validator) saveRoots(catalog Catalog) {
 	pathHook := func(n string) bool { _, ok := v.reg.Path[n]; return ok }
-	for _, id := range sortedKeys(v.d.Emulators.SaveRoots) {
-		path := "emulators.save_roots." + id
-		if !catalog.Known(id) {
-			v.errorf("%s: unknown emulator id %q", path, id)
+	for _, slug := range sortedKeys(v.d.Emulators.SaveRoots) {
+		if _, ok := v.d.Platforms[slug]; !ok {
+			v.errorf("emulators.save_roots.%s: not a platform of this definition", slug)
 		}
-		fact := v.d.Emulators.SaveRoots[id]
-		v.fact(path, fact, factSpec{vars: []string{"card", "roms", "bios", "saves"}, hook: pathHook, hasHooks: true})
-		for i, l := range leaves(fact) {
-			if s, ok := l.Value.(string); ok && s != "" && !strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "{") {
-				v.errorf("%s: root must be an absolute path", leafPath(path, fact, i))
+		roots := v.d.Emulators.SaveRoots[slug]
+		for _, id := range sortedKeys(roots) {
+			path := "emulators.save_roots." + slug + "." + id
+			if !catalog.Known(id) {
+				v.errorf("%s: unknown emulator id %q", path, id)
+			}
+			fact := roots[id]
+			v.fact(path, fact, factSpec{vars: []string{"card", "roms", "bios", "saves"}, hook: pathHook, hasHooks: true})
+			for i, l := range leaves(fact) {
+				if s, ok := l.Value.(string); ok && s != "" && !strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "{") {
+					v.errorf("%s: root must be an absolute path", leafPath(path, fact, i))
+				}
 			}
 		}
 	}

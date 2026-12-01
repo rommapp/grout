@@ -65,13 +65,13 @@ func TestMatrixListsSaveRoots(t *testing.T) {
 	d := mustParse(t, minimal+`
 [emulators]
 GBA = { value = "gpsp", src = "a.cfg" }
-[emulators.save_roots]
+[emulators.save_roots.gba]
 flycast = { value = "{bios}/dc", src = "a/b c.cfg" }
 `)
 	out := render([]*firmware.Definition{d})
 	for _, want := range []string{
-		"| Emulator | Save root |",
-		"| flycast | [{bios}/dc](https://github.com/LoveRetro/NextUI/blob/v6.4.1/a/b%20c.cfg) |",
+		"| Platform | Emulator | Save root |",
+		"| gba | flycast | [{bios}/dc](https://github.com/LoveRetro/NextUI/blob/v6.4.1/a/b%20c.cfg) |",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)

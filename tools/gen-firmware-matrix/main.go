@@ -125,7 +125,7 @@ func writeEmulators(b *strings.Builder, defs []*firmware.Definition) {
 				b.WriteString("\n")
 			}
 			b.WriteString("Save roots:\n\n")
-			writeTable(b, []string{"Emulator", "Save root"}, factRows(d, e.SaveRoots))
+			writeTable(b, []string{"Platform", "Emulator", "Save root"}, saveRootRows(d, e.SaveRoots))
 		}
 	}
 	if len(native) > 0 {
@@ -142,6 +142,21 @@ func factRows(d *firmware.Definition, facts map[string]firmware.Fact) [][]string
 	rows := make([][]string, 0, len(keys))
 	for _, k := range keys {
 		rows = append(rows, []string{cellText(k), renderFact(d, facts[k])})
+	}
+	return rows
+}
+
+func saveRootRows(d *firmware.Definition, roots map[string]map[string]firmware.Fact) [][]string {
+	slugs := make([]string, 0, len(roots))
+	for s := range roots {
+		slugs = append(slugs, s)
+	}
+	sort.Strings(slugs)
+	var rows [][]string
+	for _, s := range slugs {
+		for _, r := range factRows(d, roots[s]) {
+			rows = append(rows, append([]string{cellText(s)}, r...))
+		}
 	}
 	return rows
 }

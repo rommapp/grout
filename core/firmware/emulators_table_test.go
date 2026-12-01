@@ -177,8 +177,8 @@ func TestMergeHooksKeepsEmulatorAndHardcore(t *testing.T) {
 }
 
 func TestSaveRootParsed(t *testing.T) {
-	d := withEmulators(t, "GBA = { value = \"gpsp\", src = \"sys/emu\" }\n[emulators.save_roots]\nflycast = { value = \"{bios}/dc\", src = \"sys/root\" }")
-	if _, folder := d.Emulators.Entries["save_roots"]; folder || len(d.Emulators.SaveRoots) != 1 || d.Emulators.SaveRoots["flycast"].String() != "{bios}/dc" {
+	d := withEmulators(t, "GBA = { value = \"gpsp\", src = \"sys/emu\" }\n[emulators.save_roots.gba]\nflycast = { value = \"{bios}/dc\", src = \"sys/root\" }")
+	if _, folder := d.Emulators.Entries["save_roots"]; folder || len(d.Emulators.SaveRoots) != 1 || d.Emulators.SaveRoots["gba"]["flycast"].String() != "{bios}/dc" {
 		t.Fatalf("%+v", d.Emulators)
 	}
 	if errs := check(d); len(errs) != 0 {
@@ -187,18 +187,30 @@ func TestSaveRootParsed(t *testing.T) {
 }
 
 func TestSaveRootUnknownID(t *testing.T) {
-	d := withEmulators(t, "[emulators.save_roots]\nnotacore = { value = \"{bios}/dc\", src = \"sys/root\" }")
-	wantErr(t, check(d), "emulators.save_roots.notacore", "unknown emulator id")
+	d := withEmulators(t, "[emulators.save_roots.gba]\nnotacore = { value = \"{bios}/dc\", src = \"sys/root\" }")
+	wantErr(t, check(d), "emulators.save_roots.gba.notacore", "unknown emulator id")
+}
+
+func TestSaveRootUnknownPlatform(t *testing.T) {
+	d := withEmulators(t, "[emulators.save_roots.dc]\nflycast = { value = \"{bios}/dc\", src = \"sys/root\" }")
+	wantErr(t, check(d), "emulators.save_roots.dc", "not a platform of this definition")
+}
+
+func TestSaveRootSlugMustBeTable(t *testing.T) {
+	_, err := Parse([]byte(validTOML + "\n[emulators.save_roots]\ngba = \"{bios}/dc\"\n"))
+	if err == nil || !strings.Contains(err.Error(), "emulators.save_roots.gba") {
+		t.Fatalf("%v", err)
+	}
 }
 
 func TestSaveRootNeedsSrc(t *testing.T) {
-	d := withEmulators(t, "[emulators.save_roots]\nflycast = { value = \"{bios}/dc\" }")
-	wantErr(t, check(d), "emulators.save_roots.flycast", "src is required")
+	d := withEmulators(t, "[emulators.save_roots.gba]\nflycast = { value = \"{bios}/dc\" }")
+	wantErr(t, check(d), "emulators.save_roots.gba.flycast", "src is required")
 }
 
 func TestSaveRootNotAbsolute(t *testing.T) {
-	d := withEmulators(t, "[emulators.save_roots]\nflycast = { value = \"dc\", src = \"sys/root\" }")
-	wantErr(t, check(d), "emulators.save_roots.flycast", "absolute")
+	d := withEmulators(t, "[emulators.save_roots.gba]\nflycast = { value = \"dc\", src = \"sys/root\" }")
+	wantErr(t, check(d), "emulators.save_roots.gba.flycast", "absolute")
 }
 
 func rootDef(roots, extra string) string {
@@ -206,9 +218,17 @@ func rootDef(roots, extra string) string {
 [emulators]
 DC = { value = "flycast" }
 NAOMI = { value = "flycast" }
-[emulators.save_roots]
+[emulators.save_roots.dc]
 ` + roots + "\n"
-	return replaceOnce(def, `psx = {`, `dc = { roms = ["Dreamcast (DC)"], saves = ["DC", "NAOMI"] }`+"\n"+`psx = {`)
+	return replaceOnce(def, `psx = {`, `dc = { roms = ["Dreamcast (DC)"], saves = ["DC", "NAOMI"] }`+"\n"+`naomi = { roms = ["Naomi"], saves = ["NAOMI"] }`+"\n"+`psx = {`)
+}
+
+func TestSaveRootOtherPlatformUntouched(t *testing.T) {
+	f := locFirmware(t, rootDef(`flycast = { value = "{bios}/dc" }`, ""), nil, Overrides{}, Registry{})
+	locs, _ := f.SaveLocations("naomi", "/mnt/SDCARD/Roms/Naomi/x.zip")
+	if len(locs) != 1 || locs[0].Dir != "/mnt/SDCARD/Saves/NAOMI" || locs[0].Emulator != "flycast" {
+		t.Fatalf("%+v", locs)
+	}
 }
 
 func TestSaveRootReplacesFolder(t *testing.T) {
@@ -233,7 +253,7 @@ func TestSaveRootBesideRomsKeepsFolderLabel(t *testing.T) {
 	def := replaceOnce(locDef(""), `value = "per-emulator"`, `value = "beside-roms"`) + `
 [emulators]
 "Game Boy Advance (GBA)" = { value = "flycast" }
-[emulators.save_roots]
+[emulators.save_roots.gba]
 flycast = { value = "{bios}/dc" }
 `
 	f := locFirmware(t, def, nil, Overrides{}, Registry{})
@@ -258,7 +278,7 @@ func TestSaveRootRelativeAfterResolveKeepsFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := f.SaveRoot("flycast"); err == nil || ok || !strings.Contains(err.Error(), "absolute") {
+	if _, ok, err := f.SaveRoot("dc", "flycast"); err == nil || ok || !strings.Contains(err.Error(), "absolute") {
 		t.Fatalf("%v %v", ok, err)
 	}
 	locs, _ := f.SaveLocations("dc", "/mnt/SDCARD/Roms/Dreamcast (DC)/x.gdi")
@@ -280,7 +300,7 @@ func TestSaveRootBesideRoms(t *testing.T) {
 	def := replaceOnce(locDef(""), `value = "per-emulator"`, `value = "beside-roms"`) + `
 [emulators]
 "Game Boy Advance (GBA)" = { value = "flycast" }
-[emulators.save_roots]
+[emulators.save_roots.gba]
 flycast = { value = "{bios}/dc" }
 `
 	f := locFirmware(t, def, nil, Overrides{}, Registry{})
@@ -304,10 +324,13 @@ func TestSaveRootVersioned(t *testing.T) {
 
 func TestSaveRootAccessor(t *testing.T) {
 	f := locFirmware(t, rootDef(`flycast = { value = "{bios}/dc/" }`, ""), nil, Overrides{}, Registry{})
-	if got, ok, err := f.SaveRoot("flycast"); err != nil || !ok || got != "/mnt/SDCARD/Bios/dc" {
+	if got, ok, err := f.SaveRoot("dc", "flycast"); err != nil || !ok || got != "/mnt/SDCARD/Bios/dc" {
 		t.Fatalf("%q %v %v", got, ok, err)
 	}
-	if _, ok, _ := f.SaveRoot("gpsp"); ok {
+	if _, ok, _ := f.SaveRoot("dc", "gpsp"); ok {
 		t.Fatal("unexpected root")
+	}
+	if _, ok, _ := f.SaveRoot("naomi", "flycast"); ok {
+		t.Fatal("unexpected root on another platform")
 	}
 }

@@ -170,7 +170,7 @@ overrides = { value = "/opt/muos/share/info/config", src = "share/emulator/retro
 "file/vecx" = { value = "vecx", src = "share/info/manifest/core.json" }
 "file/x1" = { value = "x1", src = "share/info/manifest/core.json" }
 
-[emulators.save_roots]
+[emulators.save_roots.dc]
 flycast = { value = "{bios}/dc", src = "share/emulator/retroarch/retroarch.default.cfg" }
 
 [platform_sources]

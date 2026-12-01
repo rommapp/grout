@@ -111,7 +111,7 @@ emulator_hook = "knulli_core"
 "zx81" = { value = "81", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
 "zxspectrum" = { value = "fuse", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
 
-[emulators.save_roots]
+[emulators.save_roots.dc]
 flycast = { value = "{bios}/dc", src = "package/system/knulli-configgen/configgen/configgen/generators/libretro/libretroRetroarchCustom.py" }
 
 [platform_sources]

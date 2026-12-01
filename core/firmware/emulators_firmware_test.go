@@ -170,3 +170,29 @@ func TestFirmwareFlycastRoots(t *testing.T) {
 		})
 	}
 }
+
+func TestFirmwareFlycastArcadeKeepsSaveFolder(t *testing.T) {
+	for _, tc := range []struct {
+		firmware string
+		slug     string
+		rom      string
+		want     string
+	}{
+		{"muos", "naomi", "/run/muos/storage/rom/naomi/Game.zip", "/run/muos/storage/save/file/Flycast"},
+		{"spruce", "arcade", "/mnt/SDCARD/Roms/NAOMI/Game.zip", "/mnt/SDCARD/Saves/saves/Flycast"},
+	} {
+		t.Run(tc.firmware, func(t *testing.T) {
+			f := mockFirmware(t, tc.firmware, nil)
+			locs, _ := f.SaveLocations(tc.slug, tc.rom)
+			var got []string
+			for _, l := range locs {
+				if l.Emulator == "flycast" {
+					got = append(got, l.Dir)
+				}
+			}
+			if len(got) != 1 || got[0] != tc.want {
+				t.Fatalf("%+v, want flycast at %s", locs, tc.want)
+			}
+		})
+	}
+}
