@@ -30,6 +30,74 @@ cover = { value = "{rom_dir}/Imgs", src = "App/PyUI/main-ui/menus/games/utils/ro
 [gamelist]
 format = "miyoo"
 
+[retroarch]
+config = { hook = "spruce_retroarch_config" }
+overrides = { value = "{card}/RetroArch/.retroarch/config", src = "RetroArch/platform/retroarch-MiyooMini.cfg.bak" }
+hardcore_hook = "spruce_retroarch"
+
+[emulators]
+"Ardens" = { value = "ardens", src = "Emu/ARDUBOY/config.json" }
+"Arduous" = { value = "arduous", src = "Emu/ARDUBOY/config.json" }
+"Atari800" = { value = "atari800", src = "Emu/EIGHTHUNDRED/config.json" }
+"Beetle Lynx" = { value = "mednafen_lynx", src = "Emu/LYNX/config.json" }
+"Beetle NeoPop" = { value = "mednafen_ngp", src = "Emu/NGP/config.json" }
+"Beetle PCE Fast" = { value = "mednafen_pce_fast", src = "Emu/PCE/config.json" }
+"Beetle SuperGrafx" = { value = "mednafen_supergrafx", src = "Emu/SGFX/config.json" }
+"Beetle VB" = { value = "mednafen_vb", src = "Emu/VB/config.json" }
+"Beetle WonderSwan" = { value = "mednafen_wswan", src = "Emu/WS/config.json" }
+"Caprice32" = { value = "cap32", src = "Emu/CPC/config.json" }
+"ChimeraSNES-32" = { value = "chimerasnes", src = "Emu/SFC/config.json" }
+"ChimeraSNES-64" = { value = "chimerasnes", src = "Emu/SFC/config.json" }
+"CrocoDS" = { value = "crocods", src = "Emu/CPC/config.json" }
+"FB Alpha 2012" = { value = "fbalpha2012", src = "Emu/ARCADE/config.json" }
+"FCEUmm" = { value = "fceumm", src = "Emu/FC/config.json" }
+"FinalBurn Neo" = { value = "fbneo", src = "Emu/ARCADE/config.json" }
+"Flycast" = { value = "flycast", src = "Emu/ATOMISWAVE/config.json" }
+"FreeChaF" = { value = "freechaf", src = "Emu/FAIRCHILD/config.json" }
+"FreeIntv" = { value = "freeintv", src = "Emu/INTELLIVISION/config.json" }
+"Fuse" = { value = "fuse", src = "Emu/ZXS/config.json" }
+"GW" = { value = "gw", src = "Emu/GW/config.json" }
+"Gambatte" = { value = "gambatte", src = "Emu/GB/config.json" }
+"Gearcoleco" = { value = "gearcoleco", src = "Emu/COLECO/config.json" }
+"Gearsystem" = { value = "gearsystem", src = "Emu/GG/config.json" }
+"Genesis Plus GX" = { value = "genesis_plus_gx", src = "Emu/GG/config.json" }
+"Handy" = { value = "handy", src = "Emu/LYNX/config.json" }
+"Hatari" = { value = "hatari", src = "Emu/ATARIST/config.json" }
+"MAME 2003-Plus" = { value = "mame2003_plus", src = "Emu/ARCADE/config.json" }
+"NeoCD" = { value = "neocd", src = "Emu/NEOCD/config.json" }
+"Nestopia" = { value = "nestopia", src = "Emu/FC/config.json" }
+"O2EM" = { value = "o2em", src = "Emu/ODYSSEY/config.json" }
+"PCSX-ReARMed-32" = { value = "pcsx_rearmed", src = "Emu/PS/config.json" }
+"PCSX-ReARMed-64" = { value = "pcsx_rearmed", src = "Emu/PS/config.json" }
+"PUAE 2021" = { value = "puae2021", src = "Emu/AMIGA/config.json" }
+"ParaLLEl N64" = { value = "parallel_n64", src = "Emu/N64/config.json" }
+"PicoDrive" = { value = "picodrive", src = "Emu/GG/config.json" }
+"PokeMini" = { value = "pokemini", src = "Emu/POKE/config.json" }
+"Potator" = { value = "potator", src = "Emu/SUPERVISION/config.json" }
+"ProSystem" = { value = "prosystem", src = "Emu/SEVENTYEIGHTHUNDRED/config.json" }
+"QuickNES" = { value = "quicknes", src = "Emu/FC/config.json" }
+"RACE-32" = { value = "race", src = "Emu/NGP/config.json" }
+"RACE-64" = { value = "race", src = "Emu/NGP/config.json" }
+"SameDuck" = { value = "sameduck", src = "Emu/MEGADUCK/config.json" }
+"Snes9x" = { value = "snes9x", src = "Emu/MSU1/config.json" }
+"Snes9x 2010" = { value = "snes9x2010", src = "Emu/SFC/config.json" }
+"Stella 2014" = { value = "stella2014", src = "Emu/ATARI/config.json" }
+"Supafaust" = { value = "mednafen_supafaust", src = "Emu/SFC/config.json" }
+"SwanStation" = { value = "swanstation", src = "Emu/PS/config.json" }
+"TIC-80" = { value = "tic80", src = "Emu/TIC/config.json" }
+"UAE4ARM" = { value = "uae4arm", src = "Emu/AMIGA/config.json" }
+"VICE x64" = { value = "vice_x64", src = "Emu/COMMODORE/config.json" }
+"VICE xvic" = { value = "vice_xvic", src = "Emu/VIC20/config.json" }
+"YabaSanshiro" = { value = "yabasanshiro", src = "Emu/SATURN/config.json" }
+"a5200" = { value = "a5200", src = "Emu/FIFTYTWOHUNDRED/config.json" }
+"blueMSX" = { value = "bluemsx", src = "Emu/COLECO/config.json" }
+"fMSX" = { value = "fmsx", src = "Emu/MSX/config.json" }
+"fake-08-32" = { value = "fake08", src = "Emu/FAKE08/config.json" }
+"fake-08-64" = { value = "fake08", src = "Emu/FAKE08/config.json" }
+"gpSP" = { value = "gpsp", src = "Emu/GBA/config.json" }
+"mGBA" = { value = "mgba", src = "Emu/GB/config.json" }
+"vecx" = { value = "vecx", src = "Emu/VECTREX/config.json" }
+
 [platform_sources]
 roms = "Roms"
 saves = "spruce/scripts/emu/lib/core_mappings.sh"

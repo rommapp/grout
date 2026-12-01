@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/rommapp/grout/core/firmware/host"
 )
 
 var knownForTest = map[string]bool{"gba": true, "psx": true, "snes": true}
@@ -570,6 +572,16 @@ func TestValidateRetroArch(t *testing.T) {
 
 	d.RetroArch.Config = nil
 	wantErr(t, check(d), "retroarch.config")
+}
+
+func TestValidateRetroArchConfigHook(t *testing.T) {
+	d := valid(t)
+	d.RetroArch = &RetroArch{Config: &Fact{Hook: "ra_cfg"}}
+	reg := Registry{Path: map[string]PathHook{"ra_cfg": func(host.Host, map[string]string) (string, error) { return "", nil }}}
+	if errs := Validate(d, knownForTest, reg, fstest.MapFS{}); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	wantErr(t, check(d), "retroarch.config", `unknown hook "ra_cfg"`)
 }
 
 func TestValidateHardcoreKeys(t *testing.T) {

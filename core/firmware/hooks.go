@@ -49,8 +49,9 @@ type Registry struct {
 
 var hooks = Registry{
 	Path: map[string]PathHook{
-		"leaf_card_root": leaf.CardRoot,
-		"muos_rom_root":  muos.RomRoot,
+		"leaf_card_root":          leaf.CardRoot,
+		"muos_rom_root":           muos.RomRoot,
+		"spruce_retroarch_config": spruce.RetroArchConfig,
 	},
 	Naming: map[string]NamingHook{
 		"nextui_save_format": nextui.SaveFormat,
@@ -78,6 +79,7 @@ var hooks = Registry{
 	Hardcore: map[string]HardcoreHook{
 		"knulli_retroarch":  knulli.Hardcore,
 		"rocknix_retroarch": rocknix.Hardcore,
+		"spruce_retroarch":  spruce.Hardcore,
 	},
 }
 

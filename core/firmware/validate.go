@@ -306,7 +306,7 @@ func (v *validator) retroarch() {
 	if r.Config == nil {
 		v.errorf("retroarch.config: required")
 	} else {
-		v.fact("retroarch.config", *r.Config, factSpec{vars: vars})
+		v.fact("retroarch.config", *r.Config, factSpec{vars: vars, hasHooks: true, hook: func(n string) bool { _, ok := v.reg.Path[n]; return ok }})
 	}
 	if r.Overrides != nil {
 		v.fact("retroarch.overrides", *r.Overrides, factSpec{vars: vars})
