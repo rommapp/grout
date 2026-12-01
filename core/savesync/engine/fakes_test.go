@@ -1,0 +1,212 @@
+package engine
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"sync"
+
+	"github.com/rommapp/grout/core/romm"
+)
+
+type collectResult struct {
+	C   Collected
+	Err error
+}
+
+type primaryResult struct {
+	Path string
+	Err  error
+}
+
+type restoreCall struct {
+	Unit    []byte
+	Request UnitRequest
+}
+
+type optionsCall struct {
+	Emulator string
+	Slug     string
+	Read     map[string]string
+}
+
+type fakeUnits struct {
+	mu          sync.Mutex
+	Collects    map[string][]collectResult
+	Restores    map[string][]collectResult
+	Primaries   map[string]primaryResult
+	OptionsOut  map[string]string
+	OptionsErr  error
+	Collected   []UnitRequest
+	Restored    []restoreCall
+	PrimaryReqs []UnitRequest
+	OptionCalls []optionsCall
+}
+
+func newFakeUnits() *fakeUnits {
+	return &fakeUnits{
+		Collects:  map[string][]collectResult{},
+		Restores:  map[string][]collectResult{},
+		Primaries: map[string]primaryResult{},
+	}
+}
+
+func (f *fakeUnits) script(root string, results ...collectResult) {
+	f.Collects[root] = append(f.Collects[root], results...)
+}
+
+func (f *fakeUnits) scriptRestore(root string, results ...collectResult) {
+	f.Restores[root] = append(f.Restores[root], results...)
+}
+
+func next(queue map[string][]collectResult, root string) collectResult {
+	q := queue[root]
+	if len(q) == 0 {
+		return collectResult{}
+	}
+	r := q[0]
+	if len(q) > 1 {
+		queue[root] = q[1:]
+	}
+	return r
+}
+
+func (f *fakeUnits) Collect(r UnitRequest) (Collected, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Collected = append(f.Collected, r)
+	res := next(f.Collects, r.Root)
+	return res.C, res.Err
+}
+
+func (f *fakeUnits) Restore(unit []byte, r UnitRequest) (Collected, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Restored = append(f.Restored, restoreCall{Unit: unit, Request: r})
+	res := next(f.Restores, r.Root)
+	return res.C, res.Err
+}
+
+func (f *fakeUnits) Primary(r UnitRequest) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.PrimaryReqs = append(f.PrimaryReqs, r)
+	p := f.Primaries[r.Root]
+	return p.Path, p.Err
+}
+
+func (f *fakeUnits) Options(emulator, rommSlug string, read map[string]string) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.OptionCalls = append(f.OptionCalls, optionsCall{Emulator: emulator, Slug: rommSlug, Read: read})
+	return f.OptionsOut, f.OptionsErr
+}
+
+type pushResult struct {
+	R   romm.PushResult
+	Err error
+}
+
+type pushCall struct {
+	DeviceID string
+	Manifest romm.Manifest
+	FileName string
+	Body     []byte
+}
+
+type fakeServer struct {
+	mu            sync.Mutex
+	Channel       []romm.Channel
+	ChannelsErr   error
+	Snapshots     map[int]romm.Snapshot
+	HoldErr       error
+	Pushes        []pushResult
+	Bodies        map[int][]byte
+	DownloadErr   error
+	ChannelCalls  [][]int
+	PushCalls     []pushCall
+	HoldCalls     []int
+	DownloadCalls []romm.SnapshotSave
+}
+
+func newFakeServer() *fakeServer {
+	return &fakeServer{Snapshots: map[int]romm.Snapshot{}, Bodies: map[int][]byte{}}
+}
+
+func (s *fakeServer) Channels(ctx context.Context, deviceID string, romFileIDs []int) ([]romm.Channel, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ChannelCalls = append(s.ChannelCalls, append([]int(nil), romFileIDs...))
+	if s.ChannelsErr != nil {
+		return nil, s.ChannelsErr
+	}
+	var out []romm.Channel
+	for _, c := range s.Channel {
+		if c.RomFileID == nil {
+			continue
+		}
+		for _, id := range romFileIDs {
+			if *c.RomFileID == id {
+				out = append(out, c)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+func (s *fakeServer) Push(ctx context.Context, deviceID string, m romm.Manifest, save *romm.PushPart) (romm.PushResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	call := pushCall{DeviceID: deviceID, Manifest: m}
+	if save != nil {
+		call.FileName = save.FileName
+		rc, err := save.Open()
+		if err != nil {
+			return romm.PushResult{}, err
+		}
+		call.Body, err = io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			return romm.PushResult{}, err
+		}
+	}
+	s.PushCalls = append(s.PushCalls, call)
+	if len(s.Pushes) == 0 {
+		return romm.PushResult{}, fmt.Errorf("fake server: no push scripted")
+	}
+	r := s.Pushes[0]
+	if len(s.Pushes) > 1 {
+		s.Pushes = s.Pushes[1:]
+	}
+	return r.R, r.Err
+}
+
+func (s *fakeServer) Hold(ctx context.Context, deviceID string, snapshotID int) (romm.Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.HoldCalls = append(s.HoldCalls, snapshotID)
+	if s.HoldErr != nil {
+		return romm.Snapshot{}, s.HoldErr
+	}
+	snap, ok := s.Snapshots[snapshotID]
+	if !ok {
+		return romm.Snapshot{}, fmt.Errorf("fake server: no snapshot %d", snapshotID)
+	}
+	return snap, nil
+}
+
+func (s *fakeServer) DownloadSave(ctx context.Context, sv romm.SnapshotSave) (*romm.Body, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.DownloadCalls = append(s.DownloadCalls, sv)
+	if s.DownloadErr != nil {
+		return nil, s.DownloadErr
+	}
+	b, ok := s.Bodies[sv.ID]
+	if !ok {
+		return nil, fmt.Errorf("fake server: no body for save %d", sv.ID)
+	}
+	return &romm.Body{ReadCloser: io.NopCloser(bytes.NewReader(b)), Size: int64(len(b))}, nil
+}
