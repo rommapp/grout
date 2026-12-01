@@ -1,6 +1,7 @@
 package firmware
 
 import (
+	"fmt"
 	"path"
 	"strings"
 )
@@ -67,7 +68,7 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 	layout, _ := f.Def.Saves.Layout.Pick(f.Version)
 	if layout.String() == "beside-roms" {
 		emulator := f.EmulatorFor(path.Base(romDir), romPath)
-		return []SaveLocation{f.location(f.rootOr(romDir, emulator), "definition", false, emulator)}, nil
+		return []SaveLocation{f.location(f.rootOr(romDir, emulator), romDir, "definition", false, emulator)}, nil
 	}
 
 	var defs []string
@@ -120,14 +121,15 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 	seen := map[string]bool{}
 	add := func(dir, source string, pref bool) {
 		emulator := emulatorOf[dir]
+		target := dir
 		if source != "override" {
-			dir = f.rootOr(dir, emulator)
+			target = f.rootOr(dir, emulator)
 		}
-		if seen[dir] {
+		if seen[target] {
 			return
 		}
-		seen[dir] = true
-		locs = append(locs, f.location(dir, source, pref, emulator))
+		seen[target] = true
+		locs = append(locs, f.location(target, dir, source, pref, emulator))
 	}
 	if preferred {
 		for _, d := range hookDirs {
@@ -182,7 +184,11 @@ func (f *Firmware) SaveRoot(emulator string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	return path.Clean(dir), true, nil
+	dir = path.Clean(dir)
+	if !path.IsAbs(dir) {
+		return "", false, fmt.Errorf("emulators.save_roots.%s: %q is not an absolute path", emulator, dir)
+	}
+	return dir, true, nil
 }
 
 func (f *Firmware) rootOr(dir, emulator string) string {
@@ -196,10 +202,10 @@ func (f *Firmware) vars() map[string]string {
 	return map[string]string{"card": f.Card, "roms": f.Roms, "bios": f.Bios, "saves": f.Saves, "device": f.Device, "muos_rom_storage": f.Overrides.MuOSRomStorage}
 }
 
-func (f *Firmware) location(dir, source string, preferred bool, emulator string) SaveLocation {
-	label := path.Base(dir)
+func (f *Firmware) location(dir, labelDir, source string, preferred bool, emulator string) SaveLocation {
+	label := path.Base(labelDir)
 	if name := f.Def.Saves.LabelHook; name != "" {
-		label = f.reg.Label[name](relSlash(f.Saves, dir))
+		label = f.reg.Label[name](relSlash(f.Saves, labelDir))
 	}
 	return SaveLocation{Dir: dir, Label: label, Source: source, Preferred: preferred, Emulator: emulator}
 }

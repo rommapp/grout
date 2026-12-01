@@ -214,7 +214,31 @@ NAOMI = { value = "flycast" }
 func TestSaveRootReplacesFolder(t *testing.T) {
 	f := locFirmware(t, rootDef(`flycast = { value = "{bios}/dc" }`, ""), nil, Overrides{}, Registry{})
 	locs, _ := f.SaveLocations("dc", "/mnt/SDCARD/Roms/Dreamcast (DC)/x.gdi")
-	if len(locs) != 1 || locs[0].Dir != "/mnt/SDCARD/Bios/dc" || locs[0].Emulator != "flycast" || locs[0].Label != "dc" {
+	if len(locs) != 1 || locs[0].Dir != "/mnt/SDCARD/Bios/dc" || locs[0].Emulator != "flycast" || locs[0].Label != "DC" {
+		t.Fatalf("%+v", locs)
+	}
+}
+
+func TestSaveRootLabelHookGetsOriginalFolder(t *testing.T) {
+	var got []string
+	reg := Registry{Label: map[string]LabelHook{"lab": func(s string) string { got = append(got, s); return "L-" + s }}}
+	f := locFirmware(t, rootDef(`flycast = { value = "{bios}/dc" }`, `label_hook = "lab"`), nil, Overrides{}, reg)
+	locs, _ := f.SaveLocations("dc", "/mnt/SDCARD/Roms/Dreamcast (DC)/x.gdi")
+	if len(locs) != 1 || locs[0].Label != "L-DC" || locs[0].Dir != "/mnt/SDCARD/Bios/dc" {
+		t.Fatalf("%+v %v", locs, got)
+	}
+}
+
+func TestSaveRootBesideRomsKeepsFolderLabel(t *testing.T) {
+	def := replaceOnce(locDef(""), `value = "per-emulator"`, `value = "beside-roms"`) + `
+[emulators]
+"Game Boy Advance (GBA)" = { value = "flycast" }
+[emulators.save_roots]
+flycast = { value = "{bios}/dc" }
+`
+	f := locFirmware(t, def, nil, Overrides{}, Registry{})
+	locs, _ := f.SaveLocations("gba", "/mnt/SDCARD/Roms/Game Boy Advance (GBA)/x.gba")
+	if len(locs) != 1 || locs[0].Label != "Game Boy Advance (GBA)" {
 		t.Fatalf("%+v", locs)
 	}
 }
@@ -222,7 +246,23 @@ func TestSaveRootReplacesFolder(t *testing.T) {
 func TestSaveRootDedupes(t *testing.T) {
 	f := locFirmware(t, rootDef(`flycast = { value = "{bios}/dc" }`, ""), nil, Overrides{}, Registry{})
 	locs, _ := f.SaveLocations("dc", "/mnt/SDCARD/Roms/Dreamcast (DC)/x.gdi")
-	if len(locs) != 1 {
+	if len(locs) != 1 || locs[0].Label != "DC" || locs[0].Dir != "/mnt/SDCARD/Bios/dc" {
+		t.Fatalf("%+v", locs)
+	}
+}
+
+func TestSaveRootRelativeAfterResolveKeepsFolder(t *testing.T) {
+	h := &host.Fake{Env: map[string]string{"DCROOT": "rel/dc"}}
+	def := rootDef(`flycast = { value = "{env.DCROOT}" }`, "")
+	f, err := ResolveWith(mustParse(t, def), h, Overrides{}, Registry{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := f.SaveRoot("flycast"); err == nil || ok || !strings.Contains(err.Error(), "absolute") {
+		t.Fatalf("%v %v", ok, err)
+	}
+	locs, _ := f.SaveLocations("dc", "/mnt/SDCARD/Roms/Dreamcast (DC)/x.gdi")
+	if len(locs) != 2 || locs[0].Dir != "/mnt/SDCARD/Saves/DC" {
 		t.Fatalf("%+v", locs)
 	}
 }
