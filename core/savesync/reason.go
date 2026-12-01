@@ -8,10 +8,11 @@ const (
 	ActionAdopt    Action = "adopt"
 	ActionDownload Action = "download"
 	ActionConflict Action = "conflict"
+	ActionSkip     Action = "skip"
 )
 
 func Actions() []Action {
-	return []Action{ActionNothing, ActionPush, ActionAdopt, ActionDownload, ActionConflict}
+	return []Action{ActionNothing, ActionPush, ActionAdopt, ActionDownload, ActionConflict, ActionSkip}
 }
 
 type Reason string
@@ -30,6 +31,11 @@ const (
 	ReasonConflictMoved             Reason = "conflict-moved"
 	ReasonConflictMovedFromOlder    Reason = "conflict-moved-from-older"
 	ReasonConflictHardcoreDowngrade Reason = "conflict-hardcore-downgrade"
+	ReasonNeedsChannelChoice        Reason = "needs-channel-choice"
+	ReasonNeedsSigilChoice          Reason = "needs-sigil-choice"
+	ReasonUntracked                 Reason = "untracked"
+	ReasonUnsupported               Reason = "unsupported"
+	ReasonFailed                    Reason = "failed"
 )
 
 type reasonInfo struct {
@@ -52,6 +58,11 @@ var reasons = []reasonInfo{
 	{ReasonConflictMoved, ActionConflict, "A push lost a race: the channel moved on from the current it expected."},
 	{ReasonConflictMovedFromOlder, ActionConflict, "A push lost a race: it built on a snapshot older than the current it expected."},
 	{ReasonConflictHardcoreDowngrade, ActionConflict, "A softcore save would replace a hardcore current."},
+	{ReasonNeedsChannelChoice, ActionSkip, "The channel this device was set to use is gone; pick another."},
+	{ReasonNeedsSigilChoice, ActionSkip, "sigil found more than one place the save could be: alternates, profiles or an ambiguous card."},
+	{ReasonUntracked, ActionSkip, "The file on the card matches no game in RomM."},
+	{ReasonUnsupported, ActionSkip, "The current is a multi-file or folder save in the other format, which Grout cannot place."},
+	{ReasonFailed, ActionSkip, "Reading, sending or placing the save failed; the line says why."},
 }
 
 func Reasons() []Reason {

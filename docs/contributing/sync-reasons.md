@@ -39,3 +39,13 @@ Every save sync decision returns one of these reason codes.
 | `conflict-moved` | A push lost a race: the channel moved on from the current it expected. |
 | `conflict-moved-from-older` | A push lost a race: it built on a snapshot older than the current it expected. |
 | `conflict-hardcore-downgrade` | A softcore save would replace a hardcore current. |
+
+## skip
+
+| Code | Meaning |
+|---|---|
+| `needs-channel-choice` | The channel this device was set to use is gone; pick another. |
+| `needs-sigil-choice` | sigil found more than one place the save could be: alternates, profiles or an ambiguous card. |
+| `untracked` | The file on the card matches no game in RomM. |
+| `unsupported` | The current is a multi-file or folder save in the other format, which Grout cannot place. |
+| `failed` | Reading, sending or placing the save failed; the line says why. |
