@@ -19,3 +19,7 @@ Pinned upstream: github.com/LoveRetro/NextUI v6.15.0 (39a06dea). Paths below are
 - saves naming, formats 1 to 3: upstream strips the ROM extension only when it is 2 to 4 characters long (workspace/all/minarch/ma_saves.c formatSavePath); Grout's SaveName strips any extension. They differ only for ROM extensions of 5 or more characters.
 - saves naming, archives: when useExtractedFileName=1 in minuisettings.txt, minarch names the save after the file inside a .zip instead of the .zip itself, for cores that do not load zips (workspace/all/minarch/ma_game.c Game_open, workspace/all/common/config.c). Neither v2 nor this hook reads that setting.
 - bios.default: v2 wrote a BIOS file into every save-tag folder of the slug (for gba, Bios/GBA and Bios/MGBA). Upstream gives each emulator its own Bios/<TAG> (workspace/all/minarch/ma_core.c), so writing to every tag folder matches upstream. No change.
+
+## Emulators (plan 5b)
+
+- emulators: none. sigil has no layout for minarch's save naming, so NextUI syncs native until it gains one (owner, 2026-11-24).
