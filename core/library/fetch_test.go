@@ -300,7 +300,7 @@ func TestScanSweepsStaging(t *testing.T) {
 }
 
 func TestStagesList(t *testing.T) {
-	want := []Stage{StagePlatforms, StageGames, StageCollections, StagePurge, StageScan, StageDownload, StageExtract, StageArt, StageBios}
+	want := []Stage{StagePlatforms, StageGames, StageCollections, StagePurge, StageScan, StageDownload, StageExtract, StageArt, StageBios, StageSync}
 	if got := Stages(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("stages = %v", got)
 	}

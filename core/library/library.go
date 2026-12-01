@@ -25,10 +25,11 @@ const (
 	StageExtract     Stage = "extract"
 	StageArt         Stage = "art"
 	StageBios        Stage = "bios"
+	StageSync        Stage = "sync"
 )
 
 func Stages() []Stage {
-	return []Stage{StagePlatforms, StageGames, StageCollections, StagePurge, StageScan, StageDownload, StageExtract, StageArt, StageBios}
+	return []Stage{StagePlatforms, StageGames, StageCollections, StagePurge, StageScan, StageDownload, StageExtract, StageArt, StageBios, StageSync}
 }
 
 type Progress struct {

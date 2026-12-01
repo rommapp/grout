@@ -55,6 +55,7 @@ type Server struct {
 	FirmwareList    []romm.Firmware
 	FirmwareContent map[int][]byte
 	Details         map[int]romm.RomDetail
+	ChannelFiles    map[int]int
 	Assets          map[string][]byte
 	contentDelay    time.Duration
 	declaredLength  map[int]int
@@ -647,10 +648,18 @@ func (f *Server) serveDetail(w http.ResponseWriter, r *http.Request, id int) {
 			}
 		}
 	}
+	channel, hasChannel := f.ChannelFiles[id]
 	f.mu.Unlock()
 	if !found {
 		http.NotFound(w, r)
 		return
+	}
+	switch {
+	case hasChannel:
+		detail.ChannelFileID = &channel
+	case detail.ChannelFileID == nil && len(detail.Files) > 0:
+		first := detail.Files[0].ID
+		detail.ChannelFileID = &first
 	}
 	writeJSON(w, detail)
 }

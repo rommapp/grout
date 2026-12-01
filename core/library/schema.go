@@ -142,6 +142,13 @@ func Tables() []store.Table {
 				fetched_at TEXT NOT NULL
 			)`,
 		}},
+		{Name: "channel_files", DDL: []string{
+			`CREATE TABLE channel_files (
+				game_id INTEGER PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+				file_id INTEGER NOT NULL,
+				game_updated_at TEXT NOT NULL
+			)`,
+		}},
 		{Name: "exit_conditions", DDL: []string{
 			`CREATE TABLE exit_conditions (
 				seq INTEGER PRIMARY KEY AUTOINCREMENT,
