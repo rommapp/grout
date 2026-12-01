@@ -156,6 +156,15 @@ func (e *Engine) Choose(ctx context.Context, g Game, channelID string) (Report, 
 	if err := e.Records.SetChoice(ctx, g.RomFileID, channelID); err != nil {
 		return Report{}, err
 	}
+	c, ok, err := e.Records.Conflict(ctx, g.RomFileID)
+	if err != nil {
+		return Report{}, err
+	}
+	if ok && c.ChannelID != channelID {
+		if err := e.Records.ClearConflict(ctx, g.RomFileID); err != nil {
+			return Report{}, err
+		}
+	}
 	return e.Run(ctx, []Game{g}, nil, RunOptions{Phase: PhaseAll}, nil)
 }
 

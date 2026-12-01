@@ -287,6 +287,49 @@ func TestChannelsMarksInUse(t *testing.T) {
 	}
 }
 
+func TestChooseClearsConflictOnOldChannel(t *testing.T) {
+	r := newRunEnv(t)
+	r.srv.Channel = []romm.Channel{
+		channelFor("ch-1", "Main", 5, r.snapshot(t, 3, "other")),
+		channelFor("B", "Other", 5, nil),
+	}
+	putConflict(t, r, savesync.ReasonConflictBothChanged, 3)
+	if _, err := r.e.Choose(context.Background(), gbaGame(), "B"); err != nil {
+		t.Fatal(err)
+	}
+	if hasConflict(t, r) {
+		t.Fatal("conflict on the old channel remains")
+	}
+}
+
+func TestChooseKeepsConflictOnSameChannel(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "mine")
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, r.snapshot(t, 3, "other"))}
+	putConflict(t, r, savesync.ReasonConflictBothChanged, 3)
+	if _, err := r.e.Choose(context.Background(), gbaGame(), "ch-1"); err != nil {
+		t.Fatal(err)
+	}
+	if !hasConflict(t, r) {
+		t.Fatal("conflict on the chosen channel was cleared")
+	}
+}
+
+func TestResolveDryRunCurrentMovedStoresNothing(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "mine")
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, r.snapshot(t, 6, "newer"))}
+	putConflict(t, r, savesync.ReasonConflictBothChanged, 4)
+	line := oneLine(t, mustResolve(t, r, ChoiceKeepLocal, true))
+	if line.Outcome != OutcomePlanned {
+		t.Fatalf("line %+v", line)
+	}
+	c, ok, _ := r.e.Records.Conflict(context.Background(), 5)
+	if !ok || c.CurrentID != 4 || c.BranchID != 9 {
+		t.Fatalf("conflict %+v", c)
+	}
+}
+
 func TestChannelsUsesRecordedChannel(t *testing.T) {
 	r := newRunEnv(t)
 	ctx := context.Background()
