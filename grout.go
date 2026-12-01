@@ -22,6 +22,7 @@ import (
 	"github.com/rommapp/grout/core/ident/sigil"
 	"github.com/rommapp/grout/core/library"
 	"github.com/rommapp/grout/core/romm"
+	"github.com/rommapp/grout/core/savesync/engine"
 	"github.com/rommapp/grout/core/store"
 	"github.com/rommapp/grout/version"
 )
@@ -57,6 +58,7 @@ type Grout struct {
 	fw      *firmware.Firmware
 	ident   ident.Extractor
 	store   *store.Store
+	saves   *store.Store
 	lists   *gamelist.Writer
 
 	root       context.Context
@@ -76,6 +78,7 @@ type Grout struct {
 	src   config.Source
 
 	writer   sync.RWMutex
+	syncMu   sync.Mutex
 	fetchMu  sync.Mutex
 	fetching map[string]bool
 
@@ -145,7 +148,7 @@ func (g *Grout) open(o Options) error {
 	if err != nil {
 		return newError(CodeBadDefinition, err)
 	}
-	fw, err := firmware.ResolveWith(def, h, firmware.Overrides{MuOSRomStorage: string(cfg.MuOSRomStorage)}, reg)
+	fw, err := firmware.ResolveWith(def, h, firmware.Overrides{MuOSRomStorage: string(cfg.MuOSRomStorage), SaveFolders: cfg.SaveDirectoryMappings}, reg)
 	if err != nil {
 		return newError(CodeBadDefinition, fmt.Errorf("firmware %q: %w", def.ID, err))
 	}
@@ -157,6 +160,11 @@ func (g *Grout) open(o Options) error {
 		return newError(CodeStorage, err)
 	}
 	g.store = s
+	saves, err := store.OpenDurable(filepath.Join(g.dataDir, engine.FileName), engine.SchemaVersion, engine.Tables())
+	if err != nil {
+		return newError(CodeStorage, err)
+	}
+	g.saves = saves
 	if w, ok := fw.Host.(host.Writable); ok {
 		g.lists = gamelist.NewWriter(fw, w)
 	}
@@ -195,6 +203,9 @@ func (g *Grout) release() error {
 	var errs []error
 	if g.store != nil {
 		errs = append(errs, g.store.DB.Close())
+	}
+	if g.saves != nil {
+		errs = append(errs, g.saves.DB.Close())
 	}
 	if g.logFile != nil {
 		errs = append(errs, g.logFile.Close())

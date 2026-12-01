@@ -1,0 +1,325 @@
+package grout
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"testing"
+
+	"github.com/rommapp/grout/core/config"
+	"github.com/rommapp/grout/core/library"
+	"github.com/rommapp/grout/core/romm"
+	"github.com/rommapp/grout/core/savesync"
+	"github.com/rommapp/grout/core/savesync/engine"
+	"github.com/rommapp/grout/test/fakeromm"
+)
+
+func newSyncEnv(t *testing.T) *fetchEnv {
+	t.Helper()
+	e := newFetchEnv(t, "testfw")
+	setDevice(t, e.g, "dev-1")
+	for _, id := range []int{1, 2} {
+		if _, err := e.g.FetchGame(context.Background(), id, 0, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return e
+}
+
+func setDevice(t *testing.T, g *Grout, id string) {
+	t.Helper()
+	err := g.update(func(c *config.Config) error {
+		c.Hosts[0].DeviceID = id
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *fetchEnv) savePath(t *testing.T, game int) string {
+	t.Helper()
+	real, err := e.w.Real(path.Join(e.g.fw.Saves, "GBA", fmt.Sprintf("game%d.srm", game)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return real
+}
+
+func (e *fetchEnv) writeSave(t *testing.T, game int, body string) {
+	t.Helper()
+	real := e.savePath(t, game)
+	if err := os.MkdirAll(filepath.Dir(real), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(real, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func lineFor(t *testing.T, r engine.Report, gameID int) engine.Line {
+	t.Helper()
+	for _, l := range r.Lines {
+		if l.GameID == gameID {
+			return l
+		}
+	}
+	t.Fatalf("no line for game %d in %+v", gameID, r.Lines)
+	return engine.Line{}
+}
+
+func seedChannel(srv *fakeromm.Server, id string, romFileID int, save []byte) {
+	srv.Mutate(func() {
+		sid := 7
+		srv.Saves[3] = save
+		hashes, _ := savesync.HashBlob(bytes.NewReader(save), int64(len(save)))
+		snap := romm.Snapshot{
+			ID:        sid,
+			ChannelID: &id,
+			Save: &romm.SnapshotSave{
+				ID:            3,
+				FileName:      "game1.srm",
+				FileSizeBytes: int64(len(save)),
+				ContentHash:   hashes.Content,
+				IdentityHash:  hashes.Identity,
+				Shape:         romm.ShapeSingle,
+				Format:        romm.FormatNative,
+				DownloadPath:  "/api/saves/3/content?name=game1.srm",
+			},
+		}
+		srv.Channels = append(srv.Channels, romm.Channel{
+			ID:                id,
+			Label:             "default",
+			IsOwn:             true,
+			RomFileID:         &romFileID,
+			CurrentSnapshotID: &sid,
+			Current:           &snap,
+		})
+	})
+}
+
+func TestSyncPushesThenUpToDate(t *testing.T) {
+	e := newSyncEnv(t)
+	e.writeSave(t, 1, "save one")
+	ctx := context.Background()
+	var dones []int
+	r, err := e.g.Sync(ctx, SyncOptions{}, func(p library.Progress) {
+		if p.Stage != library.StageSync {
+			t.Errorf("stage = %q", p.Stage)
+		}
+		dones = append(dones, p.Done)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := lineFor(t, r, 1)
+	if l.Outcome != engine.OutcomeDone || l.Action != savesync.ActionPush {
+		t.Fatalf("line = %+v", l)
+	}
+	if len(dones) != 2 {
+		t.Fatalf("progress = %v", dones)
+	}
+	if len(e.srv.CallsTo("/api/snapshots")) == 0 {
+		t.Fatal("nothing pushed")
+	}
+	r, err = e.g.Sync(ctx, SyncOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l = lineFor(t, r, 1)
+	if l.Reason != savesync.ReasonNothingUpToDate || l.Outcome != engine.OutcomeSkipped {
+		t.Fatalf("line = %+v", l)
+	}
+}
+
+func TestSyncDryRunLeavesNoRecord(t *testing.T) {
+	e := newSyncEnv(t)
+	e.writeSave(t, 1, "save one")
+	r, err := e.g.Sync(context.Background(), SyncOptions{GameID: 1, DryRun: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lineFor(t, r, 1); l.Outcome != engine.OutcomePlanned || l.Action != savesync.ActionPush {
+		t.Fatalf("line = %+v", l)
+	}
+	if n := len(e.srv.CallsTo("/api/snapshots")); n != 0 {
+		t.Fatalf("pushes = %d", n)
+	}
+	var n int
+	if err := e.g.saves.DB.QueryRow(`SELECT COUNT(*) FROM sync_records`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("records = %d err = %v", n, err)
+	}
+}
+
+func TestSyncRequiresDevice(t *testing.T) {
+	e := newSyncEnv(t)
+	setDevice(t, e.g, "")
+	_, err := e.g.Sync(context.Background(), SyncOptions{}, nil)
+	wantCode(t, err, CodeNotConfigured)
+	wantMessage(t, err, "this device is not registered; call device.register")
+}
+
+func TestSyncRequiresToken(t *testing.T) {
+	g := openTest(t)
+	_, err := g.Sync(context.Background(), SyncOptions{}, nil)
+	wantCode(t, err, CodeNotConfigured)
+}
+
+func TestSyncPhaseNeedsGame(t *testing.T) {
+	e := newSyncEnv(t)
+	ctx := context.Background()
+	_, err := e.g.Sync(ctx, SyncOptions{Phase: engine.PhasePre}, nil)
+	wantCode(t, err, CodeBadRequest)
+	_, err = e.g.Sync(ctx, SyncOptions{GameID: 1, RomPath: "/x"}, nil)
+	wantCode(t, err, CodeBadRequest)
+	_, err = e.g.Sync(ctx, SyncOptions{GameID: 1, Phase: "later"}, nil)
+	wantCode(t, err, CodeBadRequest)
+	if _, err := e.g.Sync(ctx, SyncOptions{GameID: 1, Phase: engine.PhasePre}, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSyncRomPathUntracked(t *testing.T) {
+	e := newSyncEnv(t)
+	r, err := e.g.Sync(context.Background(), SyncOptions{RomPath: "/mnt/SDCARD/Roms/GBA/nothing.gba"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Lines) != 1 || r.Lines[0].Reason != savesync.ReasonUntracked || r.Lines[0].RomPath != "/mnt/SDCARD/Roms/GBA/nothing.gba" {
+		t.Fatalf("lines = %+v", r.Lines)
+	}
+}
+
+func TestSyncRomPathResolvesGame(t *testing.T) {
+	e := newSyncEnv(t)
+	e.writeSave(t, 1, "save one")
+	r, err := e.g.Sync(context.Background(), SyncOptions{RomPath: path.Join(e.romDir(t), "game1.gba")}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Lines) != 1 || r.Lines[0].GameID != 1 || r.Lines[0].Outcome != engine.OutcomeDone {
+		t.Fatalf("lines = %+v", r.Lines)
+	}
+}
+
+func TestSyncBusyWhileSyncing(t *testing.T) {
+	e := newSyncEnv(t)
+	gt := &gate{entered: make(chan struct{}), release: make(chan struct{})}
+	e.srv.SetPathHook("/api/channels", func() {
+		gt.enter.Do(func() { close(gt.entered) })
+		<-gt.release
+	})
+	t.Cleanup(gt.unblock)
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.g.Sync(context.Background(), SyncOptions{}, nil)
+		done <- err
+	}()
+	<-gt.entered
+	_, err := e.g.Sync(context.Background(), SyncOptions{GameID: 2}, nil)
+	wantCode(t, err, CodeBusy)
+	wantMessage(t, err, "a sync is running")
+	_, err = e.g.ResolveConflict(context.Background(), 2, engine.ChoiceKeepServer, false)
+	wantCode(t, err, CodeBusy)
+	gt.unblock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSyncSkipsGameBeingFetched(t *testing.T) {
+	e := newSyncEnv(t)
+	e.writeSave(t, 1, "save one")
+	e.writeSave(t, 2, "save two")
+	gt := e.hold(t, 1)
+	out := fetchAsync(e.g, 1)
+	<-gt.entered
+	r, err := e.g.Sync(context.Background(), SyncOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Lines) != 2 {
+		t.Fatalf("lines = %+v", r.Lines)
+	}
+	l := lineFor(t, r, 1)
+	if l.Outcome != engine.OutcomeFailed || l.Error != "the game is downloading" || r.Lines[0].GameID != 1 {
+		t.Fatalf("line = %+v lines = %+v", l, r.Lines)
+	}
+	if l := lineFor(t, r, 2); l.Outcome != engine.OutcomeDone {
+		t.Fatalf("line = %+v", l)
+	}
+	gt.unblock()
+	if o := <-out; o.err != nil {
+		t.Fatal(o.err)
+	}
+}
+
+func TestResolveConflictKeepServer(t *testing.T) {
+	e := newSyncEnv(t)
+	ctx := context.Background()
+	_, err := e.g.ResolveConflict(ctx, 1, engine.ChoiceKeepServer, false)
+	wantCode(t, err, CodeBadRequest)
+
+	e.writeSave(t, 1, "local save")
+	seedChannel(e.srv, "c1", 101, []byte("server save"))
+	r, err := e.g.Sync(ctx, SyncOptions{GameID: 1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lineFor(t, r, 1); l.Outcome != engine.OutcomeRecorded {
+		t.Fatalf("line = %+v", l)
+	}
+	r, err = e.g.ResolveConflict(ctx, 1, engine.ChoiceKeepServer, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lineFor(t, r, 1); l.Outcome != engine.OutcomeDone || l.Action != savesync.ActionDownload {
+		t.Fatalf("line = %+v", l)
+	}
+	got, err := os.ReadFile(e.savePath(t, 1))
+	if err != nil || string(got) != "server save" {
+		t.Fatalf("save = %q err = %v", got, err)
+	}
+}
+
+func TestChooseChannelUnknown(t *testing.T) {
+	e := newSyncEnv(t)
+	_, err := e.g.ChooseChannel(context.Background(), 1, "nope")
+	wantCode(t, err, CodeBadRequest)
+}
+
+func TestSyncChannels(t *testing.T) {
+	e := newSyncEnv(t)
+	seedChannel(e.srv, "c1", 101, []byte("server save"))
+	chs, err := e.g.SyncChannels(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(chs) != 1 || chs[0].ID != "c1" || !chs[0].InUse {
+		t.Fatalf("channels = %+v", chs)
+	}
+	_, err = e.g.SyncChannels(context.Background(), 99)
+	wantCode(t, err, CodeBadRequest)
+}
+
+func TestSyncRecordsSurviveCacheWipe(t *testing.T) {
+	e := newSyncEnv(t)
+	e.writeSave(t, 1, "save one")
+	if _, err := e.g.Sync(context.Background(), SyncOptions{GameID: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.g.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(e.dataDir, ".cache", "library.db")); err != nil {
+		t.Fatal(err)
+	}
+	g := open(t, Options{DataDir: e.dataDir, FirmwareID: "testfw", Host: e.w})
+	var n int
+	if err := g.saves.DB.QueryRow(`SELECT COUNT(*) FROM sync_records`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("records = %d err = %v", n, err)
+	}
+}

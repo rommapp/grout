@@ -1,0 +1,393 @@
+package grout
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/rommapp/grout/core/config"
+	"github.com/rommapp/grout/core/firmware/host"
+	"github.com/rommapp/grout/core/ident"
+	"github.com/rommapp/grout/core/ident/sigil"
+	"github.com/rommapp/grout/core/library"
+	"github.com/rommapp/grout/core/savesync"
+	"github.com/rommapp/grout/core/savesync/engine"
+)
+
+type SyncOptions struct {
+	GameID  int
+	RomPath string
+	Phase   engine.Phase
+	DryRun  bool
+}
+
+var (
+	errNoDevice    = errors.New("this device is not registered; call device.register")
+	errSyncing     = errors.New("a sync is running")
+	errDownloading = errors.New("the game is downloading")
+	errNotOnCard   = errors.New("the game is not on the card")
+)
+
+type syncSession struct {
+	cfg *config.Config
+	eng *engine.Engine
+	lib *library.Library
+}
+
+func (g *Grout) checkSync() (*config.Config, host.Writable, error) {
+	cfg, _ := g.settings()
+	if err := requireToken(cfg); err != nil {
+		return nil, nil, err
+	}
+	if cfg.Hosts[0].DeviceID == "" {
+		return nil, nil, newError(CodeNotConfigured, errNoDevice)
+	}
+	w, ok := g.fw.Host.(host.Writable)
+	if !ok {
+		return nil, nil, newError(CodeInternal, errReadOnly)
+	}
+	return cfg, w, nil
+}
+
+func (g *Grout) prepareSync(ctx context.Context, cfg *config.Config, w host.Writable) (syncSession, error) {
+	_, src := g.settings()
+	_, client, err := connect(ctx, cfg, src)
+	if err != nil {
+		return syncSession{}, err
+	}
+	return syncSession{
+		cfg: cfg,
+		lib: g.library(cfg, client),
+		eng: &engine.Engine{
+			Firmware:    g.fw,
+			Host:        w,
+			Units:       sigil.Units{},
+			Server:      client,
+			Records:     engine.Records{DB: g.saves.DB},
+			DeviceID:    cfg.Hosts[0].DeviceID,
+			TempDir:     filepath.Join(g.dataDir, ".cache", "sync-tmp"),
+			BackupDir:   filepath.Join(g.dataDir, "backups"),
+			BackupLimit: cfg.SaveBackupLimit,
+			Clock:       time.Now,
+			Log:         g.log,
+		},
+	}, nil
+}
+
+func (g *Grout) lockSync(ctx context.Context) (context.Context, func(), error) {
+	ctx, end, err := g.begin(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !g.writer.TryRLock() {
+		end()
+		return nil, nil, newError(CodeBusy, errBusy)
+	}
+	if !g.syncMu.TryLock() {
+		g.writer.RUnlock()
+		end()
+		return nil, nil, newError(CodeBusy, errSyncing)
+	}
+	return ctx, func() {
+		g.syncMu.Unlock()
+		g.writer.RUnlock()
+		end()
+	}, nil
+}
+
+func (g *Grout) reserve(ids []int) (free, taken []int, release func()) {
+	g.fetchMu.Lock()
+	defer g.fetchMu.Unlock()
+	for _, id := range ids {
+		if g.fetching[gameKey(id)] {
+			taken = append(taken, id)
+			continue
+		}
+		g.fetching[gameKey(id)] = true
+		free = append(free, id)
+	}
+	return free, taken, func() {
+		g.fetchMu.Lock()
+		defer g.fetchMu.Unlock()
+		for _, id := range free {
+			delete(g.fetching, gameKey(id))
+		}
+	}
+}
+
+func (g *Grout) syncGame(ctx context.Context, s syncSession, id int) (engine.Game, error) {
+	info, err := s.lib.FetchInfo(ctx, id)
+	if err != nil {
+		return engine.Game{}, err
+	}
+	launch, ok, err := s.lib.LaunchFile(ctx, id)
+	if err != nil {
+		return engine.Game{}, err
+	}
+	game := engine.Game{ID: id, Name: info.Name, Platform: info.Platform.Slug, Launch: launch}
+	if !ok {
+		return game, errNotOnCard
+	}
+	game.RomFileID, err = s.lib.ChannelFile(ctx, id)
+	if err != nil {
+		return game, err
+	}
+	found, err := s.lib.Identities(ctx, id)
+	if err != nil {
+		return game, err
+	}
+	var rest []engine.Identity
+	for _, f := range found {
+		if f.Status != ident.StatusOK {
+			continue
+		}
+		e := engine.Identity{
+			Platform:  f.Platform,
+			TitleID:   f.TitleID,
+			SaveID:    f.SaveID,
+			RawSerial: f.RawSerial,
+			N64Header: f.N64Header,
+			N64MD5:    f.N64MD5,
+			N64MD5N64: f.N64MD5N64,
+			Features:  f.Features,
+		}
+		if f.Path == launch {
+			game.Identities = append([]engine.Identity{e}, game.Identities...)
+		} else {
+			rest = append(rest, e)
+		}
+	}
+	game.Identities = append(game.Identities, rest...)
+	game.LegacyLabel = s.cfg.ChannelPreferences[id]
+	return game, nil
+}
+
+func (g *Grout) scopedGame(ctx context.Context, s syncSession, id int) (engine.Game, error) {
+	game, err := g.syncGame(ctx, s, id)
+	switch {
+	case err == nil:
+		return game, nil
+	case errors.Is(err, errNotOnCard):
+		return game, newError(CodeBadRequest, fmt.Errorf("game %d: %w", id, err))
+	case errors.Is(err, library.ErrNoChannelFile):
+		return game, newError(CodeMissingOnServer, err)
+	}
+	return game, libraryError(ctx, err)
+}
+
+func failedGameLine(id int, name, launch string, err error) engine.Line {
+	return engine.Line{
+		GameID:  id,
+		Game:    name,
+		RomPath: launch,
+		Action:  savesync.ReasonFailed.Action(),
+		Reason:  savesync.ReasonFailed,
+		Outcome: engine.OutcomeFailed,
+		Error:   err.Error(),
+	}
+}
+
+func syncError(ctx context.Context, err error) error {
+	if errors.Is(err, engine.ErrNoConflict) || errors.Is(err, engine.ErrUnknownChannel) {
+		return newError(CodeBadRequest, err)
+	}
+	return classify(ctx, err, CodeInternal)
+}
+
+func checkSyncScope(o SyncOptions) (engine.Phase, error) {
+	phase := o.Phase
+	if phase == "" {
+		phase = engine.PhaseAll
+	}
+	if !slices.Contains(engine.Phases(), phase) {
+		return "", newError(CodeBadRequest, fmt.Errorf("unknown sync phase %q", phase))
+	}
+	if o.GameID != 0 && o.RomPath != "" {
+		return "", newError(CodeBadRequest, errors.New("sync takes a game id or a rom path, not both"))
+	}
+	if o.GameID == 0 && o.RomPath == "" && phase != engine.PhaseAll {
+		return "", newError(CodeBadRequest, fmt.Errorf("sync phase %q needs a game", phase))
+	}
+	return phase, nil
+}
+
+func (g *Grout) Sync(ctx context.Context, o SyncOptions, progress func(library.Progress)) (engine.Report, error) {
+	phase, err := checkSyncScope(o)
+	if err != nil {
+		return engine.Report{}, err
+	}
+	cfg, w, err := g.checkSync()
+	if err != nil {
+		return engine.Report{}, err
+	}
+	ctx, end, err := g.lockSync(ctx)
+	if err != nil {
+		return engine.Report{}, err
+	}
+	defer end()
+	s, err := g.prepareSync(ctx, cfg, w)
+	if err != nil {
+		return engine.Report{}, err
+	}
+
+	var ids []int
+	var untracked []string
+	switch {
+	case o.GameID != 0:
+		ids = []int{o.GameID}
+	case o.RomPath != "":
+		id, ok, err := s.lib.GameAt(ctx, o.RomPath)
+		if err != nil {
+			return engine.Report{}, classify(ctx, err, CodeStorage)
+		}
+		if ok {
+			ids = []int{id}
+		} else {
+			untracked = []string{o.RomPath}
+		}
+	default:
+		if ids, err = s.lib.LocalGames(ctx); err != nil {
+			return engine.Report{}, classify(ctx, err, CodeStorage)
+		}
+		if untracked, err = s.lib.Untracked(ctx); err != nil {
+			return engine.Report{}, classify(ctx, err, CodeStorage)
+		}
+	}
+
+	free, taken, release := g.reserve(ids)
+	defer release()
+	lines := map[int]engine.Line{}
+	for _, id := range taken {
+		lines[id] = failedGameLine(id, "", "", errDownloading)
+	}
+	var games []engine.Game
+	for _, id := range free {
+		game, err := g.syncGame(ctx, s, id)
+		if err != nil {
+			if ctx.Err() != nil {
+				return engine.Report{}, finish(ctx, err)
+			}
+			if o.GameID != 0 && errors.Is(err, library.ErrUnknownGame) {
+				return engine.Report{}, libraryError(ctx, err)
+			}
+			lines[id] = failedGameLine(id, game.Name, game.Launch, err)
+			continue
+		}
+		games = append(games, game)
+	}
+
+	report := g.progress(progress)
+	offset := len(lines)
+	var tick func(done, total int)
+	if report != nil {
+		tick = func(done, _ int) {
+			report(library.Progress{Stage: library.StageSync, Done: offset + done, Total: len(ids)})
+		}
+	}
+	rep, runErr := s.eng.Run(ctx, games, untracked, engine.RunOptions{Phase: phase, DryRun: o.DryRun}, tick)
+
+	ran := map[int]engine.Line{}
+	var out []engine.Line
+	for _, l := range rep.Lines {
+		if l.GameID == 0 {
+			out = append(out, l)
+		} else {
+			ran[l.GameID] = l
+		}
+	}
+	for _, id := range ids {
+		if l, ok := lines[id]; ok {
+			out = append(out, l)
+		} else if l, ok := ran[id]; ok {
+			out = append(out, l)
+		}
+	}
+	rep.Lines = out
+	rep.Phase = phase
+	return rep, finish(ctx, runErr)
+}
+
+func (g *Grout) lockGame(ctx context.Context, gameID int) (syncSession, func(), error) {
+	cfg, w, err := g.checkSync()
+	if err != nil {
+		return syncSession{}, nil, err
+	}
+	ctx, end, err := g.lockSync(ctx)
+	if err != nil {
+		return syncSession{}, nil, err
+	}
+	free, _, release := g.reserve([]int{gameID})
+	if len(free) == 0 {
+		end()
+		return syncSession{}, nil, newError(CodeBusy, errFetching)
+	}
+	s, err := g.prepareSync(ctx, cfg, w)
+	if err != nil {
+		release()
+		end()
+		return syncSession{}, nil, err
+	}
+	return s, func() {
+		release()
+		end()
+	}, nil
+}
+
+func (g *Grout) ResolveConflict(ctx context.Context, gameID int, choice engine.Choice, dryRun bool) (engine.Report, error) {
+	if !slices.Contains(engine.Choices(), choice) {
+		return engine.Report{}, newError(CodeBadRequest, fmt.Errorf("unknown choice %q", choice))
+	}
+	s, end, err := g.lockGame(ctx, gameID)
+	if err != nil {
+		return engine.Report{}, err
+	}
+	defer end()
+	game, err := g.scopedGame(ctx, s, gameID)
+	if err != nil {
+		return engine.Report{}, err
+	}
+	rep, err := s.eng.Resolve(ctx, game, choice, dryRun)
+	return rep, syncError(ctx, err)
+}
+
+func (g *Grout) ChooseChannel(ctx context.Context, gameID int, channelID string) (engine.Report, error) {
+	s, end, err := g.lockGame(ctx, gameID)
+	if err != nil {
+		return engine.Report{}, err
+	}
+	defer end()
+	game, err := g.scopedGame(ctx, s, gameID)
+	if err != nil {
+		return engine.Report{}, err
+	}
+	rep, err := s.eng.Choose(ctx, game, channelID)
+	return rep, syncError(ctx, err)
+}
+
+func (g *Grout) SyncChannels(ctx context.Context, gameID int) ([]engine.ChannelInfo, error) {
+	cfg, w, err := g.checkSync()
+	if err != nil {
+		return nil, err
+	}
+	ctx, end, err := g.begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer end()
+	s, err := g.prepareSync(ctx, cfg, w)
+	if err != nil {
+		return nil, err
+	}
+	game, err := g.scopedGame(ctx, s, gameID)
+	if err != nil {
+		return nil, err
+	}
+	chs, err := s.eng.Channels(ctx, game)
+	if err != nil {
+		return nil, syncError(ctx, err)
+	}
+	return chs, nil
+}
