@@ -2,6 +2,7 @@ package firmware
 
 import (
 	"github.com/rommapp/grout/core/firmware/host"
+	"github.com/rommapp/grout/core/firmware/knulli"
 	"github.com/rommapp/grout/core/firmware/leaf"
 	"github.com/rommapp/grout/core/firmware/muos"
 	"github.com/rommapp/grout/core/firmware/nextui"
@@ -68,6 +69,12 @@ var hooks = Registry{
 	},
 	Exit: map[string]ExitHook{
 		"leaf_rescan": leaf.Rescan,
+	},
+	Emulator: map[string]EmulatorHook{
+		"knulli_core": knulli.Core,
+	},
+	Hardcore: map[string]HardcoreHook{
+		"knulli_retroarch": knulli.Hardcore,
 	},
 }
 

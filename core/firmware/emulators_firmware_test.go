@@ -92,11 +92,17 @@ func hardcoreKeyOnly(f *Firmware) fstest.MapFS {
 	return files
 }
 
+func knulliCheevos(*Firmware) fstest.MapFS {
+	return fstest.MapFS{"userdata/system/knulli.conf": {Data: []byte("global.retroachievements=1\nglobal.retroachievements.hardcore=1\n")}}
+}
+
 func TestFirmwareEmulatorSpots(t *testing.T) {
 	for _, tc := range []emulatorSpot{
 		{firmware: "allium", want: map[string]string{"psx": "pcsx_rearmed", "gba": "gpsp", "snes": "mednafen_supafaust"}, hardcore: "psx"},
 		{firmware: "onion", want: map[string]string{"psx": "pcsx_rearmed", "gba": "mgba", "snes": "mednafen_supafaust"}, hardcore: "psx"},
 		{firmware: "muos", want: map[string]string{"psx": "pcsx_rearmed", "gba": "mgba", "snes": "snes9x"}, hardcore: "psx"},
+		{firmware: "knulli", want: map[string]string{"psx": "pcsx_rearmed", "gba": "mgba", "snes": "snes9x"}, hardcore: "psx", cheevos: knulliCheevos},
+		{firmware: "knulli", want: map[string]string{"gba": "gpsp", "snes": ""}, files: fstest.MapFS{"userdata/system/knulli.conf": {Data: []byte("gba.core=gpsp\nsnes.core=snes9x_next\n")}}},
 		{firmware: "leaf", want: map[string]string{"psx": "pcsx_rearmed", "gba": "mgba", "snes": "snes9x"}, hardcore: "psx", cheevos: hardcoreKeyOnly},
 	} {
 		t.Run(tc.firmware, func(t *testing.T) {

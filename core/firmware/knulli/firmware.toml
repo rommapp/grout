@@ -41,6 +41,75 @@ command = { value = ["knulli-es-swissknife", "--restart"], src = "package/system
 [retroarch]
 config = { value = "{card}/system/configs/retroarch/retroarchcustom.cfg", src = "package/system/knulli-configgen/configgen/configgen/generators/libretro/libretroPaths.py" }
 overrides = { value = "{card}/system/configs/retroarch", src = "package/system/knulli-configgen/configgen/configgen/generators/libretro/libretroGenerator.py" }
+core_options = { value = "{card}/system/configs/retroarch/cores/retroarch-core-options.cfg", src = "package/system/knulli-configgen/configgen/configgen/generators/libretro/libretroPaths.py" }
+hardcore_hook = "knulli_retroarch"
+
+[emulators]
+emulator_hook = "knulli_core"
+"3do" = { value = "opera", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"amiga1200" = { value = "puae", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"amiga500" = { value = "puae", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"amstradcpc" = { value = "cap32", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"arduboy" = { value = "arduous", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"atari2600" = { value = "stella", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"atari5200" = { value = "a5200", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"atari7800" = { value = "prosystem", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"atari800" = { value = "atari800", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"atarist" = { value = "hatari", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"c64" = { value = "vice_x64", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"cavestory" = { value = "nxengine", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"channelf" = { value = "freechaf", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"colecovision" = { value = "bluemsx", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"dos" = { value = "dosbox_pure", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"dreamcast" = { value = "flycast", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"fbneo" = { value = "fbneo", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"fds" = { value = "fceumm", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"gameandwatch" = { value = "gw", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"gamegear" = { value = "genesis_plus_gx", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"gb" = { value = "gambatte", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"gba" = { value = "mgba", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"gbc" = { value = "gambatte", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"intellivision" = { value = "freeintv", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"jaguar" = { value = "virtualjaguar", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"lynx" = { value = "mednafen_lynx", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"mame" = { value = "mame2003_plus", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"mastersystem" = { value = "genesis_plus_gx", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"megadrive" = { value = "genesis_plus_gx", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"megaduck" = { value = "sameduck", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"msx1" = { value = "bluemsx", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"msx2" = { value = "bluemsx", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"msx2+" = { value = "bluemsx", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"msxturbor" = { value = "bluemsx", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"nds" = { value = "desmume", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"neogeo" = { value = "fbneo", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"neogeocd" = { value = "neocd", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"nes" = { value = "fceumm", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"ngp" = { value = "mednafen_ngp", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"ngpc" = { value = "mednafen_ngp", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"o2em" = { value = "o2em", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"pc88" = { value = "quasi88", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"pc98" = { value = "np2kai", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"pcengine" = { value = "mednafen_pce_fast", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"pcenginecd" = { value = "mednafen_pce_fast", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"pcfx" = { value = "mednafen_pcfx", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"pico8" = { value = "fake08", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"pokemini" = { value = "pokemini", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"psx" = { value = "pcsx_rearmed", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"sega32x" = { value = "picodrive", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"segacd" = { value = "genesis_plus_gx", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"sg1000" = { value = "genesis_plus_gx", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"snes" = { value = "snes9x", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"supergrafx" = { value = "mednafen_supergrafx", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"supervision" = { value = "potator", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"tic80" = { value = "tic80", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"vectrex" = { value = "vecx", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"virtualboy" = { value = "mednafen_vb", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"wswan" = { value = "mednafen_wswan", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"wswanc" = { value = "mednafen_wswan", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"x1" = { value = "x1", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"x68000" = { value = "px68k", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"zx81" = { value = "81", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
+"zxspectrum" = { value = "fuse", src = "package/system/knulli-configgen/configs/configgen-defaults.yml" }
 
 [platform_sources]
 roms = "package/emulationstation/knulli-es-system/es_systems.yml"
