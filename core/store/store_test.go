@@ -1,7 +1,9 @@
 package store
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -154,7 +156,9 @@ func TestOpenDurableKeepsData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.DB.Exec("INSERT INTO games (id, name) VALUES (1, 'a')")
+	if _, err := s.DB.Exec("INSERT INTO games (id, name) VALUES (1, 'a')"); err != nil {
+		t.Fatal(err)
+	}
 	s.Close()
 	s, err = OpenDurable(path, 1, testTables)
 	if err != nil {
@@ -174,12 +178,23 @@ func TestOpenDurableRefusesOtherVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.DB.Exec("INSERT INTO games (id, name) VALUES (1, 'a')")
-	s.DB.Exec("PRAGMA user_version = 2")
+	if _, err := s.DB.Exec("INSERT INTO games (id, name) VALUES (1, 'a')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec("PRAGMA user_version = 2"); err != nil {
+		t.Fatal(err)
+	}
 	s.Close()
-	if s, err := OpenDurable(path, 1, testTables); err == nil {
+	s, err = OpenDurable(path, 1, testTables)
+	if err == nil {
 		s.Close()
 		t.Fatal("expected an error")
+	}
+	if !strings.Contains(err.Error(), "2") || !strings.Contains(err.Error(), "1") {
+		t.Fatalf("error does not name both versions: %v", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
 	}
 	s, err = OpenDurable(path, 2, testTables)
 	if err != nil {

@@ -165,3 +165,25 @@ func TestRecordsKeyedByDevice(t *testing.T) {
 		t.Fatal("found for other device")
 	}
 }
+
+func TestSetPreStateWithoutRecord(t *testing.T) {
+	r := testRecords(t)
+	ctx := context.Background()
+	if err := r.SetPreState(ctx, "dev-a", 7, []byte{4, 5}); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := r.Record(ctx, "dev-a", 7)
+	if err != nil || !ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+	if got.ChannelID != "" || !bytes.Equal(got.PreState, []byte{4, 5}) {
+		t.Fatalf("got %+v", got)
+	}
+	if err := r.PutRecord(ctx, sampleRecord()); err != nil {
+		t.Fatal(err)
+	}
+	got, _, _ = r.Record(ctx, "dev-a", 7)
+	if got.ChannelID != "ch-1" || !bytes.Equal(got.PreState, []byte{4, 5}) {
+		t.Fatalf("got %+v", got)
+	}
+}

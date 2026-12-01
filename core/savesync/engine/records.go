@@ -59,6 +59,8 @@ func Tables() []store.Table {
 	shapes := quoted(romm.SaveShapes())
 	formats := quoted(romm.SaveFormats())
 	reasons := quoted(savesync.Reasons())
+	recordShapes := "'', " + shapes
+	recordFormats := "'', " + formats
 	return []store.Table{
 		{Name: "sync_records", DDL: []string{fmt.Sprintf(`CREATE TABLE sync_records (
 			device_id TEXT NOT NULL,
@@ -73,7 +75,7 @@ func Tables() []store.Table {
 			pre_state BLOB,
 			synced_at TEXT NOT NULL,
 			PRIMARY KEY (device_id, rom_file_id)
-		)`, shapes, formats)}},
+		)`, recordShapes, recordFormats)}},
 		{Name: "sync_choices", DDL: []string{`CREATE TABLE sync_choices (
 			rom_file_id INTEGER PRIMARY KEY,
 			channel_id TEXT NOT NULL
@@ -148,8 +150,11 @@ func (r Records) PutRecord(ctx context.Context, rec Record) error {
 }
 
 func (r Records) SetPreState(ctx context.Context, deviceID string, romFileID int, state []byte) error {
-	_, err := r.DB.ExecContext(ctx, "UPDATE sync_records SET pre_state = ? WHERE device_id = ? AND rom_file_id = ?",
-		state, deviceID, romFileID)
+	_, err := r.DB.ExecContext(ctx, `INSERT INTO sync_records (device_id, rom_file_id, channel_id, held, content_hash,
+		identity_hash, shape, format, state, pre_state, synced_at)
+		VALUES (?, ?, '', 0, '', '', '', '', NULL, ?, '')
+		ON CONFLICT(device_id, rom_file_id) DO UPDATE SET pre_state = excluded.pre_state`,
+		deviceID, romFileID, state)
 	if err != nil {
 		return fmt.Errorf("saving pre state %d: %w", romFileID, err)
 	}
