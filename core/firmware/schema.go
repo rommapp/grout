@@ -143,7 +143,7 @@ type RetroArch struct {
 	Overrides    *Fact  `toml:"overrides"`
 	CoreOptions  *Fact  `toml:"core_options"`
 	HardcoreKeys *Fact  `toml:"hardcore_keys"`
-	SettingsHook string `toml:"settings_hook"`
+	HardcoreHook string `toml:"hardcore_hook"`
 }
 
 type EmulatorTable struct {

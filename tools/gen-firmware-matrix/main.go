@@ -246,11 +246,11 @@ func sections() []section {
 				}
 				return d.RetroArch.HardcoreKeys
 			})},
-			{"settings hook", func(d *firmware.Definition) string {
-				if d.RetroArch == nil || d.RetroArch.SettingsHook == "" {
+			{"hardcore hook", func(d *firmware.Definition) string {
+				if d.RetroArch == nil || d.RetroArch.HardcoreHook == "" {
 					return ""
 				}
-				return "hook: " + cellText(d.RetroArch.SettingsHook)
+				return "hook: " + cellText(d.RetroArch.HardcoreHook)
 			}},
 		}},
 		{"Devices", []row{

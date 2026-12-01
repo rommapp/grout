@@ -1,6 +1,7 @@
 package firmware
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -165,24 +166,50 @@ func TestNoRetroArchIsSoftcore(t *testing.T) {
 	}
 }
 
-func TestSettingsHookReplacesReading(t *testing.T) {
-	var got []string
-	reg := Registry{Settings: map[string]SettingsHook{
-		"ra": func(h host.Host, vars map[string]string, emulator, library, contentPath string) (RetroArchSettings, error) {
-			got = []string{vars["card"], emulator, library, contentPath}
-			return RetroArchSettings{Hardcore: true, Options: map[string]string{"k": "hook"}}, nil
+func hardcoreReg(hardcore, decided bool, err error, got *[]string) Registry {
+	return Registry{Hardcore: map[string]HardcoreHook{
+		"ra": func(h host.Host, vars map[string]string, emulator, contentPath string) (bool, bool, error) {
+			if got != nil {
+				*got = []string{vars["card"], emulator, contentPath}
+			}
+			return hardcore, decided, err
 		},
 	}}
-	s, err := raSettings(t, fstest.MapFS{}, reg, raDef(`settings_hook = "ra"`))
-	if err != nil || !s.Hardcore || s.Options["k"] != "hook" {
+}
+
+func TestHardcoreHookDecidesAndOptionsStillRead(t *testing.T) {
+	var got []string
+	files := fstest.MapFS{"mnt/SDCARD/RetroArch/retroarch-core-options.cfg": file(`k = "file"`)}
+	s, err := raSettings(t, files, hardcoreReg(true, true, nil, &got), raDef(`hardcore_hook = "ra"`))
+	if err != nil || !s.Hardcore || s.Options["k"] != "file" {
 		t.Fatalf("%+v %v", s, err)
 	}
-	if !reflect.DeepEqual(got, []string{"/mnt/SDCARD", "pcsx_rearmed", "PCSX-ReARMed", raGame}) {
+	if !reflect.DeepEqual(got, []string{"/mnt/SDCARD", "pcsx_rearmed", raGame}) {
 		t.Fatalf("%v", got)
+	}
+	files[raConfig] = file("cheevos_enable = \"true\"\ncheevos_hardcore_mode_enable = \"true\"\n")
+	s, err = raSettings(t, files, hardcoreReg(false, true, nil, nil), raDef(`hardcore_hook = "ra"`))
+	if err != nil || s.Hardcore {
+		t.Fatalf("a decided softcore must beat the cfg: %+v %v", s, err)
 	}
 }
 
-func TestSettingsHookMustBeRegistered(t *testing.T) {
-	d := parseValid(t, validTOML+"\n[retroarch]\nconfig = { value = \"{card}/ra.cfg\", src = \"x\" }\nsettings_hook = \"ra\"\n")
-	wantErr(t, check(d), "retroarch.settings_hook", `unknown hook "ra"`)
+func TestHardcoreHookUndecidedUsesKeys(t *testing.T) {
+	files := fstest.MapFS{raConfig: file("cheevos_enable = \"true\"\ncheevos_hardcore_mode_enable = \"true\"\n")}
+	s, err := raSettings(t, files, hardcoreReg(false, false, nil, nil), raDef(`hardcore_hook = "ra"`))
+	if err != nil || !s.Hardcore {
+		t.Fatalf("%+v %v", s, err)
+	}
+}
+
+func TestHardcoreHookError(t *testing.T) {
+	_, err := raSettings(t, fstest.MapFS{}, hardcoreReg(false, false, errors.New("boom"), nil), raDef(`hardcore_hook = "ra"`))
+	if err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestHardcoreHookMustBeRegistered(t *testing.T) {
+	d := parseValid(t, validTOML+"\n[retroarch]\nconfig = { value = \"{card}/ra.cfg\", src = \"x\" }\nhardcore_hook = \"ra\"\n")
+	wantErr(t, check(d), "retroarch.hardcore_hook", `unknown hook "ra"`)
 }

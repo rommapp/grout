@@ -19,7 +19,7 @@ type RetroArchSettings struct {
 	Options  map[string]string
 }
 
-type SettingsHook func(h host.Host, vars map[string]string, emulator, library, contentPath string) (RetroArchSettings, error)
+type HardcoreHook func(h host.Host, vars map[string]string, emulator, contentPath string) (hardcore, decided bool, err error)
 
 const (
 	coreOptionsFile    = "retroarch-core-options.cfg"
@@ -40,13 +40,6 @@ func (f *Firmware) RetroArchSettings(emulator, contentPath string) (RetroArchSet
 	library, ok := catalog.LibraryName(emulator)
 	if !ok {
 		return RetroArchSettings{}, nil
-	}
-	if r.SettingsHook != "" {
-		hook := f.reg.Settings[r.SettingsHook]
-		if hook == nil {
-			return RetroArchSettings{}, fmt.Errorf("retroarch.settings_hook: settings hook %q is not registered", r.SettingsHook)
-		}
-		return hook(f.Host, f.vars(), emulator, library, contentPath)
 	}
 	if r.Config == nil {
 		return RetroArchSettings{}, nil
@@ -94,6 +87,19 @@ func (f *Firmware) RetroArchSettings(emulator, contentPath string) (RetroArchSet
 	for _, l := range layers {
 		if err := f.mergeCfg(options, l+".opt"); err != nil {
 			return RetroArchSettings{}, err
+		}
+	}
+	if r.HardcoreHook != "" {
+		hook := f.reg.Hardcore[r.HardcoreHook]
+		if hook == nil {
+			return RetroArchSettings{}, fmt.Errorf("retroarch.hardcore_hook: hardcore hook %q is not registered", r.HardcoreHook)
+		}
+		hardcore, decided, err := hook(f.Host, f.vars(), emulator, contentPath)
+		if err != nil {
+			return RetroArchSettings{}, fmt.Errorf("retroarch.hardcore_hook %s: %w", r.HardcoreHook, err)
+		}
+		if decided {
+			return RetroArchSettings{Hardcore: hardcore, Options: options}, nil
 		}
 	}
 	keys := []string{cheevosKey, hardcoreKey}
