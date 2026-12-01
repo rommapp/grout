@@ -80,8 +80,8 @@ Every `download` event carries `bytes_done` and `bytes_total`. `bios` events car
 | Sync `choice` | `keep_local`, `keep_server` |
 | Sync `action` | `nothing`, `push`, `adopt`, `download`, `conflict`, `skip` |
 | Sync `outcome` | `done`, `planned`, `deferred`, `recorded`, `skipped`, `failed` |
-| Sync `format` | `native`, `neutral` |
-| Sync `shape` | `SINGLE`, `MULTI`, `FOLDER` |
+| Sync `format` | `native`, `neutral`, or `""` when no save was read |
+| Sync `shape` | `SINGLE`, `MULTI`, `FOLDER`, or `""` when no save was read |
 | Sync `reason` | The codes listed in [sync-reasons](../contributing/sync-reasons.md) |
 | Pairing `outcome` | `approved`, `denied`, `expired` (a pairing that fails returns the `server_unreachable` error instead) |
 
@@ -157,7 +157,7 @@ An action has either `command`, the program and its arguments, or `hook`, the na
 { "phase": "all", "dry_run": false, "lines": [{ "game_id": 12, "game": "Pokemon Emerald", "rom_file_id": 101, "rom_path": "/mnt/SDCARD/Roms/GBA/emerald.gba", "channel_id": "c9", "channel_label": "default", "format": "native", "shape": "SINGLE", "emulator": "mgba", "local_hash": "", "recorded_hash": "", "server_current": 7, "server_hash": "", "action": "push", "reason": "push-local-changed", "outcome": "done", "snapshot": 8, "save_path": "/mnt/SDCARD/Saves/GBA/emerald.srm", "backup": "", "error": "" }] }
 ```
 
-One line per game synced, in the order the games were asked for. `server_current` and `snapshot` are snapshot ids, or `null` when there is none. `reason` is one of the codes in [sync-reasons](../contributing/sync-reasons.md) and `action` is the action that reason implies. `outcome` says what happened: `done` (the action ran), `planned` (a dry run would run it), `deferred` (left for a later phase), `recorded` (only the local record changed), `skipped` or `failed`, in which case `error` says why. `backup` is the path of the copy kept before a save was overwritten, and empty when none was made. A `dry_run` report has `outcome` `planned` for what it would do and changes nothing on the card or on the server.
+One line per game synced. Lines for untracked ROMs come first, then the games in the order they were asked for. A game that is downloading comes back as a `failed` line with `error` "the game is downloading"; other downloads do not block a sync. `format` and `shape` are empty on untracked lines and on lines that failed before the save was read. `server_current` and `snapshot` are snapshot ids, or `null` when there is none. `reason` is one of the codes in [sync-reasons](../contributing/sync-reasons.md) and `action` is the action that reason implies. `outcome` says what happened: `done` (the action ran), `planned` (a dry run would run it), `deferred` (left for a later phase), `recorded` (a conflict was stored for a later `sync.resolve`), `skipped` or `failed`, in which case `error` says why. `backup` is the path of the copy kept before a save was overwritten, and empty when none was made. A `dry_run` report has `outcome` `planned` for what it would do and changes nothing on the card or on the server.
 
 **SyncChannel**
 
@@ -429,7 +429,7 @@ Result: SyncReport. A sync that fails part way returns `"ok": false` with both `
 
 Events: `progress` with stage `sync`.
 
-Errors: `not_configured` (no host, no token or no registered device), `bad_request` (unknown `phase`, a negative or unknown `game_id`, both `game_id` and `rom_path`, or a `phase` other than `all` without a game), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `busy` (a sync, refresh, scan or download is running, or the game is downloading), `cancelled`, `storage`.
+Errors: `not_configured` (no host, no token or no registered device), `bad_request` (unknown `phase`, a negative or unknown `game_id`, both `game_id` and `rom_path`, or a `phase` other than `all` without a game), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `busy` (a sync, refresh or scan is running), `cancelled`, `storage`.
 
 ### `sync.resolve`
 
