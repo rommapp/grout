@@ -190,7 +190,7 @@ func TestOpenDurableRefusesOtherVersion(t *testing.T) {
 		s.Close()
 		t.Fatal("expected an error")
 	}
-	if !strings.Contains(err.Error(), "2") || !strings.Contains(err.Error(), "1") {
+	if !strings.Contains(err.Error(), "schema version 2") || !strings.Contains(err.Error(), "expected 1") {
 		t.Fatalf("error does not name both versions: %v", err)
 	}
 	if _, err := os.Stat(path); err != nil {
