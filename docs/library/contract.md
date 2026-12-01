@@ -433,24 +433,24 @@ Errors: `not_configured` (no host, no token or no registered device), `bad_reque
 
 ### `sync.resolve`
 
-Arguments: `{ "game_id", "choice", "dry_run" }`. Settles a game whose last sync reported a conflict. `keep_local` pushes the save on the card as the channel's new current; `keep_server` replaces the save on the card with the channel's current, keeping a backup.
+Arguments: `{ "game_id", "rom_path", "choice", "dry_run" }`. Name the game by exactly one of `game_id` and `rom_path` (the card path as Grout recorded it, as for `sync.run`). Settles a game whose last sync reported a conflict. `keep_local` pushes the save on the card as the channel's new current; `keep_server` replaces the save on the card with the channel's current, keeping a backup.
 
 Result: SyncReport.
 
-Errors: `not_configured`, `bad_request` (unknown `choice`, a missing or unknown game, a game that is not on the card, or a game with no conflict), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `busy`, `cancelled`, `storage`.
+Errors: `not_configured`, `bad_request` (unknown `choice`, a missing or unknown game, both `game_id` and `rom_path`, a `rom_path` Grout has no game at, a game that is not on the card, or a game with no conflict), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `busy`, `cancelled`, `storage`.
 
 ### `sync.choose_channel`
 
-Arguments: `{ "game_id", "channel_id" }`. Makes the channel the one this device syncs the game with, and brings the save on the card in line with it. List the choices with `sync.channels`.
+Arguments: `{ "game_id", "rom_path", "channel_id" }`. Name the game by exactly one of `game_id` and `rom_path`. Makes the channel the one this device syncs the game with, and brings the save on the card in line with it. List the choices with `sync.channels`.
 
 Result: SyncReport.
 
-Errors: `not_configured`, `bad_request` (a missing or unknown game, a game that is not on the card, or an unknown `channel_id`), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `busy`, `cancelled`, `storage`.
+Errors: `not_configured`, `bad_request` (a missing or unknown game, both `game_id` and `rom_path`, a `rom_path` Grout has no game at, a game that is not on the card, or an unknown `channel_id`), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `busy`, `cancelled`, `storage`.
 
 ### `sync.channels`
 
-Arguments: `{ "game_id" }`.
+Arguments: `{ "game_id", "rom_path" }`. Name the game by exactly one of `game_id` and `rom_path`.
 
 Result: `{ "channels": [SyncChannel] }`, empty when the game has no channels yet. Does not change anything.
 
-Errors: `not_configured`, `bad_request` (a missing or unknown game, or a game that is not on the card), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `cancelled`, `storage`.
+Errors: `not_configured`, `bad_request` (a missing or unknown game, both `game_id` and `rom_path`, a `rom_path` Grout has no game at, or a game that is not on the card), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `cancelled`, `storage`.
