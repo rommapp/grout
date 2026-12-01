@@ -124,6 +124,8 @@ type fakeServer struct {
 	Pushes        []pushResult
 	Bodies        map[int][]byte
 	DownloadErr   error
+	Block         bool
+	OnHold        func()
 	ChannelCalls  [][]int
 	PushCalls     []pushCall
 	HoldCalls     []int
@@ -187,6 +189,9 @@ func (s *fakeServer) Hold(ctx context.Context, deviceID string, snapshotID int) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.HoldCalls = append(s.HoldCalls, snapshotID)
+	if s.OnHold != nil {
+		s.OnHold()
+	}
 	if s.HoldErr != nil {
 		return romm.Snapshot{}, s.HoldErr
 	}
@@ -204,9 +209,21 @@ func (s *fakeServer) DownloadSave(ctx context.Context, sv romm.SnapshotSave) (*r
 	if s.DownloadErr != nil {
 		return nil, s.DownloadErr
 	}
+	if s.Block {
+		return &romm.Body{ReadCloser: blockedBody{ctx: ctx}}, nil
+	}
 	b, ok := s.Bodies[sv.ID]
 	if !ok {
 		return nil, fmt.Errorf("fake server: no body for save %d", sv.ID)
 	}
 	return &romm.Body{ReadCloser: io.NopCloser(bytes.NewReader(b)), Size: int64(len(b))}, nil
 }
+
+type blockedBody struct{ ctx context.Context }
+
+func (b blockedBody) Read([]byte) (int, error) {
+	<-b.ctx.Done()
+	return 0, b.ctx.Err()
+}
+
+func (b blockedBody) Close() error { return nil }

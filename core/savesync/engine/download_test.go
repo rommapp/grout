@@ -1,0 +1,405 @@
+package engine
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/rommapp/grout/core/firmware"
+	"github.com/rommapp/grout/core/romm"
+	"github.com/rommapp/grout/core/savesync"
+)
+
+type downloadEnv struct {
+	e     *Engine
+	srv   *fakeServer
+	units *fakeUnits
+	root  string
+	temp  string
+}
+
+func newDownloadEnv(t *testing.T) *downloadEnv {
+	t.Helper()
+	e, srv := newPushEngine(t)
+	w, root := newNativeHost(t)
+	units := newFakeUnits()
+	e.Host = w
+	e.Units = units
+	e.BackupDir = t.TempDir()
+	e.BackupLimit = 5
+	return &downloadEnv{e: e, srv: srv, units: units, root: root, temp: e.TempDir}
+}
+
+func (d *downloadEnv) real(p string) string {
+	return filepath.Join(d.root, filepath.FromSlash(p))
+}
+
+func hashOf(t *testing.T, b []byte) savesync.Hashes {
+	t.Helper()
+	h, err := savesync.HashBlob(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func (d *downloadEnv) snapshot(t *testing.T, id int, body []byte, shape romm.SaveShape, format romm.SaveFormat) romm.Snapshot {
+	t.Helper()
+	h := hashOf(t, body)
+	d.srv.Bodies[id] = body
+	snap := romm.Snapshot{ID: id, Save: &romm.SnapshotSave{
+		ID:           id,
+		ContentHash:  h.Content,
+		IdentityHash: h.Identity,
+		Shape:        shape,
+		Format:       format,
+		DownloadPath: "/dl",
+	}}
+	d.srv.Snapshots[id] = snap
+	return snap
+}
+
+func channelTarget() target {
+	return target{Channel: &romm.Channel{ID: "ch-1", Label: "Main"}}
+}
+
+func nativeLocal(dir, name string) local {
+	return local{Loc: firmware.SaveLocation{Dir: dir}, Name: name, Format: romm.FormatNative}
+}
+
+func restoreLocal() local {
+	l := neutralLocal()
+	l.Loc = firmware.SaveLocation{Dir: "/saves"}
+	l.Req = UnitRequest{Root: "/r1"}
+	return l
+}
+
+func (d *downloadEnv) tempEntries(t *testing.T) int {
+	t.Helper()
+	entries, err := os.ReadDir(d.temp)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return len(entries)
+}
+
+func TestPlacementTable(t *testing.T) {
+	cases := []struct {
+		format romm.SaveFormat
+		shape  romm.SaveShape
+		folder bool
+		want   placementKind
+	}{
+		{romm.FormatNeutral, romm.ShapeSingle, true, placeRestore},
+		{romm.FormatNeutral, romm.ShapeMulti, true, placeRestore},
+		{romm.FormatNeutral, romm.ShapeSingle, false, placeNative},
+		{romm.FormatNeutral, romm.ShapeMulti, false, placeUnsupported},
+		{romm.FormatNative, romm.ShapeSingle, false, placeNative},
+		{romm.FormatNative, romm.ShapeMulti, false, placeNative},
+		{romm.FormatNative, romm.ShapeSingle, true, placePrimary},
+		{romm.FormatNative, romm.ShapeMulti, true, placeUnsupported},
+	}
+	for _, c := range cases {
+		if got := placementFor(c.format, c.shape, c.folder); got != c.want {
+			t.Errorf("placementFor(%s, %s, %v) = %v, want %v", c.format, c.shape, c.folder, got, c.want)
+		}
+	}
+}
+
+func TestDownloadNeutralRestores(t *testing.T) {
+	d := newDownloadEnv(t)
+	unit := []byte("neutral-unit")
+	cur := d.snapshot(t, 21, unit, romm.ShapeFolder, romm.FormatNeutral)
+	h := hashOf(t, unit)
+	d.units.scriptRestore("/r1", collectResult{C: Collected{Hashes: h, State: []byte{9}}})
+	l := restoreLocal()
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, true, &line); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.units.Restored) != 1 || !bytes.Equal(d.units.Restored[0].Unit, unit) || !d.units.Restored[0].Request.OverwriteLocal {
+		t.Fatalf("restore calls = %+v", d.units.Restored)
+	}
+	if len(d.srv.HoldCalls) != 1 || d.srv.HoldCalls[0] != 21 {
+		t.Fatalf("hold calls = %v", d.srv.HoldCalls)
+	}
+	rec, ok, err := d.e.Records.Record(context.Background(), "dev-a", 7)
+	if err != nil || !ok {
+		t.Fatalf("record: %v %v", ok, err)
+	}
+	if rec.ChannelID != "ch-1" || rec.Held != 21 || rec.Hashes != h || rec.Shape != romm.ShapeFolder || rec.Format != romm.FormatNeutral || !bytes.Equal(rec.State, []byte{9}) {
+		t.Fatalf("record = %+v", rec)
+	}
+	if line.Outcome != OutcomeDone || line.Snapshot == nil || *line.Snapshot != 21 || line.Backup == "" {
+		t.Fatalf("line = %+v", line)
+	}
+	if d.tempEntries(t) != 0 {
+		t.Fatal("temp not empty")
+	}
+}
+
+func TestDownloadNativeSingle(t *testing.T) {
+	d := newDownloadEnv(t)
+	put(t, d.root, "/saves/g.srm", "old")
+	cur := d.snapshot(t, 22, []byte("new-save"), romm.ShapeSingle, romm.FormatNative)
+	old := hashOf(t, []byte("old"))
+	l := nativeLocal("/saves", "g.srm")
+	l.Save = &old
+	l.Shape = romm.ShapeSingle
+	members, err := NativeMembers(d.e.Host, "/saves", "g.srm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Members = members
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, d.root, "/saves/g.srm"); got != "new-save" {
+		t.Fatalf("card = %q", got)
+	}
+	if line.Backup == "" {
+		t.Fatal("no backup path")
+	}
+	b, err := os.ReadFile(filepath.Join(line.Backup, "g.srm"))
+	if err != nil || string(b) != "old" {
+		t.Fatalf("backup = %q, %v", b, err)
+	}
+	rec, ok, _ := d.e.Records.Record(context.Background(), "dev-a", 7)
+	if !ok || rec.Hashes != hashOf(t, []byte("new-save")) || rec.Format != romm.FormatNative || rec.Shape != romm.ShapeSingle || rec.Held != 22 {
+		t.Fatalf("record = %+v", rec)
+	}
+}
+
+func TestDownloadNativeIntoNeutralFolderUsesPrimary(t *testing.T) {
+	d := newDownloadEnv(t)
+	body := []byte("native-bytes")
+	cur := d.snapshot(t, 23, body, romm.ShapeSingle, romm.FormatNative)
+	h := hashOf(t, body)
+	root := d.real("/saves")
+	d.units.Primaries[root] = primaryResult{Path: filepath.Join(root, "sub", "g.srm")}
+	d.units.script(root, collectResult{C: Collected{Hashes: h, State: []byte{7}}})
+	l := local{Loc: firmware.SaveLocation{Dir: "/saves"}, Neutral: true, Format: romm.FormatNeutral, Req: UnitRequest{Root: root}}
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, d.root, "/saves/sub/g.srm"); got != "native-bytes" {
+		t.Fatalf("card = %q", got)
+	}
+	if len(d.units.PrimaryReqs) != 1 || len(d.units.Collected) != 1 {
+		t.Fatalf("primary %d collect %d", len(d.units.PrimaryReqs), len(d.units.Collected))
+	}
+	rec, _, _ := d.e.Records.Record(context.Background(), "dev-a", 7)
+	if !bytes.Equal(rec.State, []byte{7}) || rec.Held != 23 || rec.Format != romm.FormatNative {
+		t.Fatalf("record = %+v", rec)
+	}
+	if line.Outcome != OutcomeDone {
+		t.Fatalf("line = %+v", line)
+	}
+}
+
+func TestDownloadNeutralSingleIntoNativeFolder(t *testing.T) {
+	d := newDownloadEnv(t)
+	cur := d.snapshot(t, 24, []byte("single-unit"), romm.ShapeSingle, romm.FormatNeutral)
+	l := nativeLocal("/saves", "g.srm")
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, d.root, "/saves/g.srm"); got != "single-unit" {
+		t.Fatalf("card = %q", got)
+	}
+	rec, _, _ := d.e.Records.Record(context.Background(), "dev-a", 7)
+	if rec.Format != romm.FormatNeutral || rec.Held != 24 {
+		t.Fatalf("record = %+v", rec)
+	}
+}
+
+func TestReasonUnsupported(t *testing.T) {
+	d := newDownloadEnv(t)
+	cur := d.snapshot(t, 25, []byte("x"), romm.ShapeMulti, romm.FormatNeutral)
+	l := nativeLocal("/saves", "g.srm")
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.srv.DownloadCalls) != 0 || len(d.srv.HoldCalls) != 0 {
+		t.Fatalf("downloads %d holds %d", len(d.srv.DownloadCalls), len(d.srv.HoldCalls))
+	}
+	if line.Reason != savesync.ReasonUnsupported || line.Outcome != OutcomeSkipped {
+		t.Fatalf("line = %+v", line)
+	}
+}
+
+func TestDownloadHashMismatchWritesNothing(t *testing.T) {
+	d := newDownloadEnv(t)
+	put(t, d.root, "/saves/g.srm", "old")
+	cur := d.snapshot(t, 26, []byte("expected"), romm.ShapeSingle, romm.FormatNative)
+	d.srv.Bodies[26] = []byte("tampered")
+	l := nativeLocal("/saves", "g.srm")
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err == nil {
+		t.Fatal("expected error")
+	}
+	if len(d.srv.HoldCalls) != 0 {
+		t.Fatal("held after mismatch")
+	}
+	if got := get(t, d.root, "/saves/g.srm"); got != "old" {
+		t.Fatalf("card = %q", got)
+	}
+	if d.tempEntries(t) != 0 {
+		t.Fatal("temp not empty")
+	}
+}
+
+func TestDownloadCancelledLeavesCardUntouched(t *testing.T) {
+	d := newDownloadEnv(t)
+	put(t, d.root, "/saves/g.srm", "old")
+	cur := d.snapshot(t, 27, []byte("new"), romm.ShapeSingle, romm.FormatNative)
+	d.srv.Block = true
+	l := nativeLocal("/saves", "g.srm")
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(30*time.Millisecond, cancel)
+	var line Line
+	err := d.e.download(ctx, pushGame(), channelTarget(), l, cur, false, &line)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	if got := get(t, d.root, "/saves/g.srm"); got != "old" {
+		t.Fatalf("card = %q", got)
+	}
+	if len(d.srv.HoldCalls) != 0 || d.tempEntries(t) != 0 {
+		t.Fatal("hold or temp leftovers")
+	}
+}
+
+func TestDownloadCurrentWithoutSaveClaimsOnly(t *testing.T) {
+	d := newDownloadEnv(t)
+	cur := romm.Snapshot{ID: 28}
+	d.srv.Snapshots[28] = cur
+	l := nativeLocal("/saves", "g.srm")
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.srv.DownloadCalls) != 0 || len(d.srv.HoldCalls) != 1 || d.srv.HoldCalls[0] != 28 {
+		t.Fatalf("downloads %v holds %v", d.srv.DownloadCalls, d.srv.HoldCalls)
+	}
+	rec, ok, _ := d.e.Records.Record(context.Background(), "dev-a", 7)
+	if !ok || rec.Held != 28 || rec.Hashes != (savesync.Hashes{}) || rec.ChannelID != "ch-1" {
+		t.Fatalf("record = %+v", rec)
+	}
+	if line.Outcome != OutcomeDone || line.Snapshot == nil || *line.Snapshot != 28 {
+		t.Fatalf("line = %+v", line)
+	}
+	if _, err := os.Stat(d.real("/saves/g.srm")); !os.IsNotExist(err) {
+		t.Fatal("card written")
+	}
+}
+
+func TestDownloadClaimsAfterVerify(t *testing.T) {
+	d := newDownloadEnv(t)
+	put(t, d.root, "/saves/g.srm", "old")
+	cur := d.snapshot(t, 29, []byte("fresh"), romm.ShapeSingle, romm.FormatNative)
+	var seen string
+	d.srv.OnHold = func() { seen = get(t, d.root, "/saves/g.srm") }
+	l := nativeLocal("/saves", "g.srm")
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err != nil {
+		t.Fatal(err)
+	}
+	if seen != "fresh" {
+		t.Fatalf("card at hold = %q", seen)
+	}
+}
+
+func TestDownloadLocalChangedRecordsConflict(t *testing.T) {
+	d := newDownloadEnv(t)
+	cur := d.snapshot(t, 30, []byte("unit"), romm.ShapeFolder, romm.FormatNeutral)
+	d.units.scriptRestore("/r1", collectResult{Err: ErrLocalChanged})
+	l := restoreLocal()
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.srv.HoldCalls) != 0 {
+		t.Fatal("held on conflict")
+	}
+	c, ok, err := d.e.Records.Conflict(context.Background(), 7)
+	if err != nil || !ok {
+		t.Fatalf("conflict: %v %v", ok, err)
+	}
+	if c.Reason != savesync.ReasonConflictBothChanged || c.ChannelID != "ch-1" || c.CurrentID != 30 || c.Local != *l.Save {
+		t.Fatalf("conflict = %+v", c)
+	}
+	if line.Outcome != OutcomeRecorded || line.Reason != savesync.ReasonConflictBothChanged {
+		t.Fatalf("line = %+v", line)
+	}
+}
+
+func TestDownloadNeedsChoiceSkips(t *testing.T) {
+	d := newDownloadEnv(t)
+	cur := d.snapshot(t, 31, []byte("unit"), romm.ShapeFolder, romm.FormatNeutral)
+	d.units.scriptRestore("/r1", collectResult{Err: ErrNeedsChoice})
+	l := restoreLocal()
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err != nil {
+		t.Fatal(err)
+	}
+	if line.Reason != savesync.ReasonNeedsSigilChoice || line.Outcome != OutcomeSkipped || len(d.srv.HoldCalls) != 0 {
+		t.Fatalf("line = %+v holds %v", line, d.srv.HoldCalls)
+	}
+}
+
+func TestDownloadRereadMismatchKeepsBackup(t *testing.T) {
+	d := newDownloadEnv(t)
+	cur := d.snapshot(t, 32, []byte("unit"), romm.ShapeFolder, romm.FormatNeutral)
+	d.units.scriptRestore("/r1", collectResult{C: Collected{Hashes: savesync.Hashes{Content: "other", Identity: "other"}}})
+	l := restoreLocal()
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err == nil {
+		t.Fatal("expected error")
+	}
+	if len(d.srv.HoldCalls) != 0 {
+		t.Fatal("held after mismatch")
+	}
+	if line.Backup == "" {
+		t.Fatal("backup not reported")
+	}
+	if _, err := os.Stat(line.Backup); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAdoptClaimsWithoutWriting(t *testing.T) {
+	d := newDownloadEnv(t)
+	put(t, d.root, "/saves/g.srm", "same")
+	h := hashOf(t, []byte("same"))
+	l := nativeLocal("/saves", "g.srm")
+	l.Save = &h
+	l.Shape = romm.ShapeSingle
+	cur := romm.Snapshot{ID: 33, Save: &romm.SnapshotSave{ContentHash: h.Content, IdentityHash: h.Identity}}
+	d.srv.Snapshots[33] = cur
+	var line Line
+	if err := d.e.adopt(context.Background(), pushGame(), channelTarget(), l, cur, &line); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.srv.DownloadCalls) != 0 || len(d.srv.HoldCalls) != 1 || d.srv.HoldCalls[0] != 33 {
+		t.Fatalf("downloads %v holds %v", d.srv.DownloadCalls, d.srv.HoldCalls)
+	}
+	rec, ok, _ := d.e.Records.Record(context.Background(), "dev-a", 7)
+	if !ok || rec.Held != 33 || rec.Hashes != h || rec.Shape != romm.ShapeSingle || rec.Format != romm.FormatNative {
+		t.Fatalf("record = %+v", rec)
+	}
+	if entries, _ := os.ReadDir(d.e.BackupDir); len(entries) != 0 {
+		t.Fatal("backup written")
+	}
+	if line.Outcome != OutcomeDone || line.Snapshot == nil || *line.Snapshot != 33 || line.Backup != "" {
+		t.Fatalf("line = %+v", line)
+	}
+}
