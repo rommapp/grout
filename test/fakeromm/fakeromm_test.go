@@ -352,6 +352,41 @@ func TestFakePushHardcoreDowngrade(t *testing.T) {
 	}
 }
 
+func TestFakePushAfterSeededIDs(t *testing.T) {
+	f := New(t)
+	ctx := context.Background()
+	seeded := []byte("seeded")
+	sum := md5.Sum(seeded)
+	seedID, saveID, rf := 5, 3, 42
+	f.Mutate(func() {
+		f.Saves[saveID] = seeded
+		f.Channels = []romm.Channel{{
+			ID:                "c1",
+			RomFileID:         &rf,
+			CurrentSnapshotID: &seedID,
+			Current: &romm.Snapshot{
+				ID:   seedID,
+				Save: &romm.SnapshotSave{ID: saveID, ContentHash: hex.EncodeToString(sum[:])},
+			},
+		}}
+	})
+	next := []byte("next")
+	m := saveManifest("c1", next, false)
+	m.ExpectedCurrentID = &seedID
+	res, err := f.Client.Push(ctx, "dev", m, pushPart("a.srm", next))
+	if err != nil || res.Kind != romm.PushWritten {
+		t.Fatalf("res = %+v err = %v", res, err)
+	}
+	if res.Snapshot.ID != 6 || res.Snapshot.Save.ID != 4 {
+		t.Fatalf("snapshot = %d save = %d", res.Snapshot.ID, res.Snapshot.Save.ID)
+	}
+	f.Mutate(func() {
+		if !bytes.Equal(f.Saves[saveID], seeded) || !bytes.Equal(f.Saves[4], next) {
+			t.Errorf("saves = %v", f.Saves)
+		}
+	})
+}
+
 func TestFakeHoldAndDownload(t *testing.T) {
 	f := New(t)
 	ctx := context.Background()

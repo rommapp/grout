@@ -66,8 +66,6 @@ type Server struct {
 	Held            map[string]map[string]int
 	snapshotsByID   map[int]romm.Snapshot
 	saveNames       map[int]string
-	nextSnapshot    int
-	nextSave        int
 	contentDelay    time.Duration
 	declaredLength  map[int]int
 
@@ -853,6 +851,37 @@ func (f *Server) servePush(w http.ResponseWriter, r *http.Request) {
 	writeStatusJSON(w, http.StatusCreated, snap)
 }
 
+func (f *Server) maxSnapshotID() int {
+	top := 0
+	for id := range f.snapshotsByID {
+		top = max(top, id)
+	}
+	for _, c := range f.Channels {
+		if c.Current != nil {
+			top = max(top, c.Current.ID)
+		}
+	}
+	return top
+}
+
+func (f *Server) maxSaveID() int {
+	top := 0
+	for id := range f.Saves {
+		top = max(top, id)
+	}
+	for _, s := range f.snapshotsByID {
+		if s.Save != nil {
+			top = max(top, s.Save.ID)
+		}
+	}
+	for _, c := range f.Channels {
+		if c.Current != nil && c.Current.Save != nil {
+			top = max(top, c.Current.Save.ID)
+		}
+	}
+	return top
+}
+
 func sameID(expected *int, current int) bool {
 	return expected != nil && *expected == current
 }
@@ -864,10 +893,10 @@ func (f *Server) newSnapshot(m romm.Manifest, deviceID, partName string, part []
 		if err != nil {
 			return nil
 		}
-		f.nextSave++
-		f.Saves[f.nextSave] = part
-		f.saveNames[f.nextSave] = partName
-		save = romm.SnapshotSave{ID: f.nextSave, FileName: partName, FileSizeBytes: int64(len(part)), ContentHash: hashes.Content, IdentityHash: hashes.Identity}
+		saveID := f.maxSaveID() + 1
+		f.Saves[saveID] = part
+		f.saveNames[saveID] = partName
+		save = romm.SnapshotSave{ID: saveID, FileName: partName, FileSizeBytes: int64(len(part)), ContentHash: hashes.Content, IdentityHash: hashes.Identity}
 	} else {
 		found := false
 		for id, data := range f.Saves {
@@ -887,9 +916,9 @@ func (f *Server) newSnapshot(m romm.Manifest, deviceID, partName string, part []
 	save.Emulator = m.Emulator
 	save.Core = m.Core
 	save.DownloadPath = fmt.Sprintf("/api/saves/%d/content?name=%s", save.ID, url.QueryEscape(save.FileName))
-	f.nextSnapshot++
+	snapshotID := f.maxSnapshotID() + 1
 	snap := romm.Snapshot{
-		ID:               f.nextSnapshot,
+		ID:               snapshotID,
 		Digest:           save.ContentHash,
 		Kind:             kind,
 		ParentSnapshotID: parent,
