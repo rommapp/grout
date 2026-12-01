@@ -96,10 +96,17 @@ func (f *Firmware) RetroArchSettings(emulator, contentPath string) (RetroArchSet
 			return RetroArchSettings{}, err
 		}
 	}
-	return RetroArchSettings{
-		Hardcore: settings[cheevosKey] == "true" && settings[hardcoreKey] == "true",
-		Options:  options,
-	}, nil
+	keys := []string{cheevosKey, hardcoreKey}
+	if r.HardcoreKeys != nil {
+		if picked, ok := r.HardcoreKeys.Pick(f.Version); ok {
+			keys = picked.Strings()
+		}
+	}
+	hardcore := len(keys) > 0
+	for _, k := range keys {
+		hardcore = hardcore && settings[k] == "true"
+	}
+	return RetroArchSettings{Hardcore: hardcore, Options: options}, nil
 }
 
 func (f *Firmware) mergeCfg(dst map[string]string, p string) error {

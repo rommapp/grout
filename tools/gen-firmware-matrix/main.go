@@ -240,6 +240,12 @@ func sections() []section {
 				}
 				return d.RetroArch.CoreOptions
 			})},
+			{"hardcore keys", factCell(func(d *firmware.Definition) *firmware.Fact {
+				if d.RetroArch == nil {
+					return nil
+				}
+				return d.RetroArch.HardcoreKeys
+			})},
 			{"settings hook", func(d *firmware.Definition) string {
 				if d.RetroArch == nil || d.RetroArch.SettingsHook == "" {
 					return ""

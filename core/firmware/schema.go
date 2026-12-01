@@ -142,6 +142,7 @@ type RetroArch struct {
 	Config       *Fact  `toml:"config"`
 	Overrides    *Fact  `toml:"overrides"`
 	CoreOptions  *Fact  `toml:"core_options"`
+	HardcoreKeys *Fact  `toml:"hardcore_keys"`
 	SettingsHook string `toml:"settings_hook"`
 }
 

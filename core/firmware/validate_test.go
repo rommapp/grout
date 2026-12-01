@@ -572,6 +572,18 @@ func TestValidateRetroArch(t *testing.T) {
 	wantErr(t, check(d), "retroarch.config")
 }
 
+func TestValidateHardcoreKeys(t *testing.T) {
+	d := valid(t)
+	d.RetroArch = &RetroArch{Config: &Fact{Value: "{card}/cfg", Src: "x"}, HardcoreKeys: &Fact{Value: []string{"cheevos_hardcore_mode_enable"}, Src: "x"}}
+	if errs := check(d); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	d.RetroArch.HardcoreKeys = &Fact{Value: []string{"cheevos_enable", "video_driver"}, Src: "x"}
+	wantErr(t, check(d), "retroarch.hardcore_keys", "video_driver")
+	d.RetroArch.HardcoreKeys = &Fact{Value: []string{}, Src: "x"}
+	wantErr(t, check(d), "retroarch.hardcore_keys", "empty")
+}
+
 func TestValidateCollectsAllErrors(t *testing.T) {
 	d := valid(t)
 	d.Name = ""

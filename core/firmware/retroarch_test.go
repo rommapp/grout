@@ -54,6 +54,20 @@ func TestHardcoreNeedsBothKeys(t *testing.T) {
 	}
 }
 
+func TestHardcoreKeysNarrowTheRule(t *testing.T) {
+	files := fstest.MapFS{raConfig: file(`cheevos_hardcore_mode_enable = "true"`)}
+	def := raDef(`hardcore_keys = { value = ["cheevos_hardcore_mode_enable"] }` + "\n")
+	s, err := raSettings(t, files, Registry{}, def)
+	if err != nil || !s.Hardcore {
+		t.Fatalf("%+v %v", s, err)
+	}
+	files[raConfig] = file("cheevos_enable = \"true\"\ncheevos_hardcore_mode_enable = \"false\"\n")
+	s, err = raSettings(t, files, Registry{}, def)
+	if err != nil || s.Hardcore {
+		t.Fatalf("%+v %v", s, err)
+	}
+}
+
 func TestGameOverrideBeatsGlobal(t *testing.T) {
 	files := fstest.MapFS{
 		raConfig:             file("cheevos_enable = \"true\"\ncheevos_hardcore_mode_enable = \"true\"\n"),

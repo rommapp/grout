@@ -51,9 +51,10 @@ func TestRenderRetroArchCoreOptionsAndHook(t *testing.T) {
 config = { value = "{card}/ra.cfg", src = "ra.cfg" }
 core_options = { value = "{card}/opts.cfg", src = "opts.cfg" }
 settings_hook = "x_ra"
+hardcore_keys = { value = ["cheevos_hardcore_mode_enable"], src = "ra.c" }
 `)
 	out := render([]*firmware.Definition{d})
-	for _, want := range []string{"| core options | [{card}/opts.cfg](https://github.com/LoveRetro/NextUI/blob/v6.4.1/opts.cfg) |", "| settings hook | hook: x_ra |"} {
+	for _, want := range []string{"| hardcore keys | [cheevos_hardcore_mode_enable](https://github.com/LoveRetro/NextUI/blob/v6.4.1/ra.c) |","| core options | [{card}/opts.cfg](https://github.com/LoveRetro/NextUI/blob/v6.4.1/opts.cfg) |", "| settings hook | hook: x_ra |"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q", want)
 		}

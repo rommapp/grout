@@ -314,6 +314,9 @@ func (v *validator) retroarch() {
 	if r.CoreOptions != nil {
 		v.fact("retroarch.core_options", *r.CoreOptions, factSpec{vars: vars})
 	}
+	if r.HardcoreKeys != nil {
+		v.fact("retroarch.hardcore_keys", *r.HardcoreKeys, factSpec{array: true, literal: true, enum: []string{cheevosKey, hardcoreKey}})
+	}
 	if r.SettingsHook != "" {
 		v.nameHook("retroarch.settings_hook", r.SettingsHook, func(n string) bool { _, ok := v.reg.Settings[n]; return ok })
 	}
