@@ -309,6 +309,14 @@ func TestSyncChannels(t *testing.T) {
 	wantCode(t, err, CodeBadRequest)
 }
 
+func TestSyncChannelsWhileWriteLockedIsBusy(t *testing.T) {
+	e := newSyncEnv(t)
+	e.g.writer.Lock()
+	_, err := e.g.SyncChannels(context.Background(), 1)
+	e.g.writer.Unlock()
+	wantCode(t, err, CodeBusy)
+}
+
 func TestSyncRecordsSurviveCacheWipe(t *testing.T) {
 	e := newSyncEnv(t)
 	e.writeSave(t, 1, "save one")

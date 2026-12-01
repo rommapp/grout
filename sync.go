@@ -379,6 +379,10 @@ func (g *Grout) SyncChannels(ctx context.Context, gameID int) ([]engine.ChannelI
 		return nil, err
 	}
 	defer end()
+	if !g.writer.TryRLock() {
+		return nil, newError(CodeBusy, errBusy)
+	}
+	defer g.writer.RUnlock()
 	s, err := g.prepareSync(ctx, cfg, src, w)
 	if err != nil {
 		return nil, err
