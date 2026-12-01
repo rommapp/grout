@@ -1,0 +1,267 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/rommapp/grout/core/romm"
+	"github.com/rommapp/grout/core/savesync"
+)
+
+const channelBatchSize = 50
+
+type RunOptions struct {
+	Phase  Phase
+	DryRun bool
+}
+
+type gameResult struct {
+	line     Line
+	local    *local
+	appeared bool
+}
+
+func (e *Engine) Run(ctx context.Context, games []Game, untracked []string, o RunOptions, progress func(done, total int)) (Report, error) {
+	report := Report{Phase: o.Phase, DryRun: o.DryRun}
+	for _, p := range untracked {
+		report.Lines = append(report.Lines, Line{
+			RomPath: p,
+			Action:  savesync.ReasonUntracked.Action(),
+			Reason:  savesync.ReasonUntracked,
+			Outcome: OutcomeSkipped,
+		})
+	}
+	done := 0
+	tick := func() {
+		done++
+		if progress != nil {
+			progress(done, len(games))
+		}
+	}
+	for start := 0; start < len(games); start += channelBatchSize {
+		batch := games[start:min(start+channelBatchSize, len(games))]
+		ids := make([]int, len(batch))
+		for i, g := range batch {
+			ids[i] = g.RomFileID
+		}
+		channels, err := e.Server.Channels(ctx, e.DeviceID, ids)
+		if err != nil {
+			if romm.IsUnauthorized(err) {
+				return report, err
+			}
+			for _, g := range batch {
+				report.Lines = append(report.Lines, failedLine(newLine(g), err))
+				tick()
+			}
+			continue
+		}
+		for _, g := range batch {
+			if err := ctx.Err(); err != nil {
+				return report, err
+			}
+			line, err := e.runGame(ctx, g, channelsFor(channels, g.RomFileID), o)
+			report.Lines = append(report.Lines, line)
+			if err != nil {
+				return report, err
+			}
+			tick()
+		}
+	}
+	return report, nil
+}
+
+func channelsFor(channels []romm.Channel, romFileID int) []romm.Channel {
+	var out []romm.Channel
+	for _, c := range channels {
+		if c.RomFileID != nil && *c.RomFileID == romFileID {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func newLine(g Game) Line {
+	return Line{GameID: g.ID, Game: g.Name, RomFileID: g.RomFileID, RomPath: g.Launch}
+}
+
+func failedLine(line Line, err error) Line {
+	if line.Reason == "" {
+		line.Reason = savesync.ReasonFailed
+		line.Action = savesync.ReasonFailed.Action()
+	}
+	line.Outcome = OutcomeFailed
+	line.Error = err.Error()
+	return line
+}
+
+func (e *Engine) runGame(ctx context.Context, g Game, channels []romm.Channel, o RunOptions) (Line, error) {
+	res := e.syncGame(ctx, g, channels, o)
+	if res.appeared {
+		relisted, err := e.Server.Channels(ctx, e.DeviceID, []int{g.RomFileID})
+		switch {
+		case romm.IsUnauthorized(err):
+			return failedLine(res.line, err), err
+		case err != nil:
+			return failedLine(res.line, fmt.Errorf("listing channels for %s: %w", g.Name, err)), nil
+		}
+		res = e.syncGame(ctx, g, channelsFor(relisted, g.RomFileID), o)
+		if res.appeared {
+			return failedLine(res.line, errChannelAppeared), nil
+		}
+	}
+	line := res.line
+	if o.Phase == PhasePre && !o.DryRun && res.local != nil && res.local.PreState != nil && line.Outcome != OutcomeDone {
+		if err := e.Records.SetPreState(ctx, e.DeviceID, g.RomFileID, res.local.PreState); err != nil {
+			line = failedLine(line, err)
+		}
+	}
+	return line, nil
+}
+
+func (e *Engine) syncGame(ctx context.Context, g Game, channels []romm.Channel, o RunOptions) gameResult {
+	line := newLine(g)
+	fail := func(err error) gameResult { return gameResult{line: failedLine(line, err)} }
+
+	rec, hasRec, err := e.Records.Record(ctx, e.DeviceID, g.RomFileID)
+	if err != nil {
+		return fail(err)
+	}
+	chosen, _, err := e.Records.Choice(ctx, g.RomFileID)
+	if err != nil {
+		return fail(err)
+	}
+	pick := PickChannel(channels, rec.ChannelID, chosen, g.LegacyLabel)
+	if pick.Seeded != "" && !o.DryRun {
+		if err := e.Records.SetChoice(ctx, g.RomFileID, pick.Seeded); err != nil {
+			return fail(err)
+		}
+	}
+	if pick.Reason != "" {
+		line.Reason = pick.Reason
+		line.Action = pick.Reason.Action()
+		line.Outcome = OutcomeSkipped
+		return gameResult{line: line}
+	}
+
+	var recPtr *Record
+	if hasRec {
+		recPtr = &rec
+	}
+	l, err := e.measure(g, recPtr, o.Phase)
+	if errors.Is(err, ErrNeedsChoice) {
+		line.Reason = savesync.ReasonNeedsSigilChoice
+		line.Action = savesync.ReasonNeedsSigilChoice.Action()
+		line.Outcome = OutcomeSkipped
+		return gameResult{line: line}
+	}
+	if err != nil {
+		return fail(err)
+	}
+
+	t := target{Channel: pick.Channel, Create: pick.Create, Label: defaultChannelLabel}
+	if pick.Channel != nil {
+		t.Label = pick.Channel.Label
+		line.ChannelID = pick.Channel.ID
+	}
+	line.ChannelLabel = t.Label
+
+	var held, current *savesync.Point
+	onPicked := hasRec && pick.Channel != nil && rec.ChannelID == pick.Channel.ID
+	if onPicked {
+		hashes := rec.Hashes
+		held = &savesync.Point{ID: rec.Held, Save: &hashes}
+		line.RecordedHash = rec.Hashes.Content
+	}
+	var snap *romm.Snapshot
+	if pick.Channel != nil && pick.Channel.Current != nil {
+		snap = pick.Channel.Current
+		current = &savesync.Point{ID: snap.ID}
+		line.ServerCurrent = &snap.ID
+		if snap.Save != nil {
+			current.Save = &savesync.Hashes{Content: snap.Save.ContentHash, Identity: snap.Save.IdentityHash}
+			line.ServerHash = snap.Save.ContentHash
+		}
+	}
+	if l.Save != nil {
+		line.LocalHash = l.Save.Content
+	}
+	line.Format = l.Format
+	line.Shape = l.Shape
+	line.Emulator = l.Loc.Emulator
+	line.SavePath = l.Path
+
+	d := savesync.Decide(savesync.Input{Held: held, Current: current, Local: l.Save})
+	line.Action = d.Action
+	line.Reason = d.Reason
+	line.Snapshot = d.Snapshot
+
+	res := gameResult{line: line, local: &l}
+	if err := e.act(ctx, g, t, l, snap, onPicked, rec, d, o, &res.line); err != nil {
+		if errors.Is(err, errChannelAppeared) {
+			res.appeared = true
+			return res
+		}
+		res.line = failedLine(res.line, err)
+	}
+	return res
+}
+
+func (e *Engine) act(ctx context.Context, g Game, t target, l local, snap *romm.Snapshot, onPicked bool, rec Record, d savesync.Decision, o RunOptions, line *Line) error {
+	switch d.Action {
+	case savesync.ActionNothing:
+		line.Outcome = OutcomeSkipped
+		return nil
+	case savesync.ActionConflict:
+		if !o.DryRun {
+			if err := e.Records.PutConflict(ctx, e.conflictFor(g, t, l, snap, onPicked, rec, d)); err != nil {
+				return err
+			}
+		}
+		line.Outcome = OutcomeRecorded
+		return nil
+	}
+	if d.Action == savesync.ActionPush && o.Phase == PhasePre ||
+		d.Action != savesync.ActionPush && o.Phase == PhasePost {
+		line.Outcome = OutcomeDeferred
+		return nil
+	}
+	if o.DryRun {
+		line.Outcome = OutcomePlanned
+		return nil
+	}
+	switch d.Action {
+	case savesync.ActionPush:
+		return e.push(ctx, g, t, l, false, line)
+	case savesync.ActionDownload:
+		return e.download(ctx, g, t, l, *snap, false, line)
+	case savesync.ActionAdopt:
+		return e.adopt(ctx, g, t, l, *snap, line)
+	}
+	return fmt.Errorf("syncing %s: unexpected action %q", g.Name, d.Action)
+}
+
+func (e *Engine) conflictFor(g Game, t target, l local, snap *romm.Snapshot, onPicked bool, rec Record, d savesync.Decision) Conflict {
+	c := Conflict{
+		RomFileID:   g.RomFileID,
+		GameID:      g.ID,
+		ChannelID:   t.Channel.ID,
+		Reason:      d.Reason,
+		LocalShape:  l.Shape,
+		LocalFormat: l.Format,
+		RecordedAt:  e.Clock(),
+	}
+	if l.Save != nil {
+		c.Local = *l.Save
+	}
+	if onPicked {
+		c.HeldID = rec.Held
+	}
+	if snap != nil {
+		c.CurrentID = snap.ID
+		if snap.Save != nil {
+			c.Current = savesync.Hashes{Content: snap.Save.ContentHash, Identity: snap.Save.IdentityHash}
+		}
+	}
+	return c
+}

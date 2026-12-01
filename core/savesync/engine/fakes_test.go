@@ -118,6 +118,7 @@ type pushCall struct {
 type fakeServer struct {
 	mu            sync.Mutex
 	Channel       []romm.Channel
+	ChannelsSeq   [][]romm.Channel
 	ChannelsErr   error
 	Snapshots     map[int]romm.Snapshot
 	HoldErr       error
@@ -143,8 +144,15 @@ func (s *fakeServer) Channels(ctx context.Context, deviceID string, romFileIDs [
 	if s.ChannelsErr != nil {
 		return nil, s.ChannelsErr
 	}
+	source := s.Channel
+	if len(s.ChannelsSeq) > 0 {
+		source = s.ChannelsSeq[0]
+		if len(s.ChannelsSeq) > 1 {
+			s.ChannelsSeq = s.ChannelsSeq[1:]
+		}
+	}
 	var out []romm.Channel
-	for _, c := range s.Channel {
+	for _, c := range source {
 		if c.RomFileID == nil {
 			continue
 		}
