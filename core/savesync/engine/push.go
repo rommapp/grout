@@ -39,6 +39,9 @@ func (e *Engine) push(ctx context.Context, g Game, t target, l local, approve bo
 		}
 		label = defaultChannelLabel
 	} else {
+		if t.Channel == nil {
+			return fmt.Errorf("pushing %s: no channel", g.Name)
+		}
 		channelID = t.Channel.ID
 		expected = t.Channel.CurrentSnapshotID
 	}
@@ -171,7 +174,7 @@ func (e *Engine) recordPushConflict(ctx context.Context, g Game, channelID strin
 	}
 	if rec, ok, err := e.Records.Record(ctx, e.DeviceID, g.RomFileID); err != nil {
 		return err
-	} else if ok {
+	} else if ok && rec.ChannelID == channelID {
 		c.HeldID = rec.Held
 	}
 	if res.Current != nil {

@@ -337,6 +337,31 @@ func TestPushClearsConflictOnSuccess(t *testing.T) {
 	}
 }
 
+func TestPushConflictHeldFromOtherChannelIsZero(t *testing.T) {
+	e, srv := newPushEngine(t)
+	if err := e.Records.PutRecord(context.Background(), Record{DeviceID: "dev-a", RomFileID: 7, ChannelID: "ch-old", Held: 9, SyncedAt: pushNow}); err != nil {
+		t.Fatal(err)
+	}
+	srv.Pushes = []pushResult{{R: movedResult()}}
+	if err := e.push(context.Background(), pushGame(), target{Channel: &romm.Channel{ID: "ch-1"}}, neutralLocal(), false, &Line{}); err != nil {
+		t.Fatal(err)
+	}
+	c, ok, _ := e.Records.Conflict(context.Background(), 7)
+	if !ok || c.HeldID != 0 {
+		t.Fatalf("conflict %+v", c)
+	}
+}
+
+func TestPushWithoutChannelOrCreateIsError(t *testing.T) {
+	e, srv := newPushEngine(t)
+	if err := e.push(context.Background(), pushGame(), target{}, neutralLocal(), false, &Line{}); err == nil {
+		t.Fatal("no error")
+	}
+	if len(srv.PushCalls) != 0 {
+		t.Fatal("pushed")
+	}
+}
+
 func TestPushParentNotFoundIsError(t *testing.T) {
 	e, srv := newPushEngine(t)
 	srv.Pushes = []pushResult{{R: romm.PushResult{Kind: romm.PushParentNotFound}}}
