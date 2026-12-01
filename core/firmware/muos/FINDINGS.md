@@ -42,29 +42,28 @@ Pinned upstream: github.com/MustardOS/internal 2606.0_Andromeda (db2a3bd08b71832
   - Proven and kept: file/PPSSPP-Ext and drastic-legacy/backup (bind.sh), nds drastic/backup (script/system/reset.sh creates save/drastic/backup), file/ScummVM-Ext (ext-scummvm.sh), pico8.
   - No upstream source found, removed: dc and naomi "file/Flycast (External)" (ext-flycast.sh saves inside the emulator dir), amiga "file/Amiberry (External)", media-player FFPlay, MPV and Live TV, ports "file/External", onscripter.
 - platforms saves, RetroArch folder names that match no corename in share/emulator/retroarch/info/*.info for the system (RetroArch names folders after the core's library_name; .info corename is the closest upstream proxy, so these were kept for the owner to rule):
-  - acpc: CPC/GX4000 (Caprice), CPC (CrocoDS); upstream Caprice32, CrocoDS
   - amiga: PUAE Xtreme
-  - arcade: FinalBurn Neo Amped, MAME 2000, MAME 2003, MAME 2003-Midway, MAME 2003-Xtreme, MAME 078 Plus, MAME 139, MAME 2010; upstream "FinalBurn Neo [AMPED]", "MAME 2000 (0.37b5)", "MAME 2003 (0.78)", "MAME 2003 Midway (0.78)", "MAME 2010 (0.139)"
-  - atari-st: HatariB; upstream hatariB
-  - atari5200: Atari 800; upstream Atari800
-  - c64: "VICE x64, fast" and "VICE x64sc, accurate"; upstream VICE x64 and VICE x64sc
-  - cbm-ii: VICE xcmb5x0; upstream VICE xcbm5x0
+  - arcade: FinalBurn Neo Amped, MAME 2003-Xtreme, MAME 078 Plus, MAME 139; upstream "FinalBurn Neo [AMPED]"
   - dc and naomi: Flycast VL, Flycast Xtreme, Morpheuscast
   - famicom and nes: bnes; upstream bnes/higan
-  - g-and-w: Handheld Electronic; upstream GW
   - gba: mGBA Rumble
-  - gbc: FixGB; upstream fixGB
-  - lowres: Lowres NX; upstream lowresnx
-  - n64: ParaLLel N64; upstream ParaLLEl N64
-  - odyssey-2 (was odyssey): Odyssey2; upstream O2EM
-  - pc-8800-series (was pc-8000): QUASI8800; upstream QUASI88
-  - philips-cd-i: SAME_CDi; upstream "SAME CDi (Git)"
-  - sfam and snes: Supafaust, bsnes2014, bsnes-mercury, bSNES, Snes9x Next; upstream Beetle Supafaust, "bsnes 2014 Performance", "bsnes-mercury Performance"
-  - uzebox: Uzem; upstream uzem
-  - wonderswan and wonderswan-color: Beetle Cygne; upstream Beetle WonderSwan
-  - x1: X Millennium; upstream x1
-  - zx81: EightyOne; upstream 81
+  - sfam and snes: Snes9x Next
 - platforms not covered: upstream core.json has systems with no row here, among them Nintendo 3DS, Atari 800, Commodore Plus-4, Apple Macintosh, Sega Pico, SVI - ColecoVision - SG1000, Epoch Super Cassette Vision, Thomson MO-TO, Enterprise 128, Elektronika BK, Palm OS, Quake II, OpenLara, Pyxel, Game Music and Book Reader. None were added.
 - version: /opt/muos/config/system/version holds e.g. "2606.0_ANDROMEDA" (config/system/version). The card, bios, saves, catalogue and RetroArch paths are the same in 2508.4 (fd02589b) and 2601.2 (77dd7c27), so no fact carries since or until. main is already at 2612_SUPERNOVA (c29e6dc1), unreleased.
 - Slug fix: row `odyssey` renamed to `odyssey-2` (folder is Magnavox Odyssey - VideoPac with the o2em core; share/info/manifest/core.json; RomM aliases odyssey2 to odyssey-2). Row `pc-8000` renamed to `pc-8800-series` (NEC PC-8000 - PC-8800 Series, default quasi8800; share/info/manifest/core.json; RomM aliases pc88 to pc-8800-series). Before this, RomM games under those slugs fell back to a lowercase slug folder muOS never shows.
 - gamelist.text: script/system/catalogue.sh lines 7, 8 and 27 create `<catalogue>/text` beside box, preview and splash. The frontend reads `<catalogue>/<core>/text/<name>.txt` (MustardOS/frontend 2606.0_Andromeda module/muxplore.c line 182).
+
+## Emulators (plan 5b)
+
+- emulators: 130 save folders mapped by the system core lists in share/info/manifest/core.json (libretro entries, for example "core": "pcsx_rearmed_libretro.so" under Sony PlayStation). The folder is the corename line of share/emulator/retroarch/info/<core>_libretro.info.
+- platforms saves, renamed to the corename folder (owner, 2026-11-30): CPC/GX4000 (Caprice) to Caprice32, CPC (CrocoDS) to CrocoDS, Beetle Cygne to Beetle WonderSwan, EightyOne to 81, Handheld Electronic to GW, Lowres NX to lowresnx, X Millennium to x1, Odyssey2 to O2EM, QUASI8800 to QUASI88, SAME_CDi to "SAME CDi (Git)", Supafaust to Beetle Supafaust, Atari 800 to Atari800, MAME 2000/2003/2003-Midway/2010 to their versioned names, "VICE x64, fast" to VICE x64, "VICE x64sc, accurate" to VICE x64sc, VICE xcmb5x0 to VICE xcbm5x0, ParaLLel N64 to ParaLLEl N64, FixGB to fixGB, HatariB to hatariB, Uzem to uzem, bsnes2014 to "bsnes 2014 Performance", bsnes-mercury to "bsnes-mercury Performance". bSNES was dropped as a duplicate of bsnes.
+- platforms sfam and snes, bsnes variants: core.json assigns only the Performance builds of bsnes 2014 and bsnes-mercury. The Accuracy and Balanced builds have info files but no system assigns them, so their folders are not in the rows.
+- emulators.file/bnes: native. The muOS info corename is "bnes/higan" but libretro-core-info says "bnes", so the folder RetroArch writes is unproven.
+- emulators, forks with no catalog id (native): FinalBurn Neo Amped, MAME 2003-Xtreme, MAME 078 Plus, MAME 139, Flycast VL, Flycast Xtreme, Morpheuscast, PUAE Xtreme, Snes9x Next, mGBA Rumble. Several report the library_name of a mapped core (morpheuscast "Flycast", snes9x_next "Snes9x 2010", mgba_rumble "mGBA"), so on a device they write into the mapped folder, under the mapped core's emulator.
+- emulators.file/Mupen64Plus: native. The standalone launcher keeps per-game controller files there (script/launch/ext-mupen64plus.sh CONTROLS_DIR); the libretro core writes file/Mupen64Plus-Next.
+- emulators.file/PPSSPP-Ext: native. It is a bind mount of PSP/SAVEDATA itself (script/device/bind.sh), while sigil's ppsspp_standalone layout expects PSP/SAVEDATA under the folder. file/PPSSPP (libretro) is mapped to ppsspp.
+- emulators.file/YabaSanshiro-Ext: native. The standalone keeps "<rom>.backup.bin" per game (script/launch/ext-yabasanshiro.sh lines 41-64); sigil's yabasanshiro layout is the libretro core's shared yabasanshiro/backup.bin, so file/YabaSanshiro (libretro) is mapped and the -Ext folder is not.
+- emulators.file/ScummVM-Ext, drastic/backup, drastic-legacy/backup, pico8: native standalones with no sigil layout.
+- emulators, library names: muOS's own per-core config folders (share/info/config/SAME_CDI, PX68K, VecX, Game & Watch, Neko Project II kai) differ from the catalog library_name for those cores, so per-core and per-game .cfg/.opt overrides for them are not found. Check on a device: ls /run/muos/storage/save/file.
+- retroarch: verified unchanged. No core_options: retroarch.default.cfg sets global_core_options = "false" (line 180), so options are per-core .opt files under the overrides directory.
+- retroarch hardcore: the cfg holds the effective cheevos keys. script/var/retro.sh appends /opt/muos/share/info/config/retroarch.cheevos.cfg with --appendconfig when it exists; share/application/RetroArch/mux_launch.sh writes it as a copy of the cfg's cheevos_* lines when the standalone RetroArch app exits. Grout reads only the cfg, so a stale snapshot that disagrees with the cfg is missed.

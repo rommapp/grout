@@ -39,24 +39,156 @@ text = { value = "{card}/info/catalogue/{system}/text", src = "script/system/cat
 config = { value = "/opt/muos/share/info/config/retroarch.cfg", src = "script/var/retro.sh" }
 overrides = { value = "/opt/muos/share/info/config", src = "share/emulator/retroarch/retroarch.default.cfg" }
 
+[emulators]
+"file/81" = { value = "81", src = "share/info/manifest/core.json" }
+"file/Ardens" = { value = "ardens", src = "share/info/manifest/core.json" }
+"file/Arduous" = { value = "arduous", src = "share/info/manifest/core.json" }
+"file/Atari800" = { value = "atari800", src = "share/info/manifest/core.json" }
+"file/Beetle GBA" = { value = "mednafen_gba", src = "share/info/manifest/core.json" }
+"file/Beetle Lynx" = { value = "mednafen_lynx", src = "share/info/manifest/core.json" }
+"file/Beetle NeoPop" = { value = "mednafen_ngp", src = "share/info/manifest/core.json" }
+"file/Beetle PC-FX" = { value = "mednafen_pcfx", src = "share/info/manifest/core.json" }
+"file/Beetle PCE" = { value = "mednafen_pce", src = "share/info/manifest/core.json" }
+"file/Beetle PCE Fast" = { value = "mednafen_pce_fast", src = "share/info/manifest/core.json" }
+"file/Beetle PSX" = { value = "mednafen_psx", src = "share/info/manifest/core.json" }
+"file/Beetle Saturn" = { value = "mednafen_saturn", src = "share/info/manifest/core.json" }
+"file/Beetle Supafaust" = { value = "mednafen_supafaust", src = "share/info/manifest/core.json" }
+"file/Beetle SuperGrafx" = { value = "mednafen_supergrafx", src = "share/info/manifest/core.json" }
+"file/Beetle VB" = { value = "mednafen_vb", src = "share/info/manifest/core.json" }
+"file/Beetle WonderSwan" = { value = "mednafen_wswan", src = "share/info/manifest/core.json" }
+"file/Caprice32" = { value = "cap32", src = "share/info/manifest/core.json" }
+"file/ChaiLove" = { value = "chailove", src = "share/info/manifest/core.json" }
+"file/ChimeraSNES" = { value = "chimerasnes", src = "share/info/manifest/core.json" }
+"file/CrocoDS" = { value = "crocods", src = "share/info/manifest/core.json" }
+"file/DOSBox-pure" = { value = "dosbox_pure", src = "share/info/manifest/core.json" }
+"file/DoubleCherryGB" = { value = "DoubleCherryGB", src = "share/info/manifest/core.json" }
+"file/DuckStation" = { value = "duckstation", src = "share/info/manifest/core.json" }
+"file/ECWolf" = { value = "ecwolf", src = "share/info/manifest/core.json" }
+"file/EasyRPG Player" = { value = "easyrpg", src = "share/info/manifest/core.json" }
+"file/FB Alpha 2012" = { value = "fbalpha2012", src = "share/info/manifest/core.json" }
+"file/FB Alpha 2012 CPS-1" = { value = "fbalpha2012_cps1", src = "share/info/manifest/core.json" }
+"file/FB Alpha 2012 CPS-2" = { value = "fbalpha2012_cps2", src = "share/info/manifest/core.json" }
+"file/FB Alpha 2012 CPS-3" = { value = "fbalpha2012_cps3", src = "share/info/manifest/core.json" }
+"file/FB Alpha 2012 Neo Geo" = { value = "fbalpha2012_neogeo", src = "share/info/manifest/core.json" }
+"file/FCEUmm" = { value = "fceumm", src = "share/info/manifest/core.json" }
+"file/FinalBurn Neo" = { value = "fbneo", src = "share/info/manifest/core.json" }
+"file/Flycast" = { value = "flycast", src = "share/info/manifest/core.json" }
+"file/FreeChaF" = { value = "freechaf", src = "share/info/manifest/core.json" }
+"file/FreeIntv" = { value = "freeintv", src = "share/info/manifest/core.json" }
+"file/FreeJ2ME" = { value = "freej2me", src = "share/info/manifest/core.json" }
+"file/Fuse" = { value = "fuse", src = "share/info/manifest/core.json" }
+"file/GW" = { value = "gw", src = "share/info/manifest/core.json" }
+"file/Gambatte" = { value = "gambatte", src = "share/info/manifest/core.json" }
+"file/Gearboy" = { value = "gearboy", src = "share/info/manifest/core.json" }
+"file/Gearcoleco" = { value = "gearcoleco", src = "share/info/manifest/core.json" }
+"file/Geargrafx" = { value = "geargrafx", src = "share/info/manifest/core.json" }
+"file/Gearsystem" = { value = "gearsystem", src = "share/info/manifest/core.json" }
+"file/Genesis Plus GX" = { value = "genesis_plus_gx", src = "share/info/manifest/core.json" }
+"file/Genesis Plus GX Wide" = { value = "genesis_plus_gx_wide", src = "share/info/manifest/core.json" }
+"file/Geolith" = { value = "geolith", src = "share/info/manifest/core.json" }
+"file/Handy" = { value = "handy", src = "share/info/manifest/core.json" }
+"file/Hatari" = { value = "hatari", src = "share/info/manifest/core.json" }
+"file/JAXE" = { value = "jaxe", src = "share/info/manifest/core.json" }
+"file/Lutro" = { value = "lutro", src = "share/info/manifest/core.json" }
+"file/MAME" = { value = "mame", src = "share/info/manifest/core.json" }
+"file/MAME 2000 (0.37b5)" = { value = "mame2000", src = "share/info/manifest/core.json" }
+"file/MAME 2003 (0.78)" = { value = "mame2003", src = "share/info/manifest/core.json" }
+"file/MAME 2003 Midway (0.78)" = { value = "mame2003_midway", src = "share/info/manifest/core.json" }
+"file/MAME 2003-Plus" = { value = "mame2003_plus", src = "share/info/manifest/core.json" }
+"file/MAME 2010 (0.139)" = { value = "mame2010", src = "share/info/manifest/core.json" }
+"file/Mesen" = { value = "mesen", src = "share/info/manifest/core.json" }
+"file/Mesen-S" = { value = "mesen-s", src = "share/info/manifest/core.json" }
+"file/Mupen64Plus-Next" = { value = "mupen64plus_next", src = "share/info/manifest/core.json" }
+"file/NXEngine" = { value = "nxengine", src = "share/info/manifest/core.json" }
+"file/Neko Project II" = { value = "nekop2", src = "share/info/manifest/core.json" }
+"file/Neko Project II Kai" = { value = "np2kai", src = "share/info/manifest/core.json" }
+"file/NeoCD" = { value = "neocd", src = "share/info/manifest/core.json" }
+"file/Nestopia" = { value = "nestopia", src = "share/info/manifest/core.json" }
+"file/Numero" = { value = "numero", src = "share/info/manifest/core.json" }
+"file/O2EM" = { value = "o2em", src = "share/info/manifest/core.json" }
+"file/Opera" = { value = "opera", src = "share/info/manifest/core.json" }
+"file/PCSX-ReARMed" = { value = "pcsx_rearmed", src = "share/info/manifest/core.json" }
+"file/PPSSPP" = { value = "ppsspp", src = "share/info/manifest/core.json" }
+"file/PUAE" = { value = "puae", src = "share/info/manifest/core.json" }
+"file/PUAE 2021" = { value = "puae2021", src = "share/info/manifest/core.json" }
+"file/PX68k" = { value = "px68k", src = "share/info/manifest/core.json" }
+"file/ParaLLEl N64" = { value = "parallel_n64", src = "share/info/manifest/core.json" }
+"file/PicoDrive" = { value = "picodrive", src = "share/info/manifest/core.json" }
+"file/PocketCDG" = { value = "pocketcdg", src = "share/info/manifest/core.json" }
+"file/PokeMini" = { value = "pokemini", src = "share/info/manifest/core.json" }
+"file/Potator" = { value = "potator", src = "share/info/manifest/core.json" }
+"file/PrBoom" = { value = "prboom", src = "share/info/manifest/core.json" }
+"file/ProSystem" = { value = "prosystem", src = "share/info/manifest/core.json" }
+"file/QUASI88" = { value = "quasi88", src = "share/info/manifest/core.json" }
+"file/QuickNES" = { value = "quicknes", src = "share/info/manifest/core.json" }
+"file/RACE" = { value = "race", src = "share/info/manifest/core.json" }
+"file/SAME CDi (Git)" = { value = "same_cdi", src = "share/info/manifest/core.json" }
+"file/SMS Plus GX" = { value = "smsplus", src = "share/info/manifest/core.json" }
+"file/SameBoy" = { value = "sameboy", src = "share/info/manifest/core.json" }
+"file/SameDuck" = { value = "sameduck", src = "share/info/manifest/core.json" }
+"file/ScummVM" = { value = "scummvm", src = "share/info/manifest/core.json" }
+"file/Snes9x" = { value = "snes9x", src = "share/info/manifest/core.json" }
+"file/Snes9x 2002" = { value = "snes9x2002", src = "share/info/manifest/core.json" }
+"file/Snes9x 2005" = { value = "snes9x2005", src = "share/info/manifest/core.json" }
+"file/Snes9x 2005 Plus" = { value = "snes9x2005_plus", src = "share/info/manifest/core.json" }
+"file/Snes9x 2010" = { value = "snes9x2010", src = "share/info/manifest/core.json" }
+"file/Stella" = { value = "stella", src = "share/info/manifest/core.json" }
+"file/Stella 2014" = { value = "stella2014", src = "share/info/manifest/core.json" }
+"file/SwanStation" = { value = "swanstation", src = "share/info/manifest/core.json" }
+"file/TGB Dual" = { value = "tgbdual", src = "share/info/manifest/core.json" }
+"file/TIC-80" = { value = "tic80", src = "share/info/manifest/core.json" }
+"file/TyrQuake" = { value = "tyrquake", src = "share/info/manifest/core.json" }
+"file/UAE4ARM" = { value = "uae4arm", src = "share/info/manifest/core.json" }
+"file/VBA Next" = { value = "vba_next", src = "share/info/manifest/core.json" }
+"file/VBA-M" = { value = "vbam", src = "share/info/manifest/core.json" }
+"file/VICE x128" = { value = "vice_x128", src = "share/info/manifest/core.json" }
+"file/VICE x64" = { value = "vice_x64", src = "share/info/manifest/core.json" }
+"file/VICE x64sc" = { value = "vice_x64sc", src = "share/info/manifest/core.json" }
+"file/VICE xcbm2" = { value = "vice_xcbm2", src = "share/info/manifest/core.json" }
+"file/VICE xcbm5x0" = { value = "vice_xcbm5x0", src = "share/info/manifest/core.json" }
+"file/VICE xpet" = { value = "vice_xpet", src = "share/info/manifest/core.json" }
+"file/VICE xscpu64" = { value = "vice_xscpu64", src = "share/info/manifest/core.json" }
+"file/VICE xvic" = { value = "vice_xvic", src = "share/info/manifest/core.json" }
+"file/VeMUlator" = { value = "vemulator", src = "share/info/manifest/core.json" }
+"file/Vircon32" = { value = "vircon32", src = "share/info/manifest/core.json" }
+"file/Virtual Jaguar" = { value = "virtualjaguar", src = "share/info/manifest/core.json" }
+"file/WASM-4" = { value = "wasm4", src = "share/info/manifest/core.json" }
+"file/YabaSanshiro" = { value = "yabasanshiro", src = "share/info/manifest/core.json" }
+"file/Yabause" = { value = "yabause", src = "share/info/manifest/core.json" }
+"file/a5200" = { value = "a5200", src = "share/info/manifest/core.json" }
+"file/blueMSX" = { value = "bluemsx", src = "share/info/manifest/core.json" }
+"file/bsnes" = { value = "bsnes", src = "share/info/manifest/core.json" }
+"file/bsnes 2014 Performance" = { value = "bsnes2014_performance", src = "share/info/manifest/core.json" }
+"file/bsnes-mercury Performance" = { value = "bsnes_mercury_performance", src = "share/info/manifest/core.json" }
+"file/fMSX" = { value = "fmsx", src = "share/info/manifest/core.json" }
+"file/fixGB" = { value = "fixgb", src = "share/info/manifest/core.json" }
+"file/galaksija" = { value = "galaksija", src = "share/info/manifest/core.json" }
+"file/gpSP" = { value = "gpsp", src = "share/info/manifest/core.json" }
+"file/hatariB" = { value = "hatarib", src = "share/info/manifest/core.json" }
+"file/lowresnx" = { value = "lowresnx", src = "share/info/manifest/core.json" }
+"file/mGBA" = { value = "mgba", src = "share/info/manifest/core.json" }
+"file/uzem" = { value = "uzem", src = "share/info/manifest/core.json" }
+"file/vecx" = { value = "vecx", src = "share/info/manifest/core.json" }
+"file/x1" = { value = "x1", src = "share/info/manifest/core.json" }
+
 [platform_sources]
 roms = "share/info/manifest/core.json"
 saves = "share/emulator/retroarch/info"
 
 [platforms]
 "3do" = { roms = ["3do"], saves = ["file/Opera"], system = "The 3DO Company - 3DO" }
-acpc = { roms = ["cpc", "Amstrad"], saves = ["file/CPC/GX4000 (Caprice)", "file/CPC (CrocoDS)"], system = "Amstrad" }
+acpc = { roms = ["cpc", "Amstrad"], saves = ["file/Caprice32", "file/CrocoDS"], system = "Amstrad" }
 amiga = { roms = ["amiga", "Commodore Amiga"], saves = ["file/PUAE 2021", "file/PUAE", "file/PUAE Xtreme", "file/UAE4ARM"], system = "Commodore Amiga" }
-arcade = { roms = ["arcade", "mame", "cps1", "cps2", "cps3", "fba", "fbneo", "Arcade"], saves = ["file/FinalBurn Neo Amped", "file/FB Alpha 2012 CPS-1", "file/FB Alpha 2012 CPS-2", "file/FB Alpha 2012 CPS-3", "file/FB Alpha 2012 Neo Geo", "file/FB Alpha 2012", "file/FinalBurn Neo", "file/MAME 2000", "file/MAME 2003", "file/MAME 2003-Midway", "file/MAME 2003-Plus", "file/MAME 2003-Xtreme", "file/MAME 078 Plus", "file/MAME 139", "file/MAME 2010", "file/MAME"], system = "Arcade" }
+arcade = { roms = ["arcade", "mame", "cps1", "cps2", "cps3", "fba", "fbneo", "Arcade"], saves = ["file/FinalBurn Neo Amped", "file/FB Alpha 2012 CPS-1", "file/FB Alpha 2012 CPS-2", "file/FB Alpha 2012 CPS-3", "file/FB Alpha 2012 Neo Geo", "file/FB Alpha 2012", "file/FinalBurn Neo", "file/MAME 2000 (0.37b5)", "file/MAME 2003 (0.78)", "file/MAME 2003 Midway (0.78)", "file/MAME 2003-Plus", "file/MAME 2003-Xtreme", "file/MAME 078 Plus", "file/MAME 139", "file/MAME 2010 (0.139)", "file/MAME"], system = "Arcade" }
 arduboy = { roms = ["Arduboy"], saves = ["file/Ardens", "file/Arduous"], system = "Arduboy" }
-atari-st = { roms = ["atarist"], saves = ["file/Hatari", "file/HatariB"], system = "Atari ST-STE-TT-Falcon" }
+atari-st = { roms = ["atarist"], saves = ["file/Hatari", "file/hatariB"], system = "Atari ST-STE-TT-Falcon" }
 atari2600 = { roms = ["a2600", "atari", "Atari 2600"], saves = ["file/Stella", "file/Stella 2014"], system = "Atari 2600" }
-atari5200 = { roms = ["a5200", "Atari 5200"], saves = ["file/a5200", "file/Atari 800"], system = "Atari 5200" }
+atari5200 = { roms = ["a5200", "Atari 5200"], saves = ["file/a5200", "file/Atari800"], system = "Atari 5200" }
 atari7800 = { roms = ["a7800", "Atari 7800"], saves = ["file/ProSystem"], system = "Atari 7800" }
 c128 = { roms = ["c128", "Commodore C128"], saves = ["file/VICE x128"], system = "Commodore C128" }
-c64 = { roms = ["c64", "Commodore C64"], saves = ["file/VICE x64, fast", "file/VICE x64sc, accurate", "file/VICE xscpu64"], system = "Commodore C64" }
+c64 = { roms = ["c64", "Commodore C64"], saves = ["file/VICE x64", "file/VICE x64sc", "file/VICE xscpu64"], system = "Commodore C64" }
 cave-story = { roms = ["Cave Story"], saves = ["file/NXEngine"], system = "Cave Story" }
-cbm-ii = { roms = [], saves = ["file/VICE xcbm2", "file/VICE xcmb5x0"], system = "Commodore CBM-II" }
+cbm-ii = { roms = [], saves = ["file/VICE xcbm2", "file/VICE xcbm5x0"], system = "Commodore CBM-II" }
 chailove = { roms = [], saves = ["file/ChaiLove"], system = "ChaiLove" }
 chip-8 = { roms = [], saves = ["file/JAXE"], system = "CHIP-8" }
 colecovision = { roms = ["ColecoVision"], saves = ["file/Gearcoleco", "file/blueMSX"], system = "ColecoVision" }
@@ -67,23 +199,23 @@ dos = { roms = ["dos", "DOS"], saves = ["file/DOSBox-pure"], system = "PC DOS" }
 fairchild-channel-f = { roms = ["channelf", "Fairchild ChannelF"], saves = ["file/FreeChaF"], system = "Fairchild Channel F" }
 famicom = { roms = ["fc", "nes"], saves = ["file/FCEUmm", "file/bnes", "file/Mesen", "file/Nestopia", "file/QuickNES"], system = "Nintendo NES - Famicom" }
 fds = { roms = ["fds"], saves = ["file/FCEUmm", "file/Mesen", "file/Nestopia"], system = "Nintendo Famicom Disk System" }
-g-and-w = { roms = ["gw"], saves = ["file/Handheld Electronic"], system = "Handheld Electronic - Game and Watch" }
+g-and-w = { roms = ["gw"], saves = ["file/GW"], system = "Handheld Electronic - Game and Watch" }
 galaksija = { roms = ["galaksija"], saves = ["file/galaksija"], system = "Galaksija Retro Computer" }
 gamegear = { roms = ["gg", "Sega Game Gear"], saves = ["file/PicoDrive", "file/Gearsystem", "file/Genesis Plus GX"], system = "Sega Game Gear" }
 gb = { roms = ["gb", "Nintendo Game Boy"], saves = ["file/Gambatte", "file/DoubleCherryGB", "file/fixGB", "file/Gearboy", "file/mGBA", "file/SameBoy", "file/TGB Dual", "file/VBA-M"], system = "Nintendo Game Boy" }
 gba = { roms = ["gba", "Nintendo Game Boy Advance"], saves = ["file/gpSP", "file/mGBA Rumble", "file/mGBA", "file/Beetle GBA", "file/VBA-M", "file/VBA Next"], system = "Nintendo Game Boy Advance" }
-gbc = { roms = ["gbc", "Nintendo Game Boy Color"], saves = ["file/Gambatte", "file/DoubleCherryGB", "file/FixGB", "file/Gearboy", "file/mGBA", "file/SameBoy", "file/TGB Dual", "file/VBA-M"], system = "Nintendo Game Boy Color" }
+gbc = { roms = ["gbc", "Nintendo Game Boy Color"], saves = ["file/Gambatte", "file/DoubleCherryGB", "file/fixGB", "file/Gearboy", "file/mGBA", "file/SameBoy", "file/TGB Dual", "file/VBA-M"], system = "Nintendo Game Boy Color" }
 genesis = { roms = ["genesis", "md", "nomad"], saves = ["file/Genesis Plus GX", "file/Genesis Plus GX Wide", "file/PicoDrive"], system = "Sega Mega Drive - Genesis" }
 intellivision = { roms = ["intv", "Mattel - Intellivision"], saves = ["file/FreeIntv"], system = "Mattel Intellivision" }
 j2me = { roms = ["j2me", "java"], saves = ["file/FreeJ2ME"], system = "Java J2ME" }
 jaguar = { roms = ["jaguar", "Atari Jaguar"], saves = ["file/Virtual Jaguar"], system = "Atari Jaguar" }
 karaoke = { roms = [], saves = ["file/PocketCDG"], system = "Karaoke" }
-lowres = { roms = [], saves = ["file/Lowres NX"], system = "LowRes NX" }
+lowres = { roms = [], saves = ["file/lowresnx"], system = "LowRes NX" }
 lua = { roms = [], saves = ["file/Lutro"], system = "Lua Engine" }
 lynx = { roms = ["lynx", "Atari Lynx"], saves = ["file/Handy", "file/Beetle Lynx"], system = "Atari Lynx" }
 mega-duck-slash-cougar-boy = { roms = ["megaduck", "Mega Duck"], saves = ["file/SameDuck"], system = "Mega Duck - Cougar Boy" }
 msx = { roms = ["msx", "msx2", "Microsoft - MSX"], saves = ["file/blueMSX", "file/fMSX"], system = "Microsoft MSX" }
-n64 = { roms = ["n64", "Nintendo N64"], saves = ["file/Mupen64Plus-Next", "file/Mupen64Plus", "file/ParaLLel N64"], system = "Nintendo N64" }
+n64 = { roms = ["n64", "Nintendo N64"], saves = ["file/Mupen64Plus-Next", "file/Mupen64Plus", "file/ParaLLEl N64"], system = "Nintendo N64" }
 naomi = { roms = [], saves = ["file/Flycast VL", "file/Flycast", "file/Flycast Xtreme", "file/Morpheuscast"], system = "Sega Atomiswave Naomi" }
 nds = { roms = ["ds", "nds", "Nintendo DS"], saves = ["drastic/backup", "drastic-legacy/backup"], system = "Nintendo DS" }
 neo-geo-cd = { roms = ["neocd", "SNK Neo Geo CD"], saves = ["file/NeoCD"], system = "SNK Neo Geo CD" }
@@ -92,12 +224,12 @@ neo-geo-pocket-color = { roms = ["ngpc", "SNK Neo Geo Pocket - Color"], saves = 
 neogeoaes = { roms = ["neogeo", "SNK Neo Geo"], saves = ["file/FinalBurn Neo", "file/FB Alpha 2012 Neo Geo", "file/Geolith"], system = "SNK Neo Geo" }
 neogeomvs = { roms = ["neogeo", "SNK Neo Geo"], saves = ["file/FinalBurn Neo", "file/FB Alpha 2012 Neo Geo", "file/Geolith"], system = "SNK Neo Geo" }
 nes = { roms = ["nes", "fc"], saves = ["file/FCEUmm", "file/bnes", "file/Mesen", "file/Nestopia", "file/QuickNES"], system = "Nintendo NES - Famicom" }
-odyssey-2 = { roms = ["odyssey2"], saves = ["file/Odyssey2"], system = "Magnavox Odyssey - VideoPac" }
+odyssey-2 = { roms = ["odyssey2"], saves = ["file/O2EM"], system = "Magnavox Odyssey - VideoPac" }
 openbor = { roms = ["openbor", "OpenBOR"], saves = ["file/OpenBOR-Ext"], system = "OpenBOR" }
-pc-8800-series = { roms = ["pc8000"], saves = ["file/QUASI8800"], system = "NEC PC-8000 - PC-8800 Series" }
+pc-8800-series = { roms = ["pc8000"], saves = ["file/QUASI88"], system = "NEC PC-8000 - PC-8800 Series" }
 pc-9800-series = { roms = ["NEC PC98"], saves = ["file/Neko Project II Kai", "file/Neko Project II"], system = "NEC PC98" }
 pc-fx = { roms = ["NEC PC-FX"], saves = ["file/Beetle PC-FX"], system = "NEC PC-FX" }
-philips-cd-i = { roms = ["cdi", "Philips CDi"], saves = ["file/SAME_CDi"], system = "Philips CDi" }
+philips-cd-i = { roms = ["cdi", "Philips CDi"], saves = ["file/SAME CDi (Git)"], system = "Philips CDi" }
 pico = { roms = ["pico8", "PICO-8"], saves = ["pico8"], system = "PICO-8" }
 pico-8 = { roms = ["pico8", "PICO-8"], saves = ["pico8"], system = "PICO-8" }
 pokemon-mini = { roms = ["poke", "pokemini", "Nintendo Pokemon Mini"], saves = ["file/PokeMini"], system = "Nintendo Pokemon Mini" }
@@ -109,18 +241,18 @@ saturn = { roms = ["saturn", "Sega Saturn"], saves = ["file/YabaSanshiro-Ext", "
 scummvm = { roms = [], saves = ["file/ScummVM-Ext", "file/ScummVM"], system = "ScummVM" }
 sega32 = { roms = ["sega32x", "Sega 32X"], saves = ["file/PicoDrive"], system = "Sega 32X" }
 segacd = { roms = ["segacd", "mdcd"], saves = ["file/Genesis Plus GX", "file/Genesis Plus GX Wide", "file/PicoDrive"], system = "Sega Mega CD - Sega CD" }
-sfam = { roms = ["sfc", "snes", "sufami"], saves = ["file/Snes9x", "file/Supafaust", "file/bsnes", "file/bsnes2014", "file/bsnes-mercury", "file/bSNES", "file/ChimeraSNES", "file/Mesen-S", "file/Snes9x 2002", "file/Snes9x 2005", "file/Snes9x 2005 Plus", "file/Snes9x 2010", "file/Snes9x Next"], system = "Nintendo SNES - SFC" }
+sfam = { roms = ["sfc", "snes", "sufami"], saves = ["file/Snes9x", "file/Beetle Supafaust", "file/bsnes", "file/bsnes 2014 Performance", "file/bsnes-mercury Performance", "file/ChimeraSNES", "file/Mesen-S", "file/Snes9x 2002", "file/Snes9x 2005", "file/Snes9x 2005 Plus", "file/Snes9x 2010", "file/Snes9x Next"], system = "Nintendo SNES - SFC" }
 sg1000 = { roms = ["sg1000", "Sega SG-1000"], saves = ["file/Genesis Plus GX", "file/blueMSX", "file/Gearsystem"], system = "Sega SG-1000" }
 sharp-x68000 = { roms = ["x68000", "x68k", "Sharp X68000"], saves = ["file/PX68k"], system = "Sharp X68000" }
 sms = { roms = ["ms", "sms", "Sega Master System"], saves = ["file/SMS Plus GX", "file/Gearsystem", "file/Genesis Plus GX", "file/PicoDrive"], system = "Sega Master System" }
-snes = { roms = ["snes", "sfc"], saves = ["file/Snes9x", "file/Supafaust", "file/bsnes", "file/bsnes2014", "file/bsnes-mercury", "file/bSNES", "file/ChimeraSNES", "file/Mesen-S", "file/Snes9x 2002", "file/Snes9x 2005", "file/Snes9x 2005 Plus", "file/Snes9x 2010", "file/Snes9x Next"], system = "Nintendo SNES - SFC" }
+snes = { roms = ["snes", "sfc"], saves = ["file/Snes9x", "file/Beetle Supafaust", "file/bsnes", "file/bsnes 2014 Performance", "file/bsnes-mercury Performance", "file/ChimeraSNES", "file/Mesen-S", "file/Snes9x 2002", "file/Snes9x 2005", "file/Snes9x 2005 Plus", "file/Snes9x 2010", "file/Snes9x Next"], system = "Nintendo SNES - SFC" }
 supergrafx = { roms = ["supergrafx"], saves = ["file/Beetle SuperGrafx", "file/Geargrafx", "file/Beetle PCE"], system = "NEC PC Engine SuperGrafx" }
 supervision = { roms = ["supervision", "Watara Supervision"], saves = ["file/Potator"], system = "Watara Supervision" }
 tg16 = { roms = ["pce", "tg16", "turbografx", "NEC PC Engine"], saves = ["file/Beetle PCE Fast", "file/Beetle PCE"], system = "NEC PC Engine" }
 ti-83 = { roms = [], saves = ["file/Numero"], system = "Texas Instruments TI-83" }
 tic-80 = { roms = ["tic80", "TIC-80"], saves = ["file/TIC-80"], system = "TIC-80" }
 turbografx-cd = { roms = ["pcecd", "tgcd", "turbografxcd", "NEC PC Engine CD"], saves = ["file/Beetle PCE Fast", "file/Beetle PCE"], system = "NEC PC Engine CD" }
-uzebox = { roms = [], saves = ["file/Uzem"], system = "Uzebox" }
+uzebox = { roms = [], saves = ["file/uzem"], system = "Uzebox" }
 vectrex = { roms = ["vectrex", "GCE - Vectrex"], saves = ["file/vecx"], system = "GCE Vectrex" }
 vemulator = { roms = [], saves = ["file/VeMUlator"], system = "VeMUlator" }
 vic-20 = { roms = ["Commodore VIC-20"], saves = ["file/VICE xvic"], system = "Commodore VIC-20" }
@@ -128,10 +260,10 @@ vircon-32 = { roms = [], saves = ["file/Vircon32"], system = "Vircon32" }
 virtualboy = { roms = ["vb"], saves = ["file/Beetle VB"], system = "Nintendo Virtual Boy" }
 wasm-4 = { roms = [], saves = ["file/WASM-4"], system = "WASM-4" }
 wolfenstein-3d = { roms = [], saves = ["file/ECWolf"], system = "Wolfenstein 3D" }
-wonderswan = { roms = ["ws", "Bandai WonderSwan"], saves = ["file/Beetle Cygne"], system = "Bandai WonderSwan Color" }
-wonderswan-color = { roms = ["wsc", "Bandai WonderSwan-Color"], saves = ["file/Beetle Cygne"], system = "Bandai WonderSwan Color" }
-x1 = { roms = ["x1", "Sharp X1"], saves = ["file/X Millennium"], system = "Sharp X1" }
-zx81 = { roms = ["zx81", "Sinclair ZX 81"], saves = ["file/EightyOne"], system = "Sinclair ZX 81" }
+wonderswan = { roms = ["ws", "Bandai WonderSwan"], saves = ["file/Beetle WonderSwan"], system = "Bandai WonderSwan Color" }
+wonderswan-color = { roms = ["wsc", "Bandai WonderSwan-Color"], saves = ["file/Beetle WonderSwan"], system = "Bandai WonderSwan Color" }
+x1 = { roms = ["x1", "Sharp X1"], saves = ["file/x1"], system = "Sharp X1" }
+zx81 = { roms = ["zx81", "Sinclair ZX 81"], saves = ["file/81"], system = "Sinclair ZX 81" }
 zxs = { roms = ["spectrum"], saves = ["file/Fuse"], system = "Sinclair ZX Spectrum" }
 
 [devices]

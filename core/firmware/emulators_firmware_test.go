@@ -96,6 +96,7 @@ func TestFirmwareEmulatorSpots(t *testing.T) {
 	for _, tc := range []emulatorSpot{
 		{firmware: "allium", want: map[string]string{"psx": "pcsx_rearmed", "gba": "gpsp", "snes": "mednafen_supafaust"}, hardcore: "psx"},
 		{firmware: "onion", want: map[string]string{"psx": "pcsx_rearmed", "gba": "mgba", "snes": "mednafen_supafaust"}, hardcore: "psx"},
+		{firmware: "muos", want: map[string]string{"psx": "pcsx_rearmed", "gba": "mgba", "snes": "snes9x"}, hardcore: "psx"},
 		{firmware: "leaf", want: map[string]string{"psx": "pcsx_rearmed", "gba": "mgba", "snes": "snes9x"}, hardcore: "psx", cheevos: hardcoreKeyOnly},
 	} {
 		t.Run(tc.firmware, func(t *testing.T) {
