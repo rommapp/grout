@@ -6,6 +6,7 @@ import (
 	"github.com/rommapp/grout/core/firmware/leaf"
 	"github.com/rommapp/grout/core/firmware/muos"
 	"github.com/rommapp/grout/core/firmware/nextui"
+	"github.com/rommapp/grout/core/firmware/rocknix"
 	"github.com/rommapp/grout/core/firmware/spruce"
 )
 
@@ -71,10 +72,12 @@ var hooks = Registry{
 		"leaf_rescan": leaf.Rescan,
 	},
 	Emulator: map[string]EmulatorHook{
-		"knulli_core": knulli.Core,
+		"knulli_core":  knulli.Core,
+		"rocknix_core": rocknix.Core,
 	},
 	Hardcore: map[string]HardcoreHook{
-		"knulli_retroarch": knulli.Hardcore,
+		"knulli_retroarch":  knulli.Hardcore,
+		"rocknix_retroarch": rocknix.Hardcore,
 	},
 }
 

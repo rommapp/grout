@@ -37,6 +37,79 @@ command = { value = ["killall", "emulationstation"], src = "projects/ROCKNIX/pac
 [retroarch]
 config = { value = "{card}/.config/retroarch/retroarch.cfg", src = "projects/ROCKNIX/packages/rocknix/sources/scripts/setsettings.sh" }
 overrides = { value = "{card}/.config/retroarch/config", src = "projects/ROCKNIX/packages/emulators/libretro/retroarch/sources/RK3566/retroarch.cfg" }
+hardcore_hook = "rocknix_retroarch"
+
+[emulators]
+emulator_hook = "rocknix_core"
+"3do" = { value = "opera", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"amstradcpc" = { value = "crocods", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"arcade" = { value = "mame2003_plus", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"arduboy" = { value = "arduous", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"atari2600" = { value = "stella", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"atari5200" = { value = "a5200", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"atari7800" = { value = "prosystem", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"atari800" = { value = "atari800", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"atarijaguar" = { value = "virtualjaguar", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"atarilynx" = { value = "handy", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"atarist" = { value = "hatari", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"c128" = { value = "vice_x128", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"c16" = { value = "vice_xplus4", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"c64" = { value = "vice_x64", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"cdi" = { value = "same_cdi", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"channelf" = { value = "freechaf", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"coleco" = { value = "gearcoleco", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"famicom" = { value = "nestopia", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"fbneo" = { value = "fbneo", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"fds" = { value = "nestopia", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"gameandwatch" = { value = "gw", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"gamegear" = { value = "gearsystem", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"gb" = { value = "gambatte", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"gba" = { value = "mgba", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"gbc" = { value = "gambatte", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"intellivision" = { value = "freeintv", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"j2me" = { value = "freej2me", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"mame" = { value = "mame2003_plus", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"mastersystem" = { value = "gearsystem", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"megadrive" = { value = "genesis_plus_gx", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"megaduck" = { value = "sameduck", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"msx" = { value = "bluemsx", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"msx2" = { value = "bluemsx", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"n64" = { value = "mupen64plus_next", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"ndsiware" = { value = "melondsds", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"neocd" = { value = "neocd", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"neogeo" = { value = "fbneo", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"nes" = { value = "nestopia", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"ngp" = { value = "mednafen_ngp", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"ngpc" = { value = "mednafen_ngp", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"odyssey" = { value = "o2em", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"pc" = { value = "dosbox_pure", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"pc88" = { value = "quasi88", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"pc98" = { value = "np2kai", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"pcengine" = { value = "mednafen_pce_fast", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"pcenginecd" = { value = "mednafen_pce_fast", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"pcfx" = { value = "mednafen_pcfx", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"pet" = { value = "vice_xpet", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"pokemini" = { value = "pokemini", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"psx" = { value = "pcsx_rearmed", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"sega32x" = { value = "picodrive", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"segacd" = { value = "genesis_plus_gx", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"sg-1000" = { value = "gearsystem", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"sgfx" = { value = "mednafen_supergrafx", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"snes" = { value = "snes9x", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"supervision" = { value = "potator", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"tg16" = { value = "mednafen_pce_fast", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"tg16cd" = { value = "mednafen_pce_fast", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"tic-80" = { value = "tic80", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"vectrex" = { value = "vecx", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"vic20" = { value = "vice_xvic", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"videopac" = { value = "o2em", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"virtualboy" = { value = "mednafen_vb", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"wonderswan" = { value = "mednafen_wswan", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"wonderswancolor" = { value = "mednafen_wswan", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"x1" = { value = "x1", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"x68000" = { value = "px68k", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"zx81" = { value = "81", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
+"zxspectrum" = { value = "fuse", src = "projects/ROCKNIX/packages/virtual/emulators/package.mk" }
 
 [platform_sources]
 roms = "config/emulators"
