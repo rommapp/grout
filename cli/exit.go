@@ -15,6 +15,12 @@ const (
 	ExitBusy          ExitCode = 7
 	ExitLocked        ExitCode = 8
 	ExitCancelled     ExitCode = 9
+	ExitChannelChoice ExitCode = 10
+	ExitSigilChoice   ExitCode = 11
+	ExitUnsupported   ExitCode = 12
+	ExitFailedLines   ExitCode = 13
+	ExitUntracked     ExitCode = 14
+	ExitMixed         ExitCode = 15
 )
 
 func exitFor(c api.Code) ExitCode {
