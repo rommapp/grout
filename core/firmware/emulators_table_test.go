@@ -155,4 +155,19 @@ func TestEmulatorHookWins(t *testing.T) {
 	if got := f.EmulatorFor("GBA"); got != "gpsp" {
 		t.Fatalf("%q", got)
 	}
+	id, ok = "snes9x_next", true
+	if got := f.EmulatorFor("GBA"); got != "" {
+		t.Fatalf("a hook core outside the catalog must be native, got %q", got)
+	}
+}
+
+func TestMergeHooksKeepsEmulatorAndHardcore(t *testing.T) {
+	extra := Registry{
+		Emulator: map[string]EmulatorHook{"e": func(host.Host, map[string]string, string) (string, bool) { return "", false }},
+		Hardcore: map[string]HardcoreHook{"h": func(host.Host, map[string]string, string, string) (bool, bool, error) { return false, false, nil }},
+	}
+	m := MergeHooks(Registry{}, extra)
+	if m.Emulator["e"] == nil || m.Hardcore["h"] == nil {
+		t.Fatalf("%+v", m)
+	}
 }

@@ -77,14 +77,16 @@ func Hooks() Registry {
 
 func MergeHooks(base, extra Registry) Registry {
 	return Registry{
-		Path:    mergeMap(base.Path, extra.Path),
-		Version: mergeMap(base.Version, extra.Version),
-		Naming:  mergeMap(base.Naming, extra.Naming),
-		Folders: mergeMap(base.Folders, extra.Folders),
-		Label:   mergeMap(base.Label, extra.Label),
-		Input:   mergeMap(base.Input, extra.Input),
-		Layout:  mergeMap(base.Layout, extra.Layout),
-		Exit:    mergeMap(base.Exit, extra.Exit),
+		Path:     mergeMap(base.Path, extra.Path),
+		Version:  mergeMap(base.Version, extra.Version),
+		Naming:   mergeMap(base.Naming, extra.Naming),
+		Folders:  mergeMap(base.Folders, extra.Folders),
+		Label:    mergeMap(base.Label, extra.Label),
+		Input:    mergeMap(base.Input, extra.Input),
+		Layout:   mergeMap(base.Layout, extra.Layout),
+		Exit:     mergeMap(base.Exit, extra.Exit),
+		Emulator: mergeMap(base.Emulator, extra.Emulator),
+		Hardcore: mergeMap(base.Hardcore, extra.Hardcore),
 	}
 }
 

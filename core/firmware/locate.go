@@ -147,6 +147,9 @@ func (f *Firmware) EmulatorFor(folder string) string {
 	if name := f.Def.Emulators.Hook; name != "" {
 		if hook := f.reg.Emulator[name]; hook != nil {
 			if id, ok := hook(f.Host, f.vars(), folder); ok {
+				if catalog, err := KnownEmulators(); err != nil || !catalog.Known(id) {
+					return ""
+				}
 				return id
 			}
 		}
