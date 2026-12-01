@@ -2,6 +2,7 @@ package engine
 
 import (
 	"archive/zip"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -17,10 +18,9 @@ import (
 	"github.com/rommapp/grout/core/savesync"
 )
 
-const (
-	clockExt     = ".rtc"
-	maxEntryByte = 512 << 20
-)
+const clockExt = ".rtc"
+
+var maxEntryBytes int64 = 512 << 20
 
 var ErrUnplaceable = errors.New("the save cannot be placed under this folder's names")
 
@@ -49,11 +49,18 @@ func NativeMembers(h host.Host, dir, name string) ([]savesync.Member, error) {
 
 func hostMember(h host.Host, name, full string) savesync.Member {
 	return savesync.Member{Name: name, Open: func() (io.ReadCloser, error) {
+		if w, ok := h.(host.Writable); ok {
+			real, err := w.Real(full)
+			if err != nil {
+				return nil, err
+			}
+			return os.Open(real)
+		}
 		b, err := h.ReadFile(full)
 		if err != nil {
 			return nil, err
 		}
-		return io.NopCloser(strings.NewReader(string(b))), nil
+		return io.NopCloser(bytes.NewReader(b)), nil
 	}}
 }
 
@@ -128,7 +135,7 @@ func zipFiles(zr *zip.ReadCloser) ([]*zip.File, error) {
 		if strings.HasSuffix(f.Name, "/") {
 			continue
 		}
-		if strings.HasPrefix(f.Name, "/") || strings.Contains(f.Name, "\\") || f.UncompressedSize64 > maxEntryByte {
+		if strings.HasPrefix(f.Name, "/") || strings.Contains(f.Name, "\\") || f.UncompressedSize64 > uint64(maxEntryBytes) {
 			return nil, ErrUnplaceable
 		}
 		for _, seg := range strings.Split(f.Name, "/") {
@@ -206,7 +213,7 @@ func placeFiles(w host.Writable, places []placement) ([]string, error) {
 			return nil, err
 		}
 		staged = append(staged, s)
-		_, err = io.Copy(f, io.LimitReader(src, maxEntryByte))
+		err = copyCapped(f, src)
 		src.Close()
 		if cerr := f.Close(); err == nil {
 			err = cerr
@@ -275,7 +282,7 @@ func placeFolder(w host.Writable, dir, name, blob string) ([]string, error) {
 	}
 	if err := fetch.Commit(w, stage, dest); err != nil {
 		if hadOld {
-			fetch.Commit(w, backup, dest)
+			err = errors.Join(err, fetch.Commit(w, backup, dest))
 		}
 		fetch.Discard(w, stage)
 		return nil, err
@@ -291,6 +298,17 @@ func placeFolder(w host.Writable, dir, name, blob string) ([]string, error) {
 	return placed, nil
 }
 
+func copyCapped(dst io.Writer, src io.Reader) error {
+	n, err := io.Copy(dst, io.LimitReader(src, maxEntryBytes+1))
+	if err != nil {
+		return err
+	}
+	if n > maxEntryBytes {
+		return ErrUnplaceable
+	}
+	return nil
+}
+
 func extract(f *zip.File, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
 		return err
@@ -304,7 +322,7 @@ func extract(f *zip.File, dst string) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(out, io.LimitReader(src, maxEntryByte))
+	err = copyCapped(out, src)
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}

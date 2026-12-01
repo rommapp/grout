@@ -226,3 +226,65 @@ func TestPlaceNativeRejectsEscape(t *testing.T) {
 		t.Fatal("escaped")
 	}
 }
+
+func TestPlaceNativeRejectsOversize(t *testing.T) {
+	old := maxEntryBytes
+	maxEntryBytes = 4
+	defer func() { maxEntryBytes = old }()
+	w, root := newNativeHost(t)
+	put(t, root, "/saves/Game.sav", "old")
+	blob := filepath.Join(root, "blob")
+	os.WriteFile(blob, []byte("0123456789"), 0644)
+	placed, err := PlaceNative(w, "/saves", "Game.sav", blob, romm.ShapeSingle)
+	if !errors.Is(err, ErrUnplaceable) || placed != nil {
+		t.Fatalf("%v %v", placed, err)
+	}
+	if get(t, root, "/saves/Game.sav") != "old" {
+		t.Fatal("old save changed")
+	}
+	zb := makeZip(t, root, map[string]string{"a.srm": "0123456789"}, []string{"a.srm"})
+	_, err = PlaceNative(w, "/saves", "Game.sav", zb, romm.ShapeMulti)
+	if !errors.Is(err, ErrUnplaceable) {
+		t.Fatalf("%v", err)
+	}
+	if get(t, root, "/saves/Game.sav") != "old" {
+		t.Fatal("old save changed")
+	}
+	entries, _ := os.ReadDir(filepath.Join(root, "saves"))
+	if len(entries) != 1 {
+		t.Fatalf("%d entries", len(entries))
+	}
+}
+
+func TestPlaceNativeFolderFirstDownload(t *testing.T) {
+	w, root := newNativeHost(t)
+	blob := makeZip(t, root, map[string]string{"Other/a.bin": "a"}, []string{"Other/a.bin"})
+	placed, err := PlaceNative(w, "/saves", "Game", blob, romm.ShapeFolder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if get(t, root, "/saves/Game/a.bin") != "a" || !reflect.DeepEqual(placed, []string{"/saves/Game/a.bin"}) {
+		t.Fatalf("%v", placed)
+	}
+	entries, _ := os.ReadDir(filepath.Join(root, "saves"))
+	if len(entries) != 1 {
+		t.Fatalf("%d entries", len(entries))
+	}
+}
+
+func TestNativeMembersStreamsFromWritable(t *testing.T) {
+	w, root := newNativeHost(t)
+	put(t, root, "/saves/Game.srm", "s")
+	ms, err := NativeMembers(w, "/saves", "Game.srm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc, err := ms[0].Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rc.Close()
+	if _, ok := rc.(*os.File); !ok {
+		t.Fatalf("%T", rc)
+	}
+}
