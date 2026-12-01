@@ -11,6 +11,7 @@ import (
 	"github.com/rommapp/grout/core/firmware"
 	"github.com/rommapp/grout/core/library"
 	"github.com/rommapp/grout/core/romm"
+	"github.com/rommapp/grout/core/savesync/engine"
 )
 
 type GameState string
@@ -603,4 +604,132 @@ func toExchange(r grout.LoginResult) ExchangeCodeResult {
 		TokenExpiresAt: r.ExpiresAt,
 		Scopes:         nonNil(r.Scopes),
 	}
+}
+
+type SyncArgs struct {
+	GameID  int    `json:"game_id"`
+	RomPath string `json:"rom_path"`
+	Phase   string `json:"phase"`
+	DryRun  bool   `json:"dry_run"`
+}
+
+type SyncResolveArgs struct {
+	GameID int    `json:"game_id"`
+	Choice string `json:"choice"`
+	DryRun bool   `json:"dry_run"`
+}
+
+type SyncChooseArgs struct {
+	GameID    int    `json:"game_id"`
+	ChannelID string `json:"channel_id"`
+}
+
+type SyncLine struct {
+	GameID        int    `json:"game_id"`
+	Game          string `json:"game"`
+	RomFileID     int    `json:"rom_file_id"`
+	RomPath       string `json:"rom_path"`
+	ChannelID     string `json:"channel_id"`
+	ChannelLabel  string `json:"channel_label"`
+	Format        string `json:"format"`
+	Shape         string `json:"shape"`
+	Emulator      string `json:"emulator"`
+	LocalHash     string `json:"local_hash"`
+	RecordedHash  string `json:"recorded_hash"`
+	ServerCurrent *int   `json:"server_current"`
+	ServerHash    string `json:"server_hash"`
+	Action        string `json:"action"`
+	Reason        string `json:"reason"`
+	Outcome       string `json:"outcome"`
+	Snapshot      *int   `json:"snapshot"`
+	SavePath      string `json:"save_path"`
+	Backup        string `json:"backup"`
+	Error         string `json:"error"`
+}
+
+type SyncReport struct {
+	Phase  string     `json:"phase"`
+	DryRun bool       `json:"dry_run"`
+	Lines  []SyncLine `json:"lines"`
+}
+
+type SyncSnapshot struct {
+	ID          int    `json:"id"`
+	CreatedAt   string `json:"created_at"`
+	Device      string `json:"device"`
+	IsHardcore  bool   `json:"is_hardcore"`
+	Format      string `json:"format"`
+	Shape       string `json:"shape"`
+	ContentHash string `json:"content_hash"`
+}
+
+type SyncChannel struct {
+	ID         string        `json:"id"`
+	Label      string        `json:"label"`
+	IsOwn      bool          `json:"is_own"`
+	IsHardcore bool          `json:"is_hardcore"`
+	InUse      bool          `json:"in_use"`
+	Current    *SyncSnapshot `json:"current"`
+}
+
+type SyncChannelsResult struct {
+	Channels []SyncChannel `json:"channels"`
+}
+
+func toSyncReport(r engine.Report) SyncReport {
+	lines := make([]SyncLine, 0, len(r.Lines))
+	for _, l := range r.Lines {
+		lines = append(lines, SyncLine{
+			GameID:        l.GameID,
+			Game:          l.Game,
+			RomFileID:     l.RomFileID,
+			RomPath:       l.RomPath,
+			ChannelID:     l.ChannelID,
+			ChannelLabel:  l.ChannelLabel,
+			Format:        string(l.Format),
+			Shape:         string(l.Shape),
+			Emulator:      l.Emulator,
+			LocalHash:     l.LocalHash,
+			RecordedHash:  l.RecordedHash,
+			ServerCurrent: l.ServerCurrent,
+			ServerHash:    l.ServerHash,
+			Action:        string(l.Action),
+			Reason:        string(l.Reason),
+			Outcome:       string(l.Outcome),
+			Snapshot:      l.Snapshot,
+			SavePath:      l.SavePath,
+			Backup:        l.Backup,
+			Error:         l.Error,
+		})
+	}
+	return SyncReport{Phase: string(r.Phase), DryRun: r.DryRun, Lines: lines}
+}
+
+func toSyncChannels(chs []engine.ChannelInfo) SyncChannelsResult {
+	out := make([]SyncChannel, 0, len(chs))
+	for _, c := range chs {
+		sc := SyncChannel{ID: c.ID, Label: c.Label, IsOwn: c.IsOwn, IsHardcore: c.IsHardcore, InUse: c.InUse}
+		if c.Current != nil {
+			sc.Current = toSyncSnapshot(*c.Current)
+		}
+		out = append(out, sc)
+	}
+	return SyncChannelsResult{Channels: out}
+}
+
+func toSyncSnapshot(s romm.Snapshot) *SyncSnapshot {
+	out := &SyncSnapshot{
+		ID:         s.ID,
+		CreatedAt:  s.CreatedAt.UTC().Format(time.RFC3339),
+		IsHardcore: s.IsHardcore,
+	}
+	if s.Device != nil && s.Device.Name != nil {
+		out.Device = *s.Device.Name
+	}
+	if s.Save != nil {
+		out.Format = string(s.Save.Format)
+		out.Shape = string(s.Save.Shape)
+		out.ContentHash = s.Save.ContentHash
+	}
+	return out
 }

@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"sort"
@@ -54,6 +56,10 @@ var tableMethods = []string{
 	"gamelist.refresh",
 	"exit_actions.list",
 	"exit_actions.run",
+	"sync.run",
+	"sync.resolve",
+	"sync.choose_channel",
+	"sync.channels",
 }
 
 var pairWaitKeys = []string{"outcome", "username", "device_id", "token_expires_at"}
@@ -375,6 +381,26 @@ func TestEveryMethodRoundTrip(t *testing.T) {
 	}{"", func(t *testing.T, raw json.RawMessage) {
 		wantKeys(t, "exit_actions.run", raw, "ran", "failed")
 	}}
+	cases["sync.run"] = struct {
+		args  string
+		check func(t *testing.T, raw json.RawMessage)
+	}{`{"game_id":1,"dry_run":true}`, func(t *testing.T, raw json.RawMessage) {
+		wantKeys(t, "sync.run", raw, "phase", "dry_run", "lines")
+	}}
+	cases["sync.resolve"] = struct {
+		args  string
+		check func(t *testing.T, raw json.RawMessage)
+	}{`{"game_id":1,"choice":"keep_local","dry_run":true}`, nil}
+	cases["sync.choose_channel"] = struct {
+		args  string
+		check func(t *testing.T, raw json.RawMessage)
+	}{`{"game_id":1,"channel_id":"nope"}`, nil}
+	cases["sync.channels"] = struct {
+		args  string
+		check func(t *testing.T, raw json.RawMessage)
+	}{`{"game_id":1}`, func(t *testing.T, raw json.RawMessage) {
+		wantKeys(t, "sync.channels", raw, "channels")
+	}}
 	cases["auth.logout"] = struct {
 		args  string
 		check func(t *testing.T, raw json.RawMessage)
@@ -391,6 +417,10 @@ func TestEveryMethodRoundTrip(t *testing.T) {
 			t.Fatalf("no case for %s", m)
 		}
 		t.Run(m, func(t *testing.T) {
+			if c.check == nil {
+				wantError(t, call(t, s, m, c.args), CodeBadRequest)
+				return
+			}
 			c.check(t, mustOK(t, s, m, c.args))
 		})
 	}
@@ -1135,4 +1165,118 @@ func TestSettingsUpdateGamelistOmitsRegion(t *testing.T) {
 	}
 	wantError(t, call(t, s, "settings.update", `{"gamelist_omits_region":null}`), CodeBadRequest)
 	wantError(t, call(t, s, "settings.update", `{"gamelist_omits_region":"yes"}`), CodeBadRequest)
+}
+
+func syncedServer(t *testing.T) (*Server, string) {
+	t.Helper()
+	srv := downloadServer(t)
+	dir := t.TempDir()
+	if err := config.Save(dir, &config.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	o := instantOptions(t, dir)
+	o.Env = map[string]string{"GROUT_ROOT": root}
+	s, err := Open(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	mustOK(t, s, "settings.set_host", fmt.Sprintf(`{"root_uri":%q,"token":"secret-token"}`, srv.URL()))
+	mustOK(t, s, "settings.set_directory_mapping", `{"fs_slug":"gba","slug":"gba","enabled":true}`)
+	mustOK(t, s, "library.refresh", "")
+	mustOK(t, s, "device.register", `{"name":"slot"}`)
+	mustOK(t, s, "fetch.game", `{"game_id":1}`)
+	save := filepath.Join(root, "mnt", "SDCARD", "Saves", "GBA", "game1.srm")
+	if err := os.MkdirAll(filepath.Dir(save), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(save, []byte("save one"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return s, root
+}
+
+var syncLineKeys = []string{"game_id", "game", "rom_file_id", "rom_path", "channel_id", "channel_label", "format", "shape", "emulator", "local_hash", "recorded_hash", "server_current", "server_hash", "action", "reason", "outcome", "snapshot", "save_path", "backup", "error"}
+
+func TestSyncRunMethod(t *testing.T) {
+	s, _ := syncedServer(t)
+	var stages []library.Stage
+	raw := callRaw(t, s, "sync.run", []byte(`{"game_id":1}`), func(e Event) { stages = append(stages, e.Stage) })
+	r := decode(t, raw)
+	if !r.OK {
+		t.Fatalf("reply = %s", raw)
+	}
+	wantKeys(t, "sync.run", r.Result, "phase", "dry_run", "lines")
+	if string(field(t, r.Result, "phase")) != `"all"` || string(field(t, r.Result, "dry_run")) != "false" {
+		t.Fatalf("result = %s", r.Result)
+	}
+	lines := items(t, field(t, r.Result, "lines"))
+	if len(lines) != 1 {
+		t.Fatalf("lines = %s", r.Result)
+	}
+	wantKeys(t, "line", lines[0], syncLineKeys...)
+	if string(field(t, lines[0], "outcome")) != `"done"` || string(field(t, lines[0], "action")) != `"push"` {
+		t.Fatalf("line = %s", lines[0])
+	}
+	if len(stages) == 0 {
+		t.Fatal("no events")
+	}
+	for _, st := range stages {
+		if st != library.StageSync {
+			t.Fatalf("stages = %v", stages)
+		}
+	}
+}
+
+func TestSyncRunBadPhase(t *testing.T) {
+	s, _ := syncedServer(t)
+	noResult(t, callRaw(t, s, "sync.run", []byte(`{"game_id":1,"phase":"sideways"}`), nil), CodeBadRequest)
+	noResult(t, callRaw(t, s, "sync.run", []byte(`{"game_id":-1}`), nil), CodeBadRequest)
+}
+
+func TestSyncRunBothScopes(t *testing.T) {
+	s, _ := syncedServer(t)
+	noResult(t, callRaw(t, s, "sync.run", []byte(`{"game_id":1,"rom_path":"/x/game1.gba"}`), nil), CodeBadRequest)
+}
+
+func TestSyncResolveBadChoice(t *testing.T) {
+	s, _ := syncedServer(t)
+	noResult(t, callRaw(t, s, "sync.resolve", []byte(`{"game_id":1,"choice":"keep_both"}`), nil), CodeBadRequest)
+	noResult(t, callRaw(t, s, "sync.resolve", []byte(`{"choice":"keep_local"}`), nil), CodeBadRequest)
+	noResult(t, callRaw(t, s, "sync.choose_channel", []byte(`{"channel_id":"x"}`), nil), CodeBadRequest)
+	noResult(t, callRaw(t, s, "sync.channels", []byte(`{}`), nil), CodeBadRequest)
+}
+
+func TestSyncChannelsMethod(t *testing.T) {
+	s, _ := syncedServer(t)
+	raw := mustOK(t, s, "sync.channels", `{"game_id":1}`)
+	wantKeys(t, "sync.channels", raw, "channels")
+	if string(field(t, raw, "channels")) != "[]" {
+		t.Fatalf("channels = %s", raw)
+	}
+	mustOK(t, s, "sync.run", `{"game_id":1}`)
+	raw = mustOK(t, s, "sync.channels", `{"game_id":1}`)
+	chs := items(t, field(t, raw, "channels"))
+	if len(chs) != 1 {
+		t.Fatalf("channels = %s", raw)
+	}
+	wantKeys(t, "channel", chs[0], "id", "label", "is_own", "is_hardcore", "in_use", "current")
+	cur := field(t, chs[0], "current")
+	wantKeys(t, "current", cur, "id", "created_at", "device", "is_hardcore", "format", "shape", "content_hash")
+	if _, err := time.Parse(time.RFC3339, strings.Trim(string(field(t, cur, "created_at")), `"`)); err != nil {
+		t.Fatalf("created_at = %s", field(t, cur, "created_at"))
+	}
+}
+
+func TestSyncChooseChannelMethod(t *testing.T) {
+	s, _ := syncedServer(t)
+	mustOK(t, s, "sync.run", `{"game_id":1}`)
+	wantError(t, call(t, s, "sync.choose_channel", `{"game_id":1,"channel_id":"nope"}`), CodeBadRequest)
+}
+
+func TestSyncResolveMethodNoConflict(t *testing.T) {
+	s, _ := syncedServer(t)
+	mustOK(t, s, "sync.run", `{"game_id":1}`)
+	wantError(t, call(t, s, "sync.resolve", `{"game_id":1,"choice":"keep_local","dry_run":true}`), CodeBadRequest)
 }

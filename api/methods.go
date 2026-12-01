@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/fetch"
 	"github.com/rommapp/grout/core/library"
+	"github.com/rommapp/grout/core/savesync/engine"
 )
 
 type handler func(ctx context.Context, s *Server, args []byte, emit func(Event)) (any, error)
@@ -51,6 +53,10 @@ var methods = []method{
 	{"gamelist.refresh", gamelistRefresh},
 	{"exit_actions.list", exitActionsList},
 	{"exit_actions.run", exitActionsRun},
+	{"sync.run", syncRun},
+	{"sync.resolve", syncResolve},
+	{"sync.choose_channel", syncChooseChannel},
+	{"sync.channels", syncChannels},
 }
 
 func Methods() []string {
@@ -662,4 +668,75 @@ func settingsUpdate(_ context.Context, s *Server, args []byte, _ func(Event)) (a
 		return nil, err
 	}
 	return toSettings(c), nil
+}
+
+func syncRun(ctx context.Context, s *Server, args []byte, emit func(Event)) (any, error) {
+	a, err := decodeArgs[SyncArgs](args)
+	if err != nil {
+		return nil, err
+	}
+	if a.GameID < 0 {
+		return nil, badRequest(errors.New("game_id must not be negative"))
+	}
+	phase := engine.Phase(a.Phase)
+	if phase == "" {
+		phase = engine.PhaseAll
+	}
+	if !slices.Contains(engine.Phases(), phase) {
+		return nil, badRequest(fmt.Errorf("unknown sync phase %q", a.Phase))
+	}
+	rep, err := s.g.Sync(ctx, grout.SyncOptions{GameID: a.GameID, RomPath: a.RomPath, Phase: phase, DryRun: a.DryRun}, progress(emit))
+	if len(rep.Lines) == 0 && err != nil {
+		return nil, err
+	}
+	return toSyncReport(rep), err
+}
+
+func syncResolve(ctx context.Context, s *Server, args []byte, _ func(Event)) (any, error) {
+	a, err := decodeArgs[SyncResolveArgs](args)
+	if err != nil {
+		return nil, err
+	}
+	if err := positiveID("game_id", a.GameID); err != nil {
+		return nil, err
+	}
+	choice := engine.Choice(a.Choice)
+	if !slices.Contains(engine.Choices(), choice) {
+		return nil, badRequest(fmt.Errorf("unknown choice %q", a.Choice))
+	}
+	rep, err := s.g.ResolveConflict(ctx, a.GameID, choice, a.DryRun)
+	if len(rep.Lines) == 0 && err != nil {
+		return nil, err
+	}
+	return toSyncReport(rep), err
+}
+
+func syncChooseChannel(ctx context.Context, s *Server, args []byte, _ func(Event)) (any, error) {
+	a, err := decodeArgs[SyncChooseArgs](args)
+	if err != nil {
+		return nil, err
+	}
+	if err := positiveID("game_id", a.GameID); err != nil {
+		return nil, err
+	}
+	rep, err := s.g.ChooseChannel(ctx, a.GameID, a.ChannelID)
+	if len(rep.Lines) == 0 && err != nil {
+		return nil, err
+	}
+	return toSyncReport(rep), err
+}
+
+func syncChannels(ctx context.Context, s *Server, args []byte, _ func(Event)) (any, error) {
+	a, err := decodeArgs[GameIDArgs](args)
+	if err != nil {
+		return nil, err
+	}
+	if err := positiveID("game_id", a.GameID); err != nil {
+		return nil, err
+	}
+	chs, err := s.g.SyncChannels(ctx, a.GameID)
+	if err != nil {
+		return nil, err
+	}
+	return toSyncChannels(chs), nil
 }

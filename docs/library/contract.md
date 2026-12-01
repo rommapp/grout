@@ -38,6 +38,8 @@ The fetch methods use the stages `download`, `extract`, `art` and `bios`. Events
 
 Every `download` event carries `bytes_done` and `bytes_total`. `bios` events carry them only while a file is transferring. `bytes_total` is `0` when the size is not known. Transfer events arrive at most every 100 ms, plus one when each file finishes. No other stage carries byte counts.
 
+`sync.run` uses the stage `sync`. `done` counts the games synced so far and `total` the games in scope, without byte counts.
+
 ## Error codes
 
 | Code | Meaning |
@@ -74,6 +76,13 @@ Every `download` event carries `bytes_done` and `bytes_total`. `bios` events car
 | `additional_downloads.marquee` | `""` (none), `Marquee`, `Logo` |
 | Exit action `when` | `gamelist_changed`, `games_changed` |
 | Firmware gamelist format | `none`, `emulationstation`, `miyoo`, `muos-text` |
+| Sync `phase` | `all`, `pre`, `post` |
+| Sync `choice` | `keep_local`, `keep_server` |
+| Sync `action` | `nothing`, `push`, `adopt`, `download`, `conflict`, `skip` |
+| Sync `outcome` | `done`, `planned`, `deferred`, `recorded`, `skipped`, `failed` |
+| Sync `format` | `native`, `neutral` |
+| Sync `shape` | `SINGLE`, `MULTI`, `FOLDER` |
+| Sync `reason` | The codes listed in [sync-reasons](../contributing/sync-reasons.md) |
 | Pairing `outcome` | `approved`, `denied`, `expired` (a pairing that fails returns the `server_unreachable` error instead) |
 
 ## Shared shapes
@@ -141,6 +150,22 @@ Timeouts are whole seconds. The token is never returned; `has_token` says whethe
 ```
 
 An action has either `command`, the program and its arguments, or `hook`, the name of an action Grout runs itself (for example `leaf_rescan`). Hooks can only be run through `exit_actions.run`.
+
+**SyncReport**
+
+```json
+{ "phase": "all", "dry_run": false, "lines": [{ "game_id": 12, "game": "Pokemon Emerald", "rom_file_id": 101, "rom_path": "/mnt/SDCARD/Roms/GBA/emerald.gba", "channel_id": "c9", "channel_label": "default", "format": "native", "shape": "SINGLE", "emulator": "mgba", "local_hash": "", "recorded_hash": "", "server_current": 7, "server_hash": "", "action": "push", "reason": "push-local-changed", "outcome": "done", "snapshot": 8, "save_path": "/mnt/SDCARD/Saves/GBA/emerald.srm", "backup": "", "error": "" }] }
+```
+
+One line per game synced, in the order the games were asked for. `server_current` and `snapshot` are snapshot ids, or `null` when there is none. `reason` is one of the codes in [sync-reasons](../contributing/sync-reasons.md) and `action` is the action that reason implies. `outcome` says what happened: `done` (the action ran), `planned` (a dry run would run it), `deferred` (left for a later phase), `recorded` (only the local record changed), `skipped` or `failed`, in which case `error` says why. `backup` is the path of the copy kept before a save was overwritten, and empty when none was made. A `dry_run` report has `outcome` `planned` for what it would do and changes nothing on the card or on the server.
+
+**SyncChannel**
+
+```json
+{ "id": "c9", "label": "default", "is_own": true, "is_hardcore": false, "in_use": true, "current": { "id": 7, "created_at": "2026-12-01T09:30:00Z", "device": "Living room RG35XX", "is_hardcore": false, "format": "native", "shape": "SINGLE", "content_hash": "3f1c..." } }
+```
+
+`current` is `null` for a channel with no snapshot yet. `device` is the name of the device that pushed the snapshot, empty when RomM does not know it. `in_use` marks the channel this device syncs the game with.
 
 **GamesQuery**
 
@@ -395,3 +420,37 @@ Arguments: none. Runs every pending exit action and clears the conditions it rea
 Result: `{ "ran": [ExitAction], "failed": [{ "action": ExitAction, "message" }] }`.
 
 Errors: `cancelled`, `storage`.
+
+### `sync.run`
+
+Arguments: `{ "game_id", "rom_path", "phase", "dry_run" }`. Syncs saves with RomM. Without `game_id` or `rom_path` it syncs every game on the card and every untracked ROM. `game_id` and `rom_path` are mutually exclusive; each syncs one game. `phase` is `all` (the default), `pre` (before the game launches: fetch a newer save) or `post` (after it exits: push the new save); `pre` and `post` need `game_id` or `rom_path`. `dry_run` plans without changing anything. This device must be registered; pairing does it.
+
+Result: SyncReport. A sync that fails part way returns `"ok": false` with both `error` and the partial `result`; failed games show `outcome` `failed` in their lines.
+
+Events: `progress` with stage `sync`.
+
+Errors: `not_configured` (no host, no token or no registered device), `bad_request` (unknown `phase`, a negative `game_id`, both `game_id` and `rom_path`, a `phase` other than `all` without a game, or a game that is not on the card), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `busy` (a sync, refresh, scan or download is running, or the game is downloading), `cancelled`, `storage`.
+
+### `sync.resolve`
+
+Arguments: `{ "game_id", "choice", "dry_run" }`. Settles a game whose last sync reported a conflict. `keep_local` pushes the save on the card as the channel's new current; `keep_server` replaces the save on the card with the channel's current, keeping a backup.
+
+Result: SyncReport.
+
+Errors: `not_configured`, `bad_request` (unknown `choice`, a missing or unknown game, a game that is not on the card, or a game with no conflict), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `busy`, `cancelled`, `storage`.
+
+### `sync.choose_channel`
+
+Arguments: `{ "game_id", "channel_id" }`. Makes the channel the one this device syncs the game with, and brings the save on the card in line with it. List the choices with `sync.channels`.
+
+Result: SyncReport.
+
+Errors: `not_configured`, `bad_request` (a missing or unknown game, a game that is not on the card, or an unknown `channel_id`), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `busy`, `cancelled`, `storage`.
+
+### `sync.channels`
+
+Arguments: `{ "game_id" }`.
+
+Result: `{ "channels": [SyncChannel] }`, empty when the game has no channels yet. Does not change anything.
+
+Errors: `not_configured`, `bad_request` (a missing or unknown game, or a game that is not on the card), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `cancelled`, `storage`.
