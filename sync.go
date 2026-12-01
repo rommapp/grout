@@ -37,23 +37,22 @@ type syncSession struct {
 	lib *library.Library
 }
 
-func (g *Grout) checkSync() (*config.Config, host.Writable, error) {
-	cfg, _ := g.settings()
+func (g *Grout) checkSync() (*config.Config, config.Source, host.Writable, error) {
+	cfg, src := g.settings()
 	if err := requireToken(cfg); err != nil {
-		return nil, nil, err
+		return nil, 0, nil, err
 	}
 	if cfg.Hosts[0].DeviceID == "" {
-		return nil, nil, newError(CodeNotConfigured, errNoDevice)
+		return nil, 0, nil, newError(CodeNotConfigured, errNoDevice)
 	}
 	w, ok := g.fw.Host.(host.Writable)
 	if !ok {
-		return nil, nil, newError(CodeInternal, errReadOnly)
+		return nil, 0, nil, newError(CodeInternal, errReadOnly)
 	}
-	return cfg, w, nil
+	return cfg, src, w, nil
 }
 
-func (g *Grout) prepareSync(ctx context.Context, cfg *config.Config, w host.Writable) (syncSession, error) {
-	_, src := g.settings()
+func (g *Grout) prepareSync(ctx context.Context, cfg *config.Config, src config.Source, w host.Writable) (syncSession, error) {
 	_, client, err := connect(ctx, cfg, src)
 	if err != nil {
 		return syncSession{}, err
@@ -191,6 +190,9 @@ func failedGameLine(id int, name, launch string, err error) engine.Line {
 }
 
 func syncError(ctx context.Context, err error) error {
+	if err == nil && ctx.Err() != nil {
+		return newError(CodeCancelled, ctx.Err())
+	}
 	if errors.Is(err, engine.ErrNoConflict) || errors.Is(err, engine.ErrUnknownChannel) {
 		return newError(CodeBadRequest, err)
 	}
@@ -219,7 +221,7 @@ func (g *Grout) Sync(ctx context.Context, o SyncOptions, progress func(library.P
 	if err != nil {
 		return engine.Report{}, err
 	}
-	cfg, w, err := g.checkSync()
+	cfg, src, w, err := g.checkSync()
 	if err != nil {
 		return engine.Report{}, err
 	}
@@ -228,7 +230,7 @@ func (g *Grout) Sync(ctx context.Context, o SyncOptions, progress func(library.P
 		return engine.Report{}, err
 	}
 	defer end()
-	s, err := g.prepareSync(ctx, cfg, w)
+	s, err := g.prepareSync(ctx, cfg, src, w)
 	if err != nil {
 		return engine.Report{}, err
 	}
@@ -310,27 +312,27 @@ func (g *Grout) Sync(ctx context.Context, o SyncOptions, progress func(library.P
 	return rep, finish(ctx, runErr)
 }
 
-func (g *Grout) lockGame(ctx context.Context, gameID int) (syncSession, func(), error) {
-	cfg, w, err := g.checkSync()
+func (g *Grout) lockGame(ctx context.Context, gameID int) (context.Context, syncSession, func(), error) {
+	cfg, src, w, err := g.checkSync()
 	if err != nil {
-		return syncSession{}, nil, err
+		return nil, syncSession{}, nil, err
 	}
 	ctx, end, err := g.lockSync(ctx)
 	if err != nil {
-		return syncSession{}, nil, err
+		return nil, syncSession{}, nil, err
 	}
 	free, _, release := g.reserve([]int{gameID})
 	if len(free) == 0 {
 		end()
-		return syncSession{}, nil, newError(CodeBusy, errFetching)
+		return nil, syncSession{}, nil, newError(CodeBusy, errFetching)
 	}
-	s, err := g.prepareSync(ctx, cfg, w)
+	s, err := g.prepareSync(ctx, cfg, src, w)
 	if err != nil {
 		release()
 		end()
-		return syncSession{}, nil, err
+		return nil, syncSession{}, nil, err
 	}
-	return s, func() {
+	return ctx, s, func() {
 		release()
 		end()
 	}, nil
@@ -340,7 +342,7 @@ func (g *Grout) ResolveConflict(ctx context.Context, gameID int, choice engine.C
 	if !slices.Contains(engine.Choices(), choice) {
 		return engine.Report{}, newError(CodeBadRequest, fmt.Errorf("unknown choice %q", choice))
 	}
-	s, end, err := g.lockGame(ctx, gameID)
+	ctx, s, end, err := g.lockGame(ctx, gameID)
 	if err != nil {
 		return engine.Report{}, err
 	}
@@ -354,7 +356,7 @@ func (g *Grout) ResolveConflict(ctx context.Context, gameID int, choice engine.C
 }
 
 func (g *Grout) ChooseChannel(ctx context.Context, gameID int, channelID string) (engine.Report, error) {
-	s, end, err := g.lockGame(ctx, gameID)
+	ctx, s, end, err := g.lockGame(ctx, gameID)
 	if err != nil {
 		return engine.Report{}, err
 	}
@@ -368,7 +370,7 @@ func (g *Grout) ChooseChannel(ctx context.Context, gameID int, channelID string)
 }
 
 func (g *Grout) SyncChannels(ctx context.Context, gameID int) ([]engine.ChannelInfo, error) {
-	cfg, w, err := g.checkSync()
+	cfg, src, w, err := g.checkSync()
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +379,7 @@ func (g *Grout) SyncChannels(ctx context.Context, gameID int) ([]engine.ChannelI
 		return nil, err
 	}
 	defer end()
-	s, err := g.prepareSync(ctx, cfg, w)
+	s, err := g.prepareSync(ctx, cfg, src, w)
 	if err != nil {
 		return nil, err
 	}

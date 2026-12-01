@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/library"
@@ -72,22 +73,25 @@ func lineFor(t *testing.T, r engine.Report, gameID int) engine.Line {
 }
 
 func seedChannel(srv *fakeromm.Server, id string, romFileID int, save []byte) {
+	seedChannelAt(srv, id, romFileID, save, 7, 3)
+}
+
+func seedChannelAt(srv *fakeromm.Server, id string, romFileID int, save []byte, sid, saveID int) {
 	srv.Mutate(func() {
-		sid := 7
-		srv.Saves[3] = save
+		srv.Saves[saveID] = save
 		hashes, _ := savesync.HashBlob(bytes.NewReader(save), int64(len(save)))
 		snap := romm.Snapshot{
 			ID:        sid,
 			ChannelID: &id,
 			Save: &romm.SnapshotSave{
-				ID:            3,
+				ID:            saveID,
 				FileName:      "game1.srm",
 				FileSizeBytes: int64(len(save)),
 				ContentHash:   hashes.Content,
 				IdentityHash:  hashes.Identity,
 				Shape:         romm.ShapeSingle,
 				Format:        romm.FormatNative,
-				DownloadPath:  "/api/saves/3/content?name=game1.srm",
+				DownloadPath:  fmt.Sprintf("/api/saves/%d/content?name=game1.srm", saveID),
 			},
 		}
 		srv.Channels = append(srv.Channels, romm.Channel{
@@ -321,5 +325,82 @@ func TestSyncRecordsSurviveCacheWipe(t *testing.T) {
 	var n int
 	if err := g.saves.DB.QueryRow(`SELECT COUNT(*) FROM sync_records`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("records = %d err = %v", n, err)
+	}
+}
+
+func TestResolveConflictCancelledByClose(t *testing.T) {
+	e := newSyncEnv(t)
+	ctx := context.Background()
+	e.writeSave(t, 1, "local save")
+	seedChannel(e.srv, "c1", 101, []byte("server save"))
+	if _, err := e.g.Sync(ctx, SyncOptions{GameID: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	gt := &gate{entered: make(chan struct{}), release: make(chan struct{})}
+	e.srv.SetPathHook("/api/saves/3/content", func() {
+		gt.enter.Do(func() { close(gt.entered) })
+		<-gt.release
+	})
+	t.Cleanup(gt.unblock)
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.g.ResolveConflict(ctx, 1, engine.ChoiceKeepServer, false)
+		done <- err
+	}()
+	<-gt.entered
+	go e.g.Close()
+	select {
+	case err := <-done:
+		wantCode(t, err, CodeCancelled)
+	case <-time.After(3 * time.Second):
+		t.Fatal("resolve was not cancelled by close")
+	}
+}
+
+func TestSyncNoChannelFileIsFailedLine(t *testing.T) {
+	e := newSyncEnv(t)
+	e.writeSave(t, 1, "save one")
+	e.srv.Mutate(func() {
+		rom := e.srv.Roms[1]
+		rom.Files = nil
+		e.srv.Details = map[int]romm.RomDetail{2: {Rom: rom}}
+	})
+	r, err := e.g.Sync(context.Background(), SyncOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := lineFor(t, r, 2)
+	if l.Outcome != engine.OutcomeFailed || l.Reason != savesync.ReasonFailed {
+		t.Fatalf("line = %+v", l)
+	}
+	if l := lineFor(t, r, 1); l.Outcome != engine.OutcomeDone {
+		t.Fatalf("line = %+v", l)
+	}
+}
+
+func TestChooseChannelSwitches(t *testing.T) {
+	e := newSyncEnv(t)
+	ctx := context.Background()
+	seedChannelAt(e.srv, "c1", 101, []byte("first"), 7, 3)
+	seedChannelAt(e.srv, "c2", 101, []byte("second"), 8, 4)
+	r, err := e.g.ChooseChannel(ctx, 1, "c2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lineFor(t, r, 1); l.ChannelID != "c2" || l.Outcome != engine.OutcomeDone {
+		t.Fatalf("line = %+v", l)
+	}
+	got, err := os.ReadFile(e.savePath(t, 1))
+	if err != nil || string(got) != "second" {
+		t.Fatalf("save = %q err = %v", got, err)
+	}
+	chs, err := e.g.SyncChannels(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range chs {
+		if c.InUse != (c.ID == "c2") {
+			t.Fatalf("channels = %+v", chs)
+		}
 	}
 }
