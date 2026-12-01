@@ -67,6 +67,9 @@ hardcore_keys = { value = ["cheevos_hardcore_mode_enable"], src = "github.com/Ut
 "gpSP" = { value = "gpsp", src = "config/retroarch/mlp1/systems.json" }
 "mGBA" = { value = "mgba", src = "config/retroarch/mlp1/systems.json" }
 
+[emulators.save_roots]
+flycast = { value = "{bios}/dc", src = "github.com/Utility-Muffin-Research-Kitchen/Jawaka@1a572852717babfde74038a6986c2fe6e4875590/internal/platform/paths.c" }
+
 [platform_sources]
 roms = "config/retroarch/mlp1/systems.json"
 saves = "config/retroarch/mlp1/cores.json"

@@ -98,6 +98,9 @@ hardcore_hook = "spruce_retroarch"
 "mGBA" = { value = "mgba", src = "Emu/GB/config.json" }
 "vecx" = { value = "vecx", src = "Emu/VECTREX/config.json" }
 
+[emulators.save_roots]
+flycast = { value = "{bios}/dc", src = "RetroArch/platform/retroarch-MiyooMini.cfg.bak" }
+
 [platform_sources]
 roms = "Roms"
 saves = "spruce/scripts/emu/lib/core_mappings.sh"

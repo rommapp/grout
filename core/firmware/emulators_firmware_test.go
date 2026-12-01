@@ -146,3 +146,27 @@ func TestFirmwareEmulatorSpots(t *testing.T) {
 		})
 	}
 }
+
+func TestFirmwareFlycastRoots(t *testing.T) {
+	for _, tc := range []struct {
+		firmware string
+		index    int
+		want     string
+	}{
+		{"leaf", 0, "/mnt/sdcard/BIOS/dc"},
+		{"knulli", 0, "/userdata/bios/dc"},
+		{"muos", 1, "/run/muos/storage/bios/dc"},
+		{"spruce", 0, "/mnt/SDCARD/BIOS/dc"},
+	} {
+		t.Run(tc.firmware, func(t *testing.T) {
+			f := mockFirmware(t, tc.firmware, nil)
+			locs, _ := f.SaveLocations("dc", romPath(t, f, "dc"))
+			if len(locs) <= tc.index {
+				t.Fatalf("%+v", locs)
+			}
+			if got := locs[tc.index]; got.Emulator != "flycast" || got.Dir != tc.want {
+				t.Fatalf("%+v, want flycast at %s", locs, tc.want)
+			}
+		})
+	}
+}
