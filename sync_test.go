@@ -404,3 +404,20 @@ func TestChooseChannelSwitches(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncPushesMultiMemberSave(t *testing.T) {
+	e := newSyncEnv(t)
+	e.writeSave(t, 1, "save one")
+	rtc := filepath.Join(filepath.Dir(e.savePath(t, 1)), "game1.rtc")
+	if err := os.WriteFile(rtc, []byte("clock"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.g.Sync(context.Background(), SyncOptions{GameID: 1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := lineFor(t, r, 1)
+	if l.Outcome != engine.OutcomeDone || l.Action != savesync.ActionPush || l.Shape != romm.ShapeMulti {
+		t.Fatalf("line = %+v", l)
+	}
+}

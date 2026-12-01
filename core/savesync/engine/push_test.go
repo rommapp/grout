@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"testing"
 	"time"
@@ -367,5 +368,32 @@ func TestPushParentNotFoundIsError(t *testing.T) {
 	srv.Pushes = []pushResult{{R: romm.PushResult{Kind: romm.PushParentNotFound}}}
 	if err := e.push(context.Background(), pushGame(), target{Channel: &romm.Channel{ID: "ch-1"}}, neutralLocal(), false, &Line{}); err == nil {
 		t.Fatal("no error")
+	}
+}
+
+func TestPushNativeMultiCreatesTempDir(t *testing.T) {
+	e, srv := newPushEngine(t)
+	e.TempDir = filepath.Join(t.TempDir(), "missing", "tmp")
+	srv.Pushes = []pushResult{
+		{R: romm.PushResult{Kind: romm.PushMissing, Missing: []string{"save"}}},
+		{R: written(15)},
+	}
+	members := []savesync.Member{memberOf("Game.srm", "aaa"), memberOf("Game.rtc", "bbb")}
+	unit, err := savesync.HashMembers(members)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := local{
+		Name:    "Game.srm",
+		Save:    &unit.Hashes,
+		Shape:   unit.Shape,
+		Format:  romm.FormatNative,
+		Members: members,
+	}
+	if err := e.push(context.Background(), pushGame(), target{Create: true}, l, false, &Line{}); err != nil {
+		t.Fatal(err)
+	}
+	if srv.PushCalls[1].FileName != "Game.zip" {
+		t.Fatalf("name %q", srv.PushCalls[1].FileName)
 	}
 }

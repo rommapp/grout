@@ -110,6 +110,9 @@ func (e *Engine) pushPart(l local) (*romm.PushPart, func(), error) {
 	if l.Shape == romm.ShapeSingle {
 		return &romm.PushPart{FileName: l.Members[0].Name, Open: l.Members[0].Open}, none, nil
 	}
+	if err := os.MkdirAll(e.TempDir, 0755); err != nil {
+		return nil, none, err
+	}
 	f, err := os.CreateTemp(e.TempDir, "push-*.zip")
 	if err != nil {
 		return nil, none, err
