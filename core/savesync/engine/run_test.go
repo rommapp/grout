@@ -473,3 +473,36 @@ func TestRunPlaceholderRecordIsFirstSync(t *testing.T) {
 		t.Fatalf("line %+v", line)
 	}
 }
+
+func preStateOf(t *testing.T, r *runEnv) []byte {
+	t.Helper()
+	rec, _, err := r.e.Records.Record(context.Background(), "dev-a", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rec.PreState
+}
+
+func TestRunPostClearsPreState(t *testing.T) {
+	r := neutralRunEnv(t)
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "default", 5, r.snapshot(t, 4, "same"))}
+	if err := r.e.Records.SetPreState(context.Background(), "dev-a", 5, []byte{9}); err != nil {
+		t.Fatal(err)
+	}
+	r.run(t, []Game{gbaGame()}, RunOptions{Phase: PhasePost})
+	if got := preStateOf(t, r); len(got) != 0 {
+		t.Fatalf("pre state %v", got)
+	}
+}
+
+func TestRunPostDryRunKeepsPreState(t *testing.T) {
+	r := neutralRunEnv(t)
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "default", 5, r.snapshot(t, 4, "same"))}
+	if err := r.e.Records.SetPreState(context.Background(), "dev-a", 5, []byte{9}); err != nil {
+		t.Fatal(err)
+	}
+	r.run(t, []Game{gbaGame()}, RunOptions{Phase: PhasePost, DryRun: true})
+	if got := preStateOf(t, r); string(got) != "\x09" {
+		t.Fatalf("pre state %v", got)
+	}
+}

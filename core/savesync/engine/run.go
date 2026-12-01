@@ -98,6 +98,25 @@ func failedLine(line Line, err error) Line {
 }
 
 func (e *Engine) runGame(ctx context.Context, g Game, channels []romm.Channel, o RunOptions) (Line, error) {
+	line, err := e.runGameOnce(ctx, g, channels, o)
+	if o.Phase == PhasePost && !o.DryRun {
+		line = e.clearPreState(ctx, g, line)
+	}
+	return line, err
+}
+
+func (e *Engine) clearPreState(ctx context.Context, g Game, line Line) Line {
+	rec, ok, err := e.Records.Record(ctx, e.DeviceID, g.RomFileID)
+	if err == nil && ok && len(rec.PreState) > 0 {
+		err = e.Records.SetPreState(ctx, e.DeviceID, g.RomFileID, nil)
+	}
+	if err != nil && line.Outcome != OutcomeFailed {
+		return failedLine(line, err)
+	}
+	return line
+}
+
+func (e *Engine) runGameOnce(ctx context.Context, g Game, channels []romm.Channel, o RunOptions) (Line, error) {
 	res := e.syncGame(ctx, g, channels, o)
 	if stopsRun(res.err) {
 		return res.line, res.err
