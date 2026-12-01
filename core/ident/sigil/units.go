@@ -29,7 +29,7 @@ func (Units) Collect(r engine.UnitRequest) (engine.Collected, error) {
 func (Units) Restore(unit []byte, r engine.UnitRequest) (engine.Collected, error) {
 	res, err := binding.Restore(unit, game(r.Game), r.Emulator, r.Content, r.Root, syncOptions(r))
 	if err != nil {
-		return engine.Collected{}, mapError(err)
+		return engine.Collected{}, mapRestoreError(err)
 	}
 	return collected(res), nil
 }
@@ -102,6 +102,13 @@ func shape(s binding.SaveShape) romm.SaveShape {
 		return romm.ShapeFolder
 	}
 	return ""
+}
+
+func mapRestoreError(err error) error {
+	if errors.Is(err, binding.ErrUnsupportedFormat) || errors.Is(err, binding.ErrUnknownPlatform) {
+		return err
+	}
+	return mapError(err)
 }
 
 func mapError(err error) error {

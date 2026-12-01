@@ -101,6 +101,31 @@ func TestUnitsMapsErrors(t *testing.T) {
 	}
 }
 
+func TestUnitsRestoreBadUnitIsNotNoLayout(t *testing.T) {
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "Game.srm"), []byte("sram"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	collected, err := Units{}.Collect(unitRequest(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := unitRequest(t.TempDir())
+	r.Emulator = "gpsp"
+	r.Content = "/Roms/GBA/Game.gba"
+	r.Game = engine.Identity{Platform: "gba"}
+	_, err = Units{}.Restore(collected.Data, r)
+	if err == nil {
+		t.Fatal("restored")
+	}
+	if errors.Is(err, engine.ErrNoLayout) {
+		t.Fatalf("got %v", err)
+	}
+	if !errors.Is(err, binding.ErrUnsupportedFormat) {
+		t.Fatalf("lost sigil error: %v", err)
+	}
+}
+
 func TestUnitsCollectGBAIsNoLayout(t *testing.T) {
 	r := unitRequest(t.TempDir())
 	r.Emulator = "gpsp"
