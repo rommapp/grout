@@ -88,17 +88,29 @@ func first(lines []line, keys ...string) string {
 	return ""
 }
 
-func Core(h host.Host, vars map[string]string, folder string) (string, bool) {
+func Core(h host.Host, vars map[string]string, folder, romPath string) (string, bool) {
 	lines, err := load(h, vars)
 	if err != nil {
-		return "", false
-	}
-	sys := system(folder)
-	if emu := last(lines, sys+".emulator"); emu != "" && emu != "auto" && !strings.HasPrefix(emu, "retroarch") {
 		return "", true
 	}
-	core := last(lines, sys+".core")
-	if core == "" || core == "auto" {
+	sys := system(folder)
+	pick := func(key string) string {
+		if romPath != "" {
+			game := strings.NewReplacer("=", "", "#", "").Replace(path.Base(romPath))
+			if v := last(lines, sys+`["`+game+`"].`+key); v != "" && v != "auto" {
+				return v
+			}
+		}
+		if v := last(lines, sys+"."+key); v != "auto" {
+			return v
+		}
+		return ""
+	}
+	if emu := pick("emulator"); emu != "" && !strings.HasPrefix(emu, "retroarch") {
+		return "", true
+	}
+	core := pick("core")
+	if core == "" {
 		return "", false
 	}
 	if a, ok := aliases[core]; ok {

@@ -26,7 +26,7 @@ type ExtraFolder = host.Folder
 
 type FoldersHook func(h host.Host, romFolder string) (folders []ExtraFolder, preferred bool)
 
-type EmulatorHook func(h host.Host, vars map[string]string, folder string) (string, bool)
+type EmulatorHook func(h host.Host, vars map[string]string, folder, romPath string) (string, bool)
 
 type LabelHook func(saveFolder string) string
 

@@ -12,7 +12,10 @@ import (
 	"github.com/rommapp/grout/core/firmware/host"
 )
 
-const confFile = "system/knulli.conf"
+const (
+	confFile  = "system/knulli.conf"
+	boardFile = "/usr/share/knulli/configgen/configgen-defaults-arch.yml"
+)
 
 var aliases = map[string]string{
 	"genesisplusgx":    "genesis_plus_gx",
@@ -105,20 +108,71 @@ func (c settings) on(key string, scopes ...string) bool {
 	return false
 }
 
-func Core(h host.Host, vars map[string]string, folder string) (string, bool) {
+func boardDefaults(h host.Host, system string) (emulator, core string, err error) {
+	data, err := h.ReadFile(boardFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", err
+	}
+	inside := false
+	for line := range strings.SplitSeq(string(data), "\n") {
+		if i := strings.Index(line, "#"); i >= 0 {
+			line = line[:i]
+		}
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if line[0] != ' ' {
+			inside = strings.TrimSpace(line) == system+":"
+			continue
+		}
+		if !inside || strings.HasPrefix(line, "   ") {
+			continue
+		}
+		k, v, ok := strings.Cut(strings.TrimSpace(line), ":")
+		if !ok {
+			continue
+		}
+		v = strings.Trim(strings.TrimSpace(v), `"'`)
+		switch k {
+		case "emulator":
+			emulator = v
+		case "core":
+			core = v
+		}
+	}
+	return emulator, core, nil
+}
+
+func Core(h host.Host, vars map[string]string, folder, romPath string) (string, bool) {
 	if strings.Contains(folder, "/") {
 		return "", false
 	}
-	c, err := load(h, vars)
+	emulator, core, err := boardDefaults(h, folder)
 	if err != nil {
-		return "", false
-	}
-	scopes := []string{"global", folder}
-	if emu, ok := c.get("emulator", scopes...); ok && emu != "libretro" {
 		return "", true
 	}
-	core, ok := c.get("core", scopes...)
-	if !ok {
+	c, err := load(h, vars)
+	if err != nil {
+		return "", true
+	}
+	scopes := []string{"global", folder}
+	if romPath != "" {
+		game := strings.NewReplacer("=", "", "#", "").Replace(path.Base(romPath))
+		scopes = append(scopes, folder+`.folder["`+path.Dir(romPath)+`"]`, folder+`["`+game+`"]`)
+	}
+	if v, ok := c.get("emulator", scopes...); ok {
+		emulator = v
+	}
+	if v, ok := c.get("core", scopes...); ok {
+		core = v
+	}
+	if emulator != "" && emulator != "libretro" {
+		return "", true
+	}
+	if core == "" {
 		return "", false
 	}
 	return id(core), true

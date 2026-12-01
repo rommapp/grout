@@ -63,6 +63,38 @@ layouts = [
   "yabause",
   "yuzu",
 ]
+standalone = [
+  "aps3e",
+  "armsx1",
+  "armsx3",
+  "azahar",
+  "cemu",
+  "citra",
+  "citron",
+  "dolphin_standalone",
+  "duckstation",
+  "eden",
+  "flycast_standalone",
+  "gearboy_standalone",
+  "kenjinx",
+  "lemon",
+  "lime3ds",
+  "m64plus_fz",
+  "mgba_standalone",
+  "mupen64plus_standalone",
+  "pcsx2_standalone",
+  "ppsspp_standalone",
+  "project64",
+  "rpcs3",
+  "ryujinx",
+  "sameboy_standalone",
+  "skyline",
+  "strato",
+  "sudachi",
+  "vbam_standalone",
+  "vita3k",
+  "yuzu",
+]
 
 [libretro]
 repo = "github.com/libretro/libretro-core-info"

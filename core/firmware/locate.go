@@ -66,7 +66,7 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 	romDir := path.Clean(path.Dir(romPath))
 	layout, _ := f.Def.Saves.Layout.Pick(f.Version)
 	if layout.String() == "beside-roms" {
-		return []SaveLocation{f.location(romDir, "definition", false, f.EmulatorFor(path.Base(romDir)))}, nil
+		return []SaveLocation{f.location(romDir, "definition", false, f.EmulatorFor(path.Base(romDir), romPath))}, nil
 	}
 
 	var defs []string
@@ -75,7 +75,7 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 		for _, s := range row.Saves {
 			dir := path.Join(f.Saves, s)
 			defs = append(defs, dir)
-			emulatorOf[dir] = f.EmulatorFor(s)
+			emulatorOf[dir] = f.EmulatorFor(s, romPath)
 		}
 	}
 	defs = f.tagFirst(defs, path.Base(romDir))
@@ -107,7 +107,7 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 			dropped = append(dropped, Dropped{Slug: slug, Dir: dir, Reason: "override folder does not exist"})
 		} else {
 			overrideDir = dir
-			if id := f.EmulatorFor(v); id != "" {
+			if id := f.EmulatorFor(v, romPath); id != "" {
 				emulatorOf[dir] = id
 			} else if len(defs) > 0 {
 				emulatorOf[dir] = emulatorOf[defs[0]]
@@ -143,11 +143,11 @@ func (f *Firmware) SaveLocations(slug, romPath string) ([]SaveLocation, []Droppe
 	return locs, dropped
 }
 
-func (f *Firmware) EmulatorFor(folder string) string {
+func (f *Firmware) EmulatorFor(folder, romPath string) string {
 	if name := f.Def.Emulators.Hook; name != "" {
 		if hook := f.reg.Emulator[name]; hook != nil {
-			if id, ok := hook(f.Host, f.vars(), folder); ok {
-				if catalog, err := KnownEmulators(); err != nil || !catalog.Known(id) {
+			if id, ok := hook(f.Host, f.vars(), folder, romPath); ok {
+				if catalog, err := KnownEmulators(); err != nil || !catalog.Known(id) || catalog.Standalone(id) {
 					return ""
 				}
 				return id

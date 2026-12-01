@@ -111,6 +111,7 @@ func TestFirmwareEmulatorSpots(t *testing.T) {
 		{firmware: "muos", want: map[string]string{"psx": "pcsx_rearmed", "gba": "mgba", "snes": "snes9x"}, hardcore: "psx"},
 		{firmware: "knulli", want: map[string]string{"psx": "pcsx_rearmed", "gba": "mgba", "snes": "snes9x"}, hardcore: "psx", cheevos: knulliCheevos},
 		{firmware: "knulli", want: map[string]string{"gba": "gpsp", "snes": ""}, files: fstest.MapFS{"userdata/system/knulli.conf": {Data: []byte("gba.core=gpsp\nsnes.core=snes9x_next\n")}}},
+		{firmware: "knulli", want: map[string]string{"nds": "", "genesis": "picodrive"}, files: fstest.MapFS{"usr/share/knulli/configgen/configgen-defaults-arch.yml": {Data: []byte("nds:\n  emulator: advanced_drastic\nmegadrive:\n  core: picodrive\n")}}},
 		{firmware: "rocknix", want: map[string]string{"psx": "pcsx_rearmed", "gba": "mgba", "snes": "snes9x"}, hardcore: "psx", cheevos: rocknixCheevos},
 		{firmware: "rocknix", want: map[string]string{"gba": "gpsp", "psx": "pcsx_rearmed"}, files: fstest.MapFS{"storage/.config/system/configs/system.cfg": {Data: []byte("gba.core=gpsp\npsx.core=pcsx_rearmed32\n")}}},
 		{firmware: "spruce", want: map[string]string{"psx": "pcsx_rearmed", "gba": "", "snes": "mednafen_supafaust"}, hardcore: "psx", cheevos: spruceCheevos},

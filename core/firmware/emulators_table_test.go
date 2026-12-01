@@ -140,30 +140,34 @@ func TestEmulatorHookWins(t *testing.T) {
 	var ok bool
 	var gotFolder string
 	reg := Registry{Emulator: map[string]EmulatorHook{
-		"core": func(h host.Host, vars map[string]string, folder string) (string, bool) {
-			gotFolder = folder
+		"core": func(h host.Host, vars map[string]string, folder, romPath string) (string, bool) {
+			gotFolder = folder + "|" + romPath
 			return id, ok
 		},
 	}}
 	def := emuDef("") + "emulator_hook = \"core\"\n"
 	f := locFirmware(t, def, nil, Overrides{}, reg)
 	id, ok = "snes9x", true
-	if got := f.EmulatorFor("GBA"); got != "snes9x" || gotFolder != "GBA" {
+	if got := f.EmulatorFor("GBA", "/r/x.gba"); got != "snes9x" || gotFolder != "GBA|/r/x.gba" {
 		t.Fatalf("%q %q", got, gotFolder)
 	}
 	id, ok = "", false
-	if got := f.EmulatorFor("GBA"); got != "gpsp" {
+	if got := f.EmulatorFor("GBA", ""); got != "gpsp" {
 		t.Fatalf("%q", got)
 	}
 	id, ok = "snes9x_next", true
-	if got := f.EmulatorFor("GBA"); got != "" {
+	if got := f.EmulatorFor("GBA", ""); got != "" {
 		t.Fatalf("a hook core outside the catalog must be native, got %q", got)
+	}
+	id, ok = "duckstation", true
+	if got := f.EmulatorFor("GBA", ""); got != "" {
+		t.Fatalf("a hook answer naming a standalone layout must be native, got %q", got)
 	}
 }
 
 func TestMergeHooksKeepsEmulatorAndHardcore(t *testing.T) {
 	extra := Registry{
-		Emulator: map[string]EmulatorHook{"e": func(host.Host, map[string]string, string) (string, bool) { return "", false }},
+		Emulator: map[string]EmulatorHook{"e": func(host.Host, map[string]string, string, string) (string, bool) { return "", false }},
 		Hardcore: map[string]HardcoreHook{"h": func(host.Host, map[string]string, string, string) (bool, bool, error) { return false, false, nil }},
 	}
 	m := MergeHooks(Registry{}, extra)

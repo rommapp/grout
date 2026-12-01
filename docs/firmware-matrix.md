@@ -421,7 +421,6 @@ Emulator hook: knulli_core
 | file/CrocoDS | [crocods](https://github.com/MustardOS/internal/blob/2606.0_Andromeda/share/info/manifest/core.json) |
 | file/DOSBox-pure | [dosbox_pure](https://github.com/MustardOS/internal/blob/2606.0_Andromeda/share/info/manifest/core.json) |
 | file/DoubleCherryGB | [DoubleCherryGB](https://github.com/MustardOS/internal/blob/2606.0_Andromeda/share/info/manifest/core.json) |
-| file/DuckStation | [duckstation](https://github.com/MustardOS/internal/blob/2606.0_Andromeda/share/info/manifest/core.json) |
 | file/ECWolf | [ecwolf](https://github.com/MustardOS/internal/blob/2606.0_Andromeda/share/info/manifest/core.json) |
 | file/EasyRPG Player | [easyrpg](https://github.com/MustardOS/internal/blob/2606.0_Andromeda/share/info/manifest/core.json) |
 | file/FB Alpha 2012 | [fbalpha2012](https://github.com/MustardOS/internal/blob/2606.0_Andromeda/share/info/manifest/core.json) |

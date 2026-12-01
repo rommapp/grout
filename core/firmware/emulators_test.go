@@ -26,4 +26,10 @@ func TestKnownEmulatorsDecodes(t *testing.T) {
 	if _, ok := c.LibraryName("ppsspp_standalone"); ok {
 		t.Error("LibraryName(ppsspp_standalone) ok")
 	}
+	if !c.Standalone("duckstation") || c.Standalone("pcsx_rearmed") {
+		t.Errorf("Standalone(duckstation) = %v, Standalone(pcsx_rearmed) = %v", c.Standalone("duckstation"), c.Standalone("pcsx_rearmed"))
+	}
+	if _, ok := c.LibraryName("duckstation"); ok {
+		t.Error("LibraryName(duckstation) ok for a standalone layout")
+	}
 }

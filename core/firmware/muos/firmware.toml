@@ -62,7 +62,6 @@ overrides = { value = "/opt/muos/share/info/config", src = "share/emulator/retro
 "file/CrocoDS" = { value = "crocods", src = "share/info/manifest/core.json" }
 "file/DOSBox-pure" = { value = "dosbox_pure", src = "share/info/manifest/core.json" }
 "file/DoubleCherryGB" = { value = "DoubleCherryGB", src = "share/info/manifest/core.json" }
-"file/DuckStation" = { value = "duckstation", src = "share/info/manifest/core.json" }
 "file/ECWolf" = { value = "ecwolf", src = "share/info/manifest/core.json" }
 "file/EasyRPG Player" = { value = "easyrpg", src = "share/info/manifest/core.json" }
 "file/FB Alpha 2012" = { value = "fbalpha2012", src = "share/info/manifest/core.json" }

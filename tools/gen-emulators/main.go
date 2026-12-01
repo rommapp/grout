@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -49,14 +50,20 @@ func run(check bool, cores, ref, sigilRef, out string) error {
 	if err != nil {
 		return err
 	}
+	readme, err := os.ReadFile(filepath.Join(sigilDir, "docs", "platforms", "README.md"))
+	if err != nil {
+		return err
+	}
+	standalone := standaloneIDs(readme)
 	if check {
-		if !slices.Equal(current.Layouts, layouts) {
+		if !slices.Equal(current.Layouts, layouts) || !slices.Equal(current.StandaloneIDs, standalone) {
 			return fmt.Errorf("%s is stale; run: go run ./tools/gen-emulators -sigil-ref <commit>", out)
 		}
 		return nil
 	}
 	next := current
 	next.Layouts = layouts
+	next.StandaloneIDs = standalone
 	if sigilRef != "" {
 		next.SigilRef = sigilRef
 	}
@@ -126,6 +133,17 @@ func infoValue(data []byte, key string) (string, bool) {
 	return "", false
 }
 
+var standaloneRow = regexp.MustCompile("(?m)^\\| `([a-z0-9_]+)` \\|.*\\| standalone \\|$")
+
+func standaloneIDs(readme []byte) []string {
+	var ids []string
+	for _, m := range standaloneRow.FindAllSubmatch(readme, -1) {
+		ids = append(ids, string(m[1]))
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
 func render(c firmware.Catalog) string {
 	var b strings.Builder
 	b.WriteString("[sigil]\n")
@@ -134,6 +152,10 @@ func render(c firmware.Catalog) string {
 	layouts := slices.Clone(c.Layouts)
 	slices.Sort(layouts)
 	for _, id := range layouts {
+		fmt.Fprintf(&b, "  %s,\n", strconv.Quote(id))
+	}
+	b.WriteString("]\nstandalone = [\n")
+	for _, id := range c.StandaloneIDs {
 		fmt.Fprintf(&b, "  %s,\n", strconv.Quote(id))
 	}
 	b.WriteString("]\n\n[libretro]\n")

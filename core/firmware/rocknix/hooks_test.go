@@ -29,7 +29,7 @@ func TestCoreFromSystemConf(t *testing.T) {
 		{"retroarch emulator keeps core", "gba.emulator=retroarch\ngba.core=gpsp\n", "gba", "gpsp", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := Core(conf(tc.conf), vars, tc.folder)
+			got, ok := Core(conf(tc.conf), vars, tc.folder, "")
 			if got != tc.want || ok != tc.ok {
 				t.Fatalf("Core = %q, %v; want %q, %v", got, ok, tc.want, tc.ok)
 			}
@@ -67,5 +67,25 @@ func TestHardcoreOutsideRomsIsUndecided(t *testing.T) {
 	_, decided, err := Hardcore(conf("global.retroachievements=1\n"), vars, "pcsx_rearmed", "/media/psx/a.cue")
 	if err != nil || decided {
 		t.Fatalf("%v %v", decided, err)
+	}
+}
+
+func TestCorePerGame(t *testing.T) {
+	const rom = "/storage/roms/psx/Crash = #1.cue"
+	for _, tc := range []struct {
+		name, conf, want string
+		ok               bool
+	}{
+		{"game core", "psx.core=pcsx_rearmed\npsx[\"Crash  1.cue\"].core=swanstation\n", "swanstation", true},
+		{"game auto uses system", "psx.core=pcsx_rearmed\npsx[\"Crash  1.cue\"].core=auto\n", "pcsx_rearmed", true},
+		{"game standalone is native", "psx[\"Crash  1.cue\"].emulator=duckstation-sa\n", "", true},
+		{"other game ignored", "psx[\"Other.cue\"].core=swanstation\n", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := Core(conf(tc.conf), vars, "psx", rom)
+			if got != tc.want || ok != tc.ok {
+				t.Fatalf("Core = %q, %v; want %q, %v", got, ok, tc.want, tc.ok)
+			}
+		})
 	}
 }

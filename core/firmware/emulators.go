@@ -12,17 +12,19 @@ import (
 var emulatorCatalog []byte
 
 type Catalog struct {
-	SigilRef     string
-	Layouts      []string
-	LibretroRepo string
-	LibretroRef  string
-	Cores        map[string]string
+	SigilRef      string
+	Layouts       []string
+	StandaloneIDs []string
+	LibretroRepo  string
+	LibretroRef   string
+	Cores         map[string]string
 }
 
 type catalogFile struct {
 	Sigil struct {
-		Ref     string   `toml:"ref"`
-		Layouts []string `toml:"layouts"`
+		Ref        string   `toml:"ref"`
+		Layouts    []string `toml:"layouts"`
+		Standalone []string `toml:"standalone"`
 	} `toml:"sigil"`
 	Libretro struct {
 		Repo  string            `toml:"repo"`
@@ -45,11 +47,12 @@ func DecodeCatalog(data []byte) (Catalog, error) {
 		return Catalog{}, fmt.Errorf("emulators.toml: unknown keys: %v", un)
 	}
 	return Catalog{
-		SigilRef:     f.Sigil.Ref,
-		Layouts:      f.Sigil.Layouts,
-		LibretroRepo: f.Libretro.Repo,
-		LibretroRef:  f.Libretro.Ref,
-		Cores:        f.Libretro.Cores,
+		SigilRef:      f.Sigil.Ref,
+		Layouts:       f.Sigil.Layouts,
+		StandaloneIDs: f.Sigil.Standalone,
+		LibretroRepo:  f.Libretro.Repo,
+		LibretroRef:   f.Libretro.Ref,
+		Cores:         f.Libretro.Cores,
 	}, nil
 }
 
@@ -64,7 +67,14 @@ func (c Catalog) Known(id string) bool {
 	return found
 }
 
+func (c Catalog) Standalone(id string) bool {
+	return slices.Contains(c.StandaloneIDs, id)
+}
+
 func (c Catalog) LibraryName(id string) (string, bool) {
+	if c.Standalone(id) {
+		return "", false
+	}
 	name, ok := c.Cores[id]
 	return name, ok
 }
