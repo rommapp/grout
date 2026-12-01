@@ -1,10 +1,13 @@
 package fakeromm
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,6 +16,7 @@ import (
 	"time"
 
 	"github.com/rommapp/grout/core/romm"
+	"github.com/rommapp/grout/core/savesync"
 )
 
 type Call struct {
@@ -57,6 +61,13 @@ type Server struct {
 	Details         map[int]romm.RomDetail
 	ChannelFiles    map[int]int
 	Assets          map[string][]byte
+	Channels        []romm.Channel
+	Saves           map[int][]byte
+	Held            map[string]map[string]int
+	snapshotsByID   map[int]romm.Snapshot
+	saveNames       map[int]string
+	nextSnapshot    int
+	nextSave        int
 	contentDelay    time.Duration
 	declaredLength  map[int]int
 
@@ -90,13 +101,18 @@ func New(t *testing.T) *Server {
 	f := &Server{
 		Collections: map[romm.CollectionKind][]Collection{},
 		Hidden:      map[int]bool{},
-		pageCounts:  map[int]int{},
-		failAfter:   map[int]int{},
-		failPaths:   map[string]bool{},
-		failOnce:    map[string]int{},
-		pathHooks:   map[string]func(){},
-		version:     "5.0.0",
-		snapshots:   true,
+		Saves:       map[int][]byte{},
+		Held:        map[string]map[string]int{},
+
+		snapshotsByID: map[int]romm.Snapshot{},
+		saveNames:     map[int]string{},
+		pageCounts:    map[int]int{},
+		failAfter:     map[int]int{},
+		failPaths:     map[string]bool{},
+		failOnce:      map[string]int{},
+		pathHooks:     map[string]func(){},
+		version:       "5.0.0",
+		snapshots:     true,
 		deviceInit: romm.DeviceInit{
 			DeviceCode:               "device-code",
 			UserCode:                 "WXYZ-2345",
@@ -321,7 +337,29 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/snapshots/"); ok && r.Method == http.MethodGet {
+		if id, err := strconv.Atoi(rest); err == nil {
+			f.serveSnapshot(w, r, id)
+			return
+		}
+	}
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/saves/"); ok {
+		if idPart, tail, _ := strings.Cut(rest, "/"); tail == "content" {
+			if id, err := strconv.Atoi(idPart); err == nil {
+				f.serveSaveContent(w, r, id)
+				return
+			}
+		}
+	}
 	switch r.URL.Path {
+	case "/api/channels":
+		f.serveChannels(w, q["rom_file_id"])
+	case "/api/snapshots":
+		if r.Method != http.MethodPost {
+			http.NotFound(w, r)
+			return
+		}
+		f.servePush(w, r)
 	case "/api/auth/device/init":
 		f.serveDeviceInit(w, r)
 	case "/api/auth/device/token":
@@ -662,4 +700,205 @@ func (f *Server) serveDetail(w http.ResponseWriter, r *http.Request, id int) {
 		detail.ChannelFileID = &first
 	}
 	writeJSON(w, detail)
+}
+
+func (f *Server) serveChannels(w http.ResponseWriter, romFileIDs []string) {
+	want := map[int]bool{}
+	for _, raw := range romFileIDs {
+		if id, err := strconv.Atoi(raw); err == nil {
+			want[id] = true
+		}
+	}
+	f.mu.Lock()
+	out := []romm.Channel{}
+	for _, c := range f.Channels {
+		if len(want) > 0 && (c.RomFileID == nil || !want[*c.RomFileID]) {
+			continue
+		}
+		out = append(out, c)
+	}
+	f.mu.Unlock()
+	writeJSON(w, out)
+}
+
+func (f *Server) serveSnapshot(w http.ResponseWriter, r *http.Request, id int) {
+	q := r.URL.Query()
+	f.mu.Lock()
+	snap, found := f.snapshotsByID[id]
+	if !found {
+		for _, c := range f.Channels {
+			if c.Current != nil && c.Current.ID == id {
+				snap, found = *c.Current, true
+				break
+			}
+		}
+	}
+	if found && q.Get("hold") == "true" && snap.ChannelID != nil {
+		device := q.Get("device_id")
+		if f.Held[device] == nil {
+			f.Held[device] = map[string]int{}
+		}
+		f.Held[device][*snap.ChannelID] = id
+	}
+	f.mu.Unlock()
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	writeJSON(w, snap)
+}
+
+func (f *Server) serveSaveContent(w http.ResponseWriter, r *http.Request, id int) {
+	f.mu.Lock()
+	data, found := f.Saves[id]
+	f.mu.Unlock()
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	_, _ = w.Write(data)
+}
+
+func writeStatusJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (f *Server) servePush(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		http.Error(w, "bad body", http.StatusUnprocessableEntity)
+		return
+	}
+	var m romm.Manifest
+	if err := json.Unmarshal([]byte(r.FormValue("manifest")), &m); err != nil || m.Save == nil {
+		http.Error(w, "bad manifest", http.StatusUnprocessableEntity)
+		return
+	}
+	var part []byte
+	var partName string
+	if file, header, err := r.FormFile("save"); err == nil {
+		part, err = io.ReadAll(file)
+		file.Close()
+		if err != nil {
+			http.Error(w, "bad part", http.StatusUnprocessableEntity)
+			return
+		}
+		partName = header.Filename
+	}
+	deviceID := r.URL.Query().Get("device_id")
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	idx := -1
+	for i, c := range f.Channels {
+		if c.ID == m.ChannelID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 && m.Label == "" {
+		writeStatusJSON(w, http.StatusNotFound, map[string]string{"detail": "Channel not found"})
+		return
+	}
+	var ch romm.Channel
+	if idx >= 0 {
+		ch = f.Channels[idx]
+	}
+	current := ch.Current
+
+	if current != nil && !sameID(m.ExpectedCurrentID, current.ID) {
+		branch := f.newSnapshot(m, deviceID, partName, part, romm.KindBranch, ch.ID, &current.ID)
+		if branch == nil {
+			writeStatusJSON(w, http.StatusBadRequest, map[string]any{"missing": []string{"save"}})
+			return
+		}
+		writeStatusJSON(w, http.StatusConflict, map[string]any{"current": current, "branch": branch, "reason": romm.ReasonMoved})
+		return
+	}
+	if current != nil && current.IsHardcore && !m.IsHardcore && !m.ApproveHardcoreDowngrade {
+		writeStatusJSON(w, http.StatusConflict, map[string]any{"hardcore_downgrade": true})
+		return
+	}
+	if current != nil && current.Save != nil && current.Save.ContentHash == m.Save.Hash && current.IsHardcore == m.IsHardcore {
+		writeStatusJSON(w, http.StatusOK, current)
+		return
+	}
+	var parent *int
+	if current != nil {
+		parent = &current.ID
+	}
+	snap := f.newSnapshot(m, deviceID, partName, part, romm.KindChannel, m.ChannelID, parent)
+	if snap == nil {
+		writeStatusJSON(w, http.StatusBadRequest, map[string]any{"missing": []string{"save"}})
+		return
+	}
+	now := time.Now().UTC()
+	if idx < 0 {
+		rf := m.RomFileID
+		ch = romm.Channel{ID: m.ChannelID, Label: m.Label, IsOwn: true, RomFileID: &rf, CreatedAt: now}
+	}
+	ch.IsHardcore = m.IsHardcore
+	ch.UpdatedAt = now
+	ch.CurrentSnapshotID = &snap.ID
+	ch.Current = snap
+	if idx < 0 {
+		f.Channels = append(f.Channels, ch)
+	} else {
+		f.Channels[idx] = ch
+	}
+	writeStatusJSON(w, http.StatusCreated, snap)
+}
+
+func sameID(expected *int, current int) bool {
+	return expected != nil && *expected == current
+}
+
+func (f *Server) newSnapshot(m romm.Manifest, deviceID, partName string, part []byte, kind romm.SnapshotKind, channelID string, parent *int) *romm.Snapshot {
+	var save romm.SnapshotSave
+	if part != nil {
+		hashes, err := savesync.HashBlob(bytes.NewReader(part), int64(len(part)))
+		if err != nil {
+			return nil
+		}
+		f.nextSave++
+		f.Saves[f.nextSave] = part
+		f.saveNames[f.nextSave] = partName
+		save = romm.SnapshotSave{ID: f.nextSave, FileName: partName, FileSizeBytes: int64(len(part)), ContentHash: hashes.Content, IdentityHash: hashes.Identity}
+	} else {
+		found := false
+		for id, data := range f.Saves {
+			hashes, err := savesync.HashBlob(bytes.NewReader(data), int64(len(data)))
+			if err == nil && hashes.Content == m.Save.Hash {
+				save = romm.SnapshotSave{ID: id, FileName: f.saveNames[id], FileSizeBytes: int64(len(data)), ContentHash: hashes.Content, IdentityHash: hashes.Identity}
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil
+		}
+	}
+	save.Shape = m.Save.Shape
+	save.Format = m.Save.Format
+	save.Emulator = m.Emulator
+	save.Core = m.Core
+	save.DownloadPath = fmt.Sprintf("/api/saves/%d/content?name=%s", save.ID, url.QueryEscape(save.FileName))
+	f.nextSnapshot++
+	snap := romm.Snapshot{
+		ID:               f.nextSnapshot,
+		Digest:           save.ContentHash,
+		Kind:             kind,
+		ParentSnapshotID: parent,
+		ChannelID:        &channelID,
+		Device:           &romm.SnapshotDevice{ID: &deviceID, IsOwn: true},
+		IsHardcore:       m.IsHardcore,
+		CreatedAt:        time.Now().UTC(),
+		Save:             &save,
+	}
+	f.snapshotsByID[snap.ID] = snap
+	return &snap
 }

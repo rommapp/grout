@@ -1,7 +1,10 @@
 package fakeromm
 
 import (
+	"bytes"
 	"context"
+	"crypto/md5"
+	"encoding/hex"
 	"io"
 	"net/url"
 	"reflect"
@@ -196,5 +199,186 @@ func TestFakeServerServesAssets(t *testing.T) {
 	}
 	if _, err := f.Client.Download(context.Background(), "/assets/romm/resources/none.png", nil); !romm.IsNotFound(err) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func pushPart(name string, data []byte) *romm.PushPart {
+	return &romm.PushPart{FileName: name, Open: func() (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(data)), nil
+	}}
+}
+
+func saveManifest(channel string, data []byte, hardcore bool) romm.Manifest {
+	sum := md5.Sum(data)
+	return romm.Manifest{
+		RomFileID:  42,
+		ChannelID:  channel,
+		Label:      "main",
+		Save:       &romm.ManifestSave{Hash: hex.EncodeToString(sum[:]), Shape: romm.ShapeSingle, Format: romm.FormatNative},
+		IsHardcore: hardcore,
+		Emulator:   "emu",
+		Core:       "core",
+	}
+}
+
+func TestFakePushCreatesChannel(t *testing.T) {
+	f := New(t)
+	ctx := context.Background()
+	data := []byte("save one")
+	res, err := f.Client.Push(ctx, "dev", saveManifest("c1", data, false), pushPart("a.srm", data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Kind != romm.PushWritten || res.Snapshot.ID != 1 || res.Snapshot.Save.ID != 1 {
+		t.Fatalf("res = %+v", res)
+	}
+	if res.Snapshot.Save.DownloadPath != "/api/saves/1/content?name=a.srm" {
+		t.Fatalf("download path = %q", res.Snapshot.Save.DownloadPath)
+	}
+	chans, err := f.Client.Channels(ctx, "dev", []int{42})
+	if err != nil || len(chans) != 1 {
+		t.Fatalf("channels = %+v err = %v", chans, err)
+	}
+	c := chans[0]
+	if c.ID != "c1" || !c.IsOwn || c.RomFileID == nil || *c.RomFileID != 42 || c.CurrentSnapshotID == nil || *c.CurrentSnapshotID != 1 || c.Current == nil || c.Current.ID != 1 {
+		t.Fatalf("channel = %+v", c)
+	}
+	other, err := f.Client.Channels(ctx, "dev", []int{7})
+	if err != nil || len(other) != 0 {
+		t.Fatalf("other = %+v err = %v", other, err)
+	}
+}
+
+func TestFakePushMissingThenPart(t *testing.T) {
+	f := New(t)
+	ctx := context.Background()
+	data := []byte("save one")
+	m := saveManifest("c1", data, false)
+	res, err := f.Client.Push(ctx, "dev", m, nil)
+	if err != nil || res.Kind != romm.PushMissing || !reflect.DeepEqual(res.Missing, []string{"save"}) {
+		t.Fatalf("res = %+v err = %v", res, err)
+	}
+	res, err = f.Client.Push(ctx, "dev", m, pushPart("a.srm", data))
+	if err != nil || res.Kind != romm.PushWritten {
+		t.Fatalf("res = %+v err = %v", res, err)
+	}
+	next := []byte("save two")
+	m2 := saveManifest("c1", next, false)
+	id := res.Snapshot.ID
+	m2.ExpectedCurrentID = &id
+	res, err = f.Client.Push(ctx, "dev", m2, pushPart("a.srm", next))
+	if err != nil || res.Kind != romm.PushWritten || res.Snapshot.ID != 2 || res.Snapshot.Save.ID != 2 {
+		t.Fatalf("res = %+v err = %v", res, err)
+	}
+	back := saveManifest("c1", data, false)
+	id = res.Snapshot.ID
+	back.ExpectedCurrentID = &id
+	res, err = f.Client.Push(ctx, "dev", back, nil)
+	if err != nil || res.Kind != romm.PushWritten || res.Snapshot.ID != 3 || res.Snapshot.Save.ContentHash != m.Save.Hash {
+		t.Fatalf("res = %+v err = %v", res, err)
+	}
+}
+
+func TestFakePushUnchanged(t *testing.T) {
+	f := New(t)
+	ctx := context.Background()
+	data := []byte("save one")
+	m := saveManifest("c1", data, false)
+	first, err := f.Client.Push(ctx, "dev", m, pushPart("a.srm", data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := first.Snapshot.ID
+	m.ExpectedCurrentID = &id
+	for _, part := range []*romm.PushPart{nil, pushPart("a.srm", data)} {
+		res, err := f.Client.Push(ctx, "dev", m, part)
+		if err != nil || res.Kind != romm.PushUnchanged || res.Snapshot.ID != id {
+			t.Fatalf("res = %+v err = %v", res, err)
+		}
+	}
+	hc := m
+	hc.IsHardcore = true
+	res, err := f.Client.Push(ctx, "dev", hc, nil)
+	if err != nil || res.Kind != romm.PushWritten || res.Snapshot.ID != 2 || !res.Snapshot.IsHardcore {
+		t.Fatalf("res = %+v err = %v", res, err)
+	}
+}
+
+func TestFakePushMoved(t *testing.T) {
+	f := New(t)
+	ctx := context.Background()
+	data := []byte("save one")
+	first, err := f.Client.Push(ctx, "dev", saveManifest("c1", data, false), pushPart("a.srm", data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := []byte("stale")
+	m := saveManifest("c1", stale, false)
+	wrong := 99
+	m.ExpectedCurrentID = &wrong
+	res, err := f.Client.Push(ctx, "dev", m, pushPart("a.srm", stale))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Kind != romm.PushMoved || res.Reason != romm.ReasonMoved || res.Current.ID != first.Snapshot.ID || res.Snapshot.ID != 2 || res.Snapshot.Kind != romm.KindBranch {
+		t.Fatalf("res = %+v", res)
+	}
+	chans, _ := f.Client.Channels(ctx, "dev", []int{42})
+	if *chans[0].CurrentSnapshotID != first.Snapshot.ID {
+		t.Fatalf("current moved: %+v", chans[0])
+	}
+}
+
+func TestFakePushHardcoreDowngrade(t *testing.T) {
+	f := New(t)
+	ctx := context.Background()
+	data := []byte("save one")
+	first, err := f.Client.Push(ctx, "dev", saveManifest("c1", data, true), pushPart("a.srm", data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := []byte("save two")
+	m := saveManifest("c1", next, false)
+	id := first.Snapshot.ID
+	m.ExpectedCurrentID = &id
+	res, err := f.Client.Push(ctx, "dev", m, pushPart("a.srm", next))
+	if err != nil || res.Kind != romm.PushHardcoreDowngrade {
+		t.Fatalf("res = %+v err = %v", res, err)
+	}
+	m.ApproveHardcoreDowngrade = true
+	res, err = f.Client.Push(ctx, "dev", m, pushPart("a.srm", next))
+	if err != nil || res.Kind != romm.PushWritten || res.Snapshot.IsHardcore {
+		t.Fatalf("res = %+v err = %v", res, err)
+	}
+}
+
+func TestFakeHoldAndDownload(t *testing.T) {
+	f := New(t)
+	ctx := context.Background()
+	data := []byte("save one")
+	first, err := f.Client.Push(ctx, "dev", saveManifest("c1", data, false), pushPart("a.srm", data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := f.Client.Hold(ctx, "dev2", first.Snapshot.ID)
+	if err != nil || snap.ID != first.Snapshot.ID {
+		t.Fatalf("snap = %+v err = %v", snap, err)
+	}
+	f.Mutate(func() {
+		if f.Held["dev2"]["c1"] != first.Snapshot.ID {
+			t.Errorf("held = %+v", f.Held)
+		}
+	})
+	body, err := f.Client.DownloadSave(ctx, *snap.Save)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer body.Close()
+	got, err := io.ReadAll(body)
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("got = %q err = %v", got, err)
+	}
+	if _, err := f.Client.Hold(ctx, "dev2", 99); err == nil {
+		t.Fatal("expected error for unknown snapshot")
 	}
 }
