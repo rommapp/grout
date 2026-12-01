@@ -360,6 +360,12 @@ Emulator hook: knulli_core
 | zx81 | [81](https://github.com/knulli-cfw/knulli-linux/blob/20260511/package/system/knulli-configgen/configs/configgen-defaults.yml) |
 | zxspectrum | [fuse](https://github.com/knulli-cfw/knulli-linux/blob/20260511/package/system/knulli-configgen/configs/configgen-defaults.yml) |
 
+Save roots:
+
+| Platform | Emulator | Save root |
+| --- | --- | --- |
+| dc | flycast | [{bios}/dc](https://github.com/knulli-cfw/knulli-linux/blob/20260511/package/system/knulli-configgen/configgen/configgen/generators/libretro/libretroRetroarchCustom.py) |
+
 ### Leaf
 
 | Folder | Emulator |
@@ -394,6 +400,12 @@ Emulator hook: knulli_core
 | fake-08 | [fake08](https://github.com/Utility-Muffin-Research-Kitchen/Leaf/blob/v0.14.0/config/retroarch/mlp1/systems.json) |
 | gpSP | [gpsp](https://github.com/Utility-Muffin-Research-Kitchen/Leaf/blob/v0.14.0/config/retroarch/mlp1/systems.json) |
 | mGBA | [mgba](https://github.com/Utility-Muffin-Research-Kitchen/Leaf/blob/v0.14.0/config/retroarch/mlp1/systems.json) |
+
+Save roots:
+
+| Platform | Emulator | Save root |
+| --- | --- | --- |
+| dc | flycast | [{bios}/dc](https://github.com/Utility-Muffin-Research-Kitchen/Jawaka/blob/1a572852717babfde74038a6986c2fe6e4875590/internal/platform/paths.c) |
 
 ### muOS
 
@@ -528,6 +540,12 @@ Emulator hook: knulli_core
 | file/uzem | [uzem](https://github.com/MustardOS/internal/blob/2606.0_Andromeda/share/info/manifest/core.json) |
 | file/vecx | [vecx](https://github.com/MustardOS/internal/blob/2606.0_Andromeda/share/info/manifest/core.json) |
 | file/x1 | [x1](https://github.com/MustardOS/internal/blob/2606.0_Andromeda/share/info/manifest/core.json) |
+
+Save roots:
+
+| Platform | Emulator | Save root |
+| --- | --- | --- |
+| dc | flycast | [{bios}/dc](https://github.com/MustardOS/internal/blob/2606.0_Andromeda/share/emulator/retroarch/retroarch.default.cfg) |
 
 ### Onion
 
@@ -739,5 +757,11 @@ Emulator hook: rocknix_core
 | gpSP | [gpsp](https://github.com/spruceUI/spruceOS/blob/v4.6.0/Emu/GBA/config.json) |
 | mGBA | [mgba](https://github.com/spruceUI/spruceOS/blob/v4.6.0/Emu/GB/config.json) |
 | vecx | [vecx](https://github.com/spruceUI/spruceOS/blob/v4.6.0/Emu/VECTREX/config.json) |
+
+Save roots:
+
+| Platform | Emulator | Save root |
+| --- | --- | --- |
+| dc | flycast | [{bios}/dc](https://github.com/spruceUI/spruceOS/blob/v4.6.0/RetroArch/platform/retroarch-MiyooMini.cfg.bak) |
 
 Native only: NextUI.

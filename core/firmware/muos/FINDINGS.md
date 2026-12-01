@@ -68,3 +68,9 @@ Pinned upstream: github.com/MustardOS/internal 2606.0_Andromeda (db2a3bd08b71832
 - retroarch: verified unchanged. No core_options: retroarch.default.cfg sets global_core_options = "false" (line 180), so options are per-core .opt files under the overrides directory.
 - retroarch hardcore: the cfg holds the effective cheevos keys. script/var/retro.sh appends /opt/muos/share/info/config/retroarch.cheevos.cfg with --appendconfig when it exists; share/application/RetroArch/mux_launch.sh writes it as a copy of the cfg's cheevos_* lines when the standalone RetroArch app exits. Grout reads only the cfg, so a stale snapshot that disagrees with the cfg is missed.
 - emulators.file/DuckStation: native. muOS runs duckstation_libretro (memory cards in the RetroArch save folder, option key duckstation_MemoryCards.Card1Type, share/info/config/DuckStation/DuckStation.opt), but sigil's duckstation id is the standalone layout with a memcards/ subfolder (docs/platforms/README.md, psx.md). The catalog now marks sigil's standalone ids, and a hook answer naming one is native.
+
+## Flycast save root (plan 6)
+
+- Flycast keeps Dreamcast VMUs in `<system_directory>/dc` (flycast v2.5, shell/libretro/libretro.cpp lines 2087-2091), so `[emulators.save_roots.dc] flycast = {bios}/dc`, which resolves to `/run/muos/storage/bios/dc`.
+- share/emulator/retroarch/retroarch.default.cfg line 3151 sets `system_directory = "/run/muos/storage/bios"`; retro.sh line 72 copies it to the live config when that file is missing.
+- The root applies to the `dc` platform only: the `naomi` row's `file/Flycast` folder keeps the save folder, where Flycast writes arcade flash (`<save dir>/reicast`). On `dc` the native Flycast VL folder still comes first. Turning on `reicast_per_content_vmus` moves VMUs to the save folder, which the root then misses.

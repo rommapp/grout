@@ -38,3 +38,9 @@ Pinned upstream: github.com/Utility-Muffin-Research-Kitchen/Leaf v0.14.0 (897cd1
 - retroarch: config, overrides and hardcore_keys cite Jawaka at 1a572852 (owner accepted Jawaka as a source, 2026-11-30). No core_options: no Jawaka line moves the global core options file.
 - retroarch.hardcore_keys: ["cheevos_hardcore_mode_enable"]. Jawaka decides hardcore from that key alone in the shared cfg (jw_retroarch_shared_hardcore_enabled, paths.c lines 3315-3333). cheevos_enable is a protected key written only into the per-launch session cfg when jawakad has a signed-in account (lines 2929-2947), so no file Grout can read says whether achievements are on. A user with hardcore mode on but no account gets saves marked hardcore (owner chose this, 2026-12-01).
 - retroarch.hardcore_keys, differences from Jawaka: Jawaka takes the first occurrence of the key and treats an unreadable cfg as hardcore; Grout takes the last and returns the read error. The offline proxy forces hardcore off in the session cfg only (lines 3081-3085), which a cfg reader does not see.
+
+## Flycast save root (plan 6)
+
+- Flycast keeps Dreamcast VMUs in `<system_directory>/dc` (flycast v2.5, shell/libretro/libretro.cpp lines 2087-2091), so `[emulators.save_roots.dc] flycast = {bios}/dc`, which resolves to `/mnt/sdcard/BIOS/dc` on the mock card.
+- Jawaka 1a57285, internal/platform/paths.c: line 283 sets the system folder from `BIOS_PATH`, else `<content root>/BIOS`; line 2722 writes it as `system_directory` on every launch, and line 450 lists it among the protected keys a user config cannot override. A Leaf release sets `BIOS_PATH` to the primary card's `BIOS` (Leaf v0.14.0 scripts/validate-leaf-release.py lines 43 and 57).
+- The root applies to the `dc` platform only. Turning on the core option `reicast_per_content_vmus` moves VMUs to the save folder, which the root then misses.

@@ -34,3 +34,9 @@ Pinned upstream: github.com/spruceUI/spruceOS v4.6.0 (dfc2148725348419b1595e518c
 - retroarch.config: hook spruce_retroarch_config. It returns {card}/Saves/ra-configs/retroarch-$PLATFORM.cfg, or -$PLATFORM_PARENT.cfg when only that exists (helperFunctions.sh platform_path lines 130-139, ensure_ra_config_path lines 196-205; ra_functions.sh line 333 passes it with --config). PLATFORM comes from Spruce's environment, which scripts/launch.sh passes through.
 - retroarch.overrides: {card}/RetroArch/.retroarch/config, from rgui_config_directory "./.retroarch/config" with RetroArch run from /mnt/SDCARD/RetroArch (ra_functions.sh lines 29, 311, 349). No core_options: global_core_options is "false" in every seed.
 - retroarch.hardcore_hook spruce_retroarch: reads {card}/Saves/spruce/spruce-config.json menuOptions."RetroAchievements Settings".modeToggle.selected (ra_functions.sh lines 61-120). Hardcore is hardcore unless enableOfflineProxy.selected is "True"; Casual, Softcore and Disabled are softcore; Manual, a missing file or any other value falls back to the cfg keys.
+
+## Flycast save root (plan 6)
+
+- Flycast keeps Dreamcast VMUs in `<system_directory>/dc` (flycast v2.5, shell/libretro/libretro.cpp lines 2087-2091), so `[emulators.save_roots.dc] flycast = {bios}/dc`, which resolves to `/mnt/SDCARD/BIOS/dc`.
+- RetroArch/platform/retroarch-MiyooMini.cfg.bak line 3118 (and retroarch-A30.cfg.bak line 3277, and every platform seed) sets `system_directory` to `/mnt/SDCARD/BIOS`; ra_functions.sh only appends overlays (line 248) and passes the platform config (line 333).
+- The root applies to the `dc` platform only: the `arcade` row's `Flycast` folder keeps the save folder, where Flycast writes NAOMI and Atomiswave flash (`<save dir>/reicast`). Turning on `reicast_per_content_vmus` moves VMUs to the save folder, which the root then misses.
