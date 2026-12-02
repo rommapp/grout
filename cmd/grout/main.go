@@ -28,8 +28,6 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "grout:", err)
 		return int(cli.ExitUsage)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	fw, err := firmware.Active(os.Getenv)
 	if err != nil {
 		fw = ""
@@ -41,8 +39,10 @@ func run() int {
 		}
 	}
 	if len(os.Args) < 2 {
-		return runUI(ctx, dir, fw, environ)
+		return runUI(context.Background(), dir, fw, environ)
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	return int(cli.Run(ctx, cli.Env{Dir: dir, Stdout: os.Stdout, Stderr: os.Stderr, Firmware: fw, Environ: environ, Client: api.ClientSpec{Name: "grout", Version: version.Version}}, os.Args[1:]))
 }
 
