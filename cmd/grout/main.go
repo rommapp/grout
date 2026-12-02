@@ -8,9 +8,11 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/api"
 	"github.com/rommapp/grout/cli"
 	"github.com/rommapp/grout/core/firmware"
+	"github.com/rommapp/grout/ui"
 	"github.com/rommapp/grout/version"
 
 	_ "github.com/BrandonKowalski/certifiable"
@@ -26,10 +28,6 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "grout:", err)
 		return int(cli.ExitUsage)
 	}
-	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "grout v3: no front end yet")
-		return 1
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	fw, err := firmware.Active(os.Getenv)
@@ -42,5 +40,32 @@ func run() int {
 			environ[k] = v
 		}
 	}
+	if len(os.Args) < 2 {
+		return runUI(ctx, dir, fw, environ)
+	}
 	return int(cli.Run(ctx, cli.Env{Dir: dir, Stdout: os.Stdout, Stderr: os.Stderr, Firmware: fw, Environ: environ, Client: api.ClientSpec{Name: "grout", Version: version.Version}}, os.Args[1:]))
+}
+
+func runUI(ctx context.Context, dir, fw string, environ map[string]string) int {
+	if fw == "" {
+		fmt.Fprintln(os.Stderr, "grout: unknown firmware")
+		return 1
+	}
+	g, err := grout.Open(ctx, grout.Options{
+		DataDir:    dir,
+		FirmwareID: fw,
+		Env:        environ,
+		Client:     grout.Client{Name: "grout", Version: version.Version},
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "grout:", err)
+		return 1
+	}
+	err = ui.Run(ctx, g)
+	g.Close()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "grout:", err)
+		return 1
+	}
+	return 0
 }
