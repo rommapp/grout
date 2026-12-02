@@ -10,6 +10,7 @@ require (
 	github.com/bodgit/sevenzip v1.6.5
 	github.com/holoplot/go-evdev v0.0.0-20260909133534-d873ed210bda
 	github.com/nicksnyder/go-i18n/v2 v2.6.1
+	github.com/piglig/go-qr v1.1.0
 	github.com/rommforge/argosy-sigil/bindings/go v1.0.0
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/image v0.47.0

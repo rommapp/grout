@@ -55,9 +55,15 @@ const (
 )
 
 type Outcome struct {
-	Kind    OutcomeKind
-	Startup grout.Startup
-	Err     error
+	Kind       OutcomeKind
+	Startup    grout.Startup
+	Err        error
+	DeviceName string
+}
+
+func outcomeOf(input any) Outcome {
+	o, _ := input.(Outcome)
+	return o
 }
 
 func outcomeForStartup(s grout.StartupState) OutcomeKind {

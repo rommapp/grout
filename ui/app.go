@@ -1,0 +1,116 @@
+package ui
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+
+	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/i18n"
+	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/router"
+	"github.com/rommapp/grout"
+	"github.com/rommapp/grout/core/firmware"
+	"github.com/rommapp/grout/resources"
+)
+
+const inputMappingFile = "input_mapping.json"
+
+type screens struct {
+	ctx context.Context
+	g   *grout.Grout
+}
+
+func Run(ctx context.Context, g *grout.Grout) error {
+	if err := initI18n(); err != nil {
+		return err
+	}
+	setupInputMapping(g.Firmware())
+	gaba.Init(gabaOptions(g.Firmware(), g.Settings().SwapFaceButtons))
+	defer gaba.Close()
+	s := &screens{ctx: ctx, g: g}
+	r := router.New().OnTransition(newTable().transition)
+	for screen, fn := range s.funcs() {
+		r.Register(screen, fn)
+	}
+	return r.Run(ScreenSplash, Outcome{})
+}
+
+func (s *screens) funcs() map[Screen]router.ScreenFunc {
+	return map[Screen]router.ScreenFunc{
+		ScreenSplash:         s.splash,
+		ScreenServerForm:     s.serverForm,
+		ScreenSignIn:         s.signIn,
+		ScreenPairing:        s.pairing,
+		ScreenCodeEntry:      s.codeEntry,
+		ScreenRegistering:    s.registering,
+		ScreenRegisterFailed: s.registerFailed,
+		ScreenUnreachable:    s.unreachable,
+		ScreenTooOld:         s.tooOld,
+		ScreenHome:           s.home,
+		ScreenSignOutConfirm: s.signOutConfirm,
+	}
+}
+
+func initI18n() error {
+	files, err := resources.GetLocaleMessageFiles()
+	if err != nil {
+		return err
+	}
+	return i18n.InitI18NFromBytes(files)
+}
+
+func setupInputMapping(fw *firmware.Firmware) {
+	if cwd, err := os.Getwd(); err == nil {
+		path := filepath.Join(cwd, inputMappingFile)
+		if _, err := os.Stat(path); err == nil {
+			os.Setenv("INPUT_MAPPING_PATH", path)
+			return
+		}
+	}
+	mapping, err := fw.InputMapping()
+	if err != nil {
+		gaba.GetLogger().Error("unable to read the input mapping", "error", err)
+		return
+	}
+	if mapping != nil {
+		gaba.SetInputMappingBytes(mapping)
+	}
+}
+
+func (s *screens) hostURL() string {
+	cfg := s.g.Settings()
+	if len(cfg.Hosts) == 0 {
+		return ""
+	}
+	return cfg.Hosts[0].URL()
+}
+
+func (s *screens) deviceName(o Outcome) string {
+	if o.DeviceName != "" {
+		return o.DeviceName
+	}
+	return s.g.DefaultDeviceName()
+}
+
+func (s *screens) stopped() bool {
+	return s.ctx.Err() != nil
+}
+
+func showMessage(message string) {
+	_, _ = gaba.ConfirmationMessage(message, []gaba.FooterHelpItem{footerContinue()}, gaba.MessageOptions{})
+}
+
+func footerItem(button, id, fallback string) gaba.FooterHelpItem {
+	return gaba.FooterHelpItem{ButtonName: button, HelpText: localize(id, fallback)}
+}
+
+func footerContinue() gaba.FooterHelpItem { return footerItem("A", "button_continue", "Continue") }
+func footerSelect() gaba.FooterHelpItem   { return footerItem("A", "button_select", "Select") }
+func footerBack() gaba.FooterHelpItem     { return footerItem("B", "button_back", "Back") }
+func footerCancel() gaba.FooterHelpItem   { return footerItem("B", "button_cancel", "Cancel") }
+func footerQuit() gaba.FooterHelpItem     { return footerItem("B", "button_quit", "Quit") }
+
+func footerCycle() gaba.FooterHelpItem {
+	return footerItem(icons.LeftRight, "button_cycle", "Cycle")
+}
