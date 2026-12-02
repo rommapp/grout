@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/router"
@@ -121,13 +122,18 @@ func TestBackWithEmptyStackExits(t *testing.T) {
 func TestBackReturnsToPushedScreen(t *testing.T) {
 	tbl := newTable()
 	stack := router.NewStack()
+	tbl.transition(ScreenSplash, Outcome{Kind: OutcomeUnreachable, Err: errors.New("x")}, stack)
 	next, _ := tbl.transition(ScreenUnreachable, Outcome{Kind: OutcomeChangeServer}, stack)
 	if next != ScreenServerForm || stack.Len() != 1 || stack.Peek().Screen != ScreenUnreachable {
 		t.Fatalf("next = %d, stack len = %d", next, stack.Len())
 	}
-	back, _ := tbl.transition(ScreenServerForm, Outcome{Kind: OutcomeCancelled}, stack)
+	pushed := stack.Peek().Input
+	back, in := tbl.transition(ScreenServerForm, Outcome{Kind: OutcomeCancelled}, stack)
 	if back != ScreenUnreachable || !stack.IsEmpty() {
 		t.Errorf("back = %d, empty = %v", back, stack.IsEmpty())
+	}
+	if in != pushed || in == nil {
+		t.Errorf("input = %v, want %v", in, pushed)
 	}
 }
 
@@ -145,6 +151,98 @@ func TestTransientScreensAreNotPushed(t *testing.T) {
 	stack := router.NewStack()
 	newTable().transition(ScreenSplash, Outcome{Kind: OutcomeSignedOut}, stack)
 	if !stack.IsEmpty() {
+		t.Errorf("stack len = %d, want 0", stack.Len())
+	}
+}
+
+func step(t *testing.T, tbl *table, stack *router.Stack, from Screen, kind OutcomeKind, want Screen) any {
+	t.Helper()
+	next, in := tbl.transition(from, Outcome{Kind: kind}, stack)
+	if next != want {
+		t.Fatalf("%d + %s = %d, want %d", from, kind, next, want)
+	}
+	return in
+}
+
+func reachSignIn(t *testing.T, tbl *table, stack *router.Stack) {
+	t.Helper()
+	step(t, tbl, stack, ScreenSplash, OutcomeNoServer, ScreenServerForm)
+	step(t, tbl, stack, ScreenServerForm, OutcomeSaved, ScreenSplash)
+	step(t, tbl, stack, ScreenSplash, OutcomeSignedOut, ScreenSignIn)
+}
+
+func TestFirstLaunchCancelWalksBack(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	reachSignIn(t, tbl, stack)
+	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
+	step(t, tbl, stack, ScreenServerForm, OutcomeCancelled, router.ScreenExit)
+}
+
+func TestCancelAfterFailedPairingLeavesSignIn(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	reachSignIn(t, tbl, stack)
+	step(t, tbl, stack, ScreenSignIn, OutcomePair, ScreenPairing)
+	step(t, tbl, stack, ScreenPairing, OutcomeFailed, ScreenSignIn)
+	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
+}
+
+func TestCancelAfterCodeEntryLeavesSignIn(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	reachSignIn(t, tbl, stack)
+	step(t, tbl, stack, ScreenSignIn, OutcomeCode, ScreenCodeEntry)
+	step(t, tbl, stack, ScreenCodeEntry, OutcomeCancelled, ScreenSignIn)
+	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
+}
+
+func TestCodeRetryDoesNotGrowStack(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	reachSignIn(t, tbl, stack)
+	step(t, tbl, stack, ScreenSignIn, OutcomeCode, ScreenCodeEntry)
+	before := stack.Len()
+	for i := 0; i < 3; i++ {
+		step(t, tbl, stack, ScreenCodeEntry, OutcomeRetry, ScreenCodeEntry)
+	}
+	if stack.Len() != before {
+		t.Errorf("stack len = %d, want %d", stack.Len(), before)
+	}
+}
+
+func TestUnreachableRetryLoopDoesNotGrowStack(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	for i := 0; i < 3; i++ {
+		step(t, tbl, stack, ScreenSplash, OutcomeUnreachable, ScreenUnreachable)
+		step(t, tbl, stack, ScreenUnreachable, OutcomeRetry, ScreenSplash)
+	}
+	if stack.Len() != 0 {
+		t.Fatalf("stack len = %d, want 0", stack.Len())
+	}
+	step(t, tbl, stack, ScreenSplash, OutcomeSignedOut, ScreenSignIn)
+	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, router.ScreenExit)
+}
+
+func TestBackRestoresInput(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	e1 := errors.New("e1")
+	next, in := tbl.transition(ScreenSplash, Outcome{Kind: OutcomeUnreachable, Err: e1}, stack)
+	if next != ScreenUnreachable {
+		t.Fatalf("next = %d", next)
+	}
+	step(t, tbl, stack, ScreenUnreachable, OutcomeChangeServer, ScreenServerForm)
+	next, back := tbl.transition(ScreenServerForm, Outcome{Kind: OutcomeCancelled}, stack)
+	if next != ScreenUnreachable {
+		t.Fatalf("next = %d", next)
+	}
+	if back != in {
+		t.Errorf("input = %v, want %v", back, in)
+	}
+}
+
+func TestSignOutCancelReturnsHome(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenHome)
+	step(t, tbl, stack, ScreenHome, OutcomeSignOut, ScreenSignOutConfirm)
+	step(t, tbl, stack, ScreenSignOutConfirm, OutcomeCancelled, ScreenHome)
+	if stack.Len() != 0 {
 		t.Errorf("stack len = %d, want 0", stack.Len())
 	}
 }

@@ -56,7 +56,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeCancelled: to(ScreenSignIn),
 		},
 		ScreenUnreachable: {
-			OutcomeRetry:        to(ScreenSplash),
+			OutcomeRetry:        {next: ScreenSplash, clear: true},
 			OutcomeChangeServer: to(ScreenServerForm),
 			OutcomeQuit:         exit,
 		},
@@ -85,10 +85,11 @@ func isTransient(s Screen) bool {
 type table struct {
 	routes  map[Screen]map[OutcomeKind]route
 	unknown func(from Screen, kind OutcomeKind)
+	last    map[Screen]any
 }
 
 func newTable() *table {
-	return &table{routes: routes()}
+	return &table{routes: routes(), last: map[Screen]any{}}
 }
 
 func (t *table) transition(from Screen, result any, stack *router.Stack) (Screen, any) {
@@ -108,14 +109,33 @@ func (t *table) transition(from Screen, result any, stack *router.Stack) (Screen
 		if entry == nil {
 			return router.ScreenExit, nil
 		}
+		t.last[entry.Screen] = entry.Input
 		return entry.Screen, entry.Input
 	}
-	if r.clear {
+	switch {
+	case r.clear:
 		stack.Clear()
-	} else if !isTransient(from) {
-		stack.Push(from, nil, nil)
+	case r.next == from:
+	case popTo(stack, r.next):
+	case !isTransient(from):
+		stack.Push(from, t.last[from], nil)
 	}
+	t.last[r.next] = outcome
 	return r.next, outcome
+}
+
+func popTo(stack *router.Stack, screen Screen) bool {
+	var popped []router.StackEntry
+	for entry := stack.Pop(); entry != nil; entry = stack.Pop() {
+		if entry.Screen == screen {
+			return true
+		}
+		popped = append(popped, *entry)
+	}
+	for i := len(popped) - 1; i >= 0; i-- {
+		stack.Push(popped[i].Screen, popped[i].Input, popped[i].Resume)
+	}
+	return false
 }
 
 func (t *table) reportUnknown(from Screen, kind OutcomeKind) (Screen, any) {
