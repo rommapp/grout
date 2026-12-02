@@ -50,7 +50,14 @@ func CauseOf(err error) Cause {
 	}
 	var dns *net.DNSError
 	if errors.As(err, &dns) {
-		return CauseUnresolved
+		switch {
+		case dns.IsNotFound:
+			return CauseUnresolved
+		case dns.IsTimeout:
+			return CauseTimeout
+		default:
+			return CauseNoNetwork
+		}
 	}
 	if isCertificateError(err) {
 		return CauseCertificate

@@ -150,3 +150,21 @@ func TestCausesListsEveryCause(t *testing.T) {
 		}
 	}
 }
+
+func TestCauseDNSErrors(t *testing.T) {
+	cases := []struct {
+		dns  *net.DNSError
+		want Cause
+	}{
+		{&net.DNSError{Name: "romm.home", IsNotFound: true}, CauseUnresolved},
+		{&net.DNSError{Name: "romm.home", IsTimeout: true}, CauseTimeout},
+		{&net.DNSError{Name: "romm.home", IsTemporary: true}, CauseNoNetwork},
+		{&net.DNSError{Name: "romm.home"}, CauseNoNetwork},
+	}
+	for _, c := range cases {
+		err := &url.Error{Op: "Get", URL: "http://romm.home", Err: &net.OpError{Op: "dial", Err: c.dns}}
+		if got := CauseOf(err); got != c.want {
+			t.Errorf("%+v: cause = %q, want %q", *c.dns, got, c.want)
+		}
+	}
+}
