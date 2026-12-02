@@ -168,3 +168,34 @@ func TestCauseDNSErrors(t *testing.T) {
 		}
 	}
 }
+
+func heartbeatStatus(t *testing.T, code int) error {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(code)
+	}))
+	defer srv.Close()
+	_, err := New(Options{BaseURL: srv.URL}).Heartbeat(context.Background())
+	return err
+}
+
+func TestHeartbeatRateLimitedIsNotNotRomm(t *testing.T) {
+	err := heartbeatStatus(t, http.StatusTooManyRequests)
+	if errors.Is(err, ErrNotRomm) || CauseOf(err) == CauseNotRomm {
+		t.Fatalf("err = %v", err)
+	}
+	if !IsRateLimited(err) {
+		t.Fatalf("not rate limited: %v", err)
+	}
+}
+
+func TestHeartbeatRequestTimeoutIsNotNotRomm(t *testing.T) {
+	err := heartbeatStatus(t, http.StatusRequestTimeout)
+	if err == nil || errors.Is(err, ErrNotRomm) || CauseOf(err) == CauseNotRomm {
+		t.Fatalf("err = %v", err)
+	}
+	var se *StatusError
+	if !errors.As(err, &se) || se.Code != http.StatusRequestTimeout {
+		t.Fatalf("err = %v", err)
+	}
+}

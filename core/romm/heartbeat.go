@@ -34,7 +34,7 @@ func (c *Client) Heartbeat(ctx context.Context) (Heartbeat, error) {
 	final, err := c.heartbeat(ctx, &h)
 	if err != nil {
 		var se *StatusError
-		if isDecodeError(err) || (errors.As(err, &se) && se.Code >= 400 && se.Code < 500) {
+		if isDecodeError(err) || (errors.As(err, &se) && notRommStatus(se.Code)) {
 			return h, fmt.Errorf("%w: %v", ErrNotRomm, err)
 		}
 		return h, err
@@ -56,6 +56,13 @@ func (c *Client) heartbeat(ctx context.Context, h *Heartbeat) (*url.URL, error) 
 		return nil, fmt.Errorf("romm: decoding /api/heartbeat: %w", err)
 	}
 	return resp.Request.URL, nil
+}
+
+func notRommStatus(code int) bool {
+	if code == http.StatusTooManyRequests || code == http.StatusRequestTimeout {
+		return false
+	}
+	return code >= 400 && code < 500
 }
 
 func isDecodeError(err error) bool {
