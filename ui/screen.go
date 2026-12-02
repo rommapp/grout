@@ -76,7 +76,11 @@ func outcomeForStartup(s grout.StartupState) OutcomeKind {
 		return OutcomeUnreachable
 	case grout.StartupTooOld:
 		return OutcomeTooOld
-	default:
+	case grout.StartupNeedsRegistration:
+		return OutcomeNeedsRegistration
+	case grout.StartupReady:
 		return OutcomeReady
+	default:
+		return OutcomeUnreachable
 	}
 }

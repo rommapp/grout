@@ -252,3 +252,30 @@ func TestStartupSchemeUpgradeIsReady(t *testing.T) {
 		t.Fatalf("me calls = %d", len(secure.CallsTo("/api/users/me")))
 	}
 }
+
+func TestStartupWithoutDeviceNeedsRegistration(t *testing.T) {
+	srv := fakeromm.New(t)
+	srv.SetHeartbeat("5.1.0", true)
+	srv.SetUsername("alice")
+	g := startupHost(t, srv, func(h *config.Host) { h.DeviceID = "" })
+	st, err := g.Startup(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.State != StartupNeedsRegistration || st.Username != "alice" {
+		t.Fatalf("startup = %+v", st)
+	}
+}
+
+func TestStartupStatesListsEveryState(t *testing.T) {
+	want := []StartupState{StartupNoServer, StartupSignedOut, StartupUnreachable, StartupTooOld, StartupNeedsRegistration, StartupReady}
+	got := StartupStates()
+	if len(got) != len(want) {
+		t.Fatalf("states = %v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("states = %v", got)
+		}
+	}
+}

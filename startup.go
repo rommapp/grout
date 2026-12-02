@@ -15,15 +15,16 @@ import (
 type StartupState string
 
 const (
-	StartupNoServer    StartupState = "no_server"
-	StartupSignedOut   StartupState = "signed_out"
-	StartupUnreachable StartupState = "unreachable"
-	StartupTooOld      StartupState = "too_old"
-	StartupReady       StartupState = "ready"
+	StartupNoServer          StartupState = "no_server"
+	StartupSignedOut         StartupState = "signed_out"
+	StartupUnreachable       StartupState = "unreachable"
+	StartupTooOld            StartupState = "too_old"
+	StartupNeedsRegistration StartupState = "needs_registration"
+	StartupReady             StartupState = "ready"
 )
 
 func StartupStates() []StartupState {
-	return []StartupState{StartupNoServer, StartupSignedOut, StartupUnreachable, StartupTooOld, StartupReady}
+	return []StartupState{StartupNoServer, StartupSignedOut, StartupUnreachable, StartupTooOld, StartupNeedsRegistration, StartupReady}
 }
 
 type Startup struct {
@@ -75,6 +76,9 @@ func (g *Grout) Startup(ctx context.Context) (Startup, error) {
 	switch {
 	case err == nil:
 		out.State = StartupReady
+		if host.DeviceID == "" {
+			out.State = StartupNeedsRegistration
+		}
 		out.Username = me.Username
 		return out, nil
 	case romm.IsUnauthorized(err):

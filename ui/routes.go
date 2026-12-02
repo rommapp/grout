@@ -18,13 +18,14 @@ func routes() map[Screen]map[OutcomeKind]route {
 	home := route{next: ScreenHome, clear: true}
 	return map[Screen]map[OutcomeKind]route{
 		ScreenSplash: {
-			OutcomeNoServer:    to(ScreenServerForm),
-			OutcomeSignedOut:   to(ScreenSignIn),
-			OutcomeUnreachable: to(ScreenUnreachable),
-			OutcomeTooOld:      to(ScreenTooOld),
-			OutcomeReady:       home,
-			OutcomeCancelled:   exit,
-			OutcomeQuit:        exit,
+			OutcomeNoServer:          to(ScreenServerForm),
+			OutcomeSignedOut:         to(ScreenSignIn),
+			OutcomeUnreachable:       to(ScreenUnreachable),
+			OutcomeTooOld:            to(ScreenTooOld),
+			OutcomeNeedsRegistration: to(ScreenRegistering),
+			OutcomeReady:             home,
+			OutcomeCancelled:         exit,
+			OutcomeQuit:              exit,
 		},
 		ScreenServerForm: {
 			OutcomeSaved:     to(ScreenSplash),

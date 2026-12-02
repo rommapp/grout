@@ -20,6 +20,7 @@ func TestRoutes(t *testing.T) {
 		{ScreenSplash, OutcomeUnreachable, ScreenUnreachable},
 		{ScreenSplash, OutcomeTooOld, ScreenTooOld},
 		{ScreenSplash, OutcomeReady, ScreenHome},
+		{ScreenSplash, OutcomeNeedsRegistration, ScreenRegistering},
 		{ScreenSplash, OutcomeCancelled, exit},
 		{ScreenSplash, OutcomeQuit, exit},
 		{ScreenServerForm, OutcomeSaved, ScreenSplash},
@@ -80,10 +81,22 @@ func TestEveryScreenHasRoutes(t *testing.T) {
 }
 
 func TestEveryStartupStateRoutesFromSplash(t *testing.T) {
-	for _, s := range grout.StartupStates() {
+	states := grout.StartupStates()
+	found := false
+	for _, s := range states {
+		found = found || s == grout.StartupNeedsRegistration
 		if _, ok := routes()[ScreenSplash][outcomeForStartup(s)]; !ok {
 			t.Errorf("startup state %s has no splash route", s)
 		}
+	}
+	if !found {
+		t.Errorf("startup states %v miss %s", states, grout.StartupNeedsRegistration)
+	}
+	if got := outcomeForStartup(grout.StartupNeedsRegistration); got != OutcomeNeedsRegistration {
+		t.Errorf("needs registration maps to %s", got)
+	}
+	if got := outcomeForStartup(grout.StartupState("bogus")); got != OutcomeUnreachable {
+		t.Errorf("unknown state maps to %s", got)
 	}
 }
 
