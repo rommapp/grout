@@ -183,7 +183,7 @@ Arguments: none.
 
 Result: `{ "config_source": "settings", "host": "https://romm.example", "server_version": "4.9.0", "snapshots": true }`. `config_source` is `settings`, `imported_v2` (settings were imported from Grout v2 on this open) or `new` (no settings file yet).
 
-Errors: `not_configured`, `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`.
+Errors: `not_configured`, `server_unreachable` (also when the address answers but is not RomM), `server_too_old`, `rate_limited`. RomM's heartbeat needs no sign-in, so `status` does not check the token.
 
 ### `settings.get`
 
