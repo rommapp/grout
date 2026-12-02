@@ -36,8 +36,9 @@ const (
 )
 
 type Error struct {
-	Code Code
-	Err  error
+	Code  Code
+	Err   error
+	Cause romm.Cause
 }
 
 func (e *Error) Error() string {
@@ -62,8 +63,23 @@ func CodeOf(err error) Code {
 	return CodeInternal
 }
 
+func CauseOf(err error) romm.Cause {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Cause
+	}
+	return romm.CauseUnknown
+}
+
 func newError(code Code, err error) error {
-	return &Error{Code: code, Err: err}
+	return &Error{Code: code, Err: err, Cause: causeFor(code, err)}
+}
+
+func causeFor(code Code, err error) romm.Cause {
+	if code != CodeServerUnreachable {
+		return ""
+	}
+	return romm.CauseOf(err)
 }
 
 func classify(ctx context.Context, err error, fallback Code) error {
@@ -74,7 +90,7 @@ func classify(ctx context.Context, err error, fallback Code) error {
 	if errors.As(err, &e) {
 		return err
 	}
-	return &Error{Code: codeFor(ctx, err, fallback), Err: err}
+	return newError(codeFor(ctx, err, fallback), err)
 }
 
 func codeFor(ctx context.Context, err error, fallback Code) Code {
@@ -101,7 +117,7 @@ func isTransport(err error) bool {
 	var netErr net.Error
 	var syntax *json.SyntaxError
 	var typeErr *json.UnmarshalTypeError
-	return errors.As(err, &status) || errors.As(err, &urlErr) || errors.As(err, &netErr) ||
+	return errors.Is(err, romm.ErrNotRomm) || errors.As(err, &status) || errors.As(err, &urlErr) || errors.As(err, &netErr) ||
 		errors.As(err, &syntax) || errors.As(err, &typeErr)
 }
 
