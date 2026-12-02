@@ -72,7 +72,7 @@ func TestNoAuthHeaderWhenEmpty(t *testing.T) {
 
 func TestInsecureSkipVerifyReachesTLSServer(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"SAVE_SYNC":{"SNAPSHOT_RETENTION":10,"SNAPSHOT_BRANCH_LIFETIME_DAYS":30}}`))
+		w.Write([]byte(`{"SYSTEM":{"VERSION":"5.1.0"},"SAVE_SYNC":{"SNAPSHOT_RETENTION":10,"SNAPSHOT_BRANCH_LIFETIME_DAYS":30}}`))
 	}))
 	defer srv.Close()
 	if _, err := New(Options{BaseURL: srv.URL}).Heartbeat(context.Background()); err == nil {

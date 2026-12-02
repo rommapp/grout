@@ -26,6 +26,21 @@ func TestHeartbeatSnapshots(t *testing.T) {
 	}
 }
 
+func TestHeartbeatFollowsRedirectToRomm(t *testing.T) {
+	b := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"SYSTEM":{"VERSION":"5.1.0"},"SAVE_SYNC":{}}`))
+	}))
+	defer b.Close()
+	a := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, b.URL+r.URL.Path, http.StatusMovedPermanently)
+	}))
+	defer a.Close()
+	h, err := New(Options{BaseURL: a.URL}).Heartbeat(context.Background())
+	if err != nil || h.System.Version != "5.1.0" {
+		t.Fatalf("h=%+v err=%v", h, err)
+	}
+}
+
 func TestHeartbeatWithoutSaveSyncIsTooOld(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"SYSTEM":{"VERSION":"4.9.2"}}`))

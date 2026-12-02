@@ -2,7 +2,10 @@ package romm
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 )
 
 var ErrServerTooOld = errors.New("this RomM does not support save channels; update RomM to use Grout v3")
@@ -25,8 +28,25 @@ func (h Heartbeat) Snapshots() bool {
 
 func (c *Client) Heartbeat(ctx context.Context) (Heartbeat, error) {
 	var h Heartbeat
-	err := c.getJSON(ctx, "/api/heartbeat", nil, &h)
-	return h, err
+	if err := c.getJSON(ctx, "/api/heartbeat", nil, &h); err != nil {
+		if isDecodeError(err) {
+			return h, fmt.Errorf("%w: %v", ErrNotRomm, err)
+		}
+		return h, err
+	}
+	if h.System.Version == "" {
+		return h, fmt.Errorf("%w: no version in the heartbeat", ErrNotRomm)
+	}
+	return h, nil
+}
+
+func isDecodeError(err error) bool {
+	var syntax *json.SyntaxError
+	var typed *json.UnmarshalTypeError
+	return errors.As(err, &syntax) ||
+		errors.As(err, &typed) ||
+		errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 func (h Heartbeat) RequireSnapshots() error {
