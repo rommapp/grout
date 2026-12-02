@@ -4,7 +4,7 @@ Grout can run without its screen. A firmware's own scripts can call it to sync a
 
 The command line is the same Grout binary, started with arguments. Run it the way Grout's launch script runs it:
 
-- from Grout's own folder (the one holding its settings and library), since Grout keeps its data in the folder it runs from. Run from anywhere else, it finds no settings and exits 5;
+- from Grout's own folder (the one holding its settings and library), since Grout keeps its data in the folder it runs from. Run from anywhere else, it finds no settings, exits 5, and leaves a new, empty data folder behind there;
 - with the binary that launch script starts for the device (on Spruce, `grout32` or `grout64`) and the same environment (`CFW`, `PLATFORM`, `LD_LIBRARY_PATH`), so it finds its libraries and the firmware it runs on.
 
 The examples below write `grout` for that binary.

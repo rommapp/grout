@@ -46,4 +46,4 @@ Pinned upstream: github.com/ROCKNIX/distribution 20261101 (cefc14339a4ae18c02bb6
 
 ## Flycast save root (plan 6)
 
-- No root. ROCKNIX picks the Dreamcast emulator per device (see Emulators above), and the RetroArch `system_directory` and VMU option it runs the Flycast core with were not established in plan 6, so a `flycast` answer from `rocknix_core` keeps the ROM folder (beside-roms) as its save folder.
+- No root. ROCKNIX picks the Dreamcast emulator per device (see Emulators above), and the VMU option and system folder it launches the Flycast core with on each device were not established in plan 6, so a `flycast` answer from `rocknix_core` keeps the ROM folder (beside-roms) as its save folder.

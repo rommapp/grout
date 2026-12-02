@@ -208,15 +208,18 @@ Flycast has no `.srm`: it keeps saves on virtual memory cards (VMUs). Where thos
 `reicast_per_content_vmus` core option (**Per-Game VMUs** in RetroArch's Quick Menu > Core Options):
 
 - `"disabled"`: every game shares the same cards, `vmu_save_A1.bin` and so on, kept in RetroArch's system (BIOS)
-  folder under `dc/`. This is the default on muOS, Spruce and Leaf, and Grout syncs these cards there: it sends
+  folder under `dc/`. This is the default, and on muOS, Spruce and Leaf Grout syncs these cards there: it sends
   each game the saves on the shared card that belong to it, and puts a downloaded game's saves back on the card.
 - `"VMU A1"` or `"All VMUs"`: each game gets its own cards in the saves folder, named after the disc's product ID
-  (for example `T-8111N.A1.bin`). `"All VMUs"` is forced on Knulli, and Grout syncs those per-game cards from the
-  saves folder there.
+  (for example `T-8111N.A1.bin`). Under `"VMU A1"` only the A1 card is per game. `"All VMUs"` is forced on Knulli,
+  and Grout syncs those per-game cards from the saves folder there.
 
 On muOS, Spruce and Leaf, Grout looks for Dreamcast saves on the shared cards only. If you turn on Per-Game VMUs
 there, Flycast moves its saves to the saves folder and Grout no longer finds them, so leave the option at its
 default on those firmwares.
+
+All of this is about RetroArch's Flycast core. Dreamcast games run with Flycast VL (the default on many Knulli
+boards and listed first on muOS) or a standalone Flycast (Leaf's default) are not synced.
 
 ### Syncs can be obscured by autoload { data-toc-label="Autoload Warning" }
 
