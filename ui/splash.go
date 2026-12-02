@@ -2,7 +2,6 @@ package ui
 
 import (
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/resources"
 )
 
@@ -11,26 +10,22 @@ const (
 	splashHeight = 540
 )
 
-type startupResult struct {
-	startup grout.Startup
-	err     error
-}
-
 func (s *screens) splash(any) (any, error) {
 	splash, _ := resources.GetSplashImageBytes()
-	res, err := gaba.ProcessMessage("", gaba.ProcessMessageOptions{
+	res := process(s.ctx, "", gaba.ProcessMessageOptions{
 		ImageBytes:  splash,
 		ImageWidth:  splashWidth,
 		ImageHeight: splashHeight,
-	}, func() (startupResult, error) {
-		st, err := s.g.Startup(s.ctx)
-		return startupResult{startup: st, err: err}, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	if res.err != nil {
+	}, s.g.Startup)
+	switch {
+	case !res.done && res.cancelled:
+		return Outcome{Kind: OutcomeCancelled}, nil
+	case !res.done:
+		return Outcome{Kind: OutcomeQuit}, nil
+	case s.cancelledCall(res.err):
+		return Outcome{Kind: OutcomeCancelled}, nil
+	case res.err != nil:
 		return nil, res.err
 	}
-	return Outcome{Kind: outcomeForStartup(res.startup.State), Startup: res.startup}, nil
+	return Outcome{Kind: outcomeForStartup(res.value.State), Startup: res.value}, nil
 }

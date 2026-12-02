@@ -1,23 +1,20 @@
 package ui
 
 import (
+	"context"
+
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	"github.com/rommapp/grout"
 )
 
-type registerResult struct {
-	err error
-}
-
 func (s *screens) registering(input any) (any, error) {
 	name := s.deviceName(outcomeOf(input))
-	res, err := gaba.ProcessMessage(localize("login_registering", "Registering this device..."), gaba.ProcessMessageOptions{},
-		func() (registerResult, error) {
-			_, err := s.g.RegisterDevice(s.ctx, name)
-			return registerResult{err: err}, nil
+	res := process(s.ctx, localize("login_registering", "Registering this device..."), gaba.ProcessMessageOptions{},
+		func(ctx context.Context) (grout.DeviceInfo, error) {
+			return s.g.RegisterDevice(ctx, name)
 		})
-	if err != nil {
-		return nil, err
+	if !res.done || s.cancelledCall(res.err) {
+		return Outcome{Kind: OutcomeCancelled, DeviceName: name}, nil
 	}
 	if res.err != nil {
 		if s.stopped() {

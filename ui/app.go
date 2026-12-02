@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 
@@ -97,6 +98,39 @@ func (s *screens) stopped() bool {
 	return s.ctx.Err() != nil
 }
 
+type processed[T any] struct {
+	value     T
+	err       error
+	done      bool
+	cancelled bool
+}
+
+func process[T any](ctx context.Context, message string, opts gaba.ProcessMessageOptions, call func(context.Context) (T, error)) processed[T] {
+	child, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var res processed[T]
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		res.value, res.err = call(child)
+	}()
+	opts.CancelButton = icons.VirtualButtonB
+	opts.FooterHelpItems = []gaba.FooterHelpItem{footerCancel()}
+	done, err := gaba.ProcessMessage(message, opts, func() (bool, error) {
+		<-finished
+		return true, nil
+	})
+	cancel()
+	<-finished
+	res.done = done
+	res.cancelled = errors.Is(err, gaba.ErrCancelled)
+	return res
+}
+
+func (s *screens) cancelledCall(err error) bool {
+	return grout.CodeOf(err) == grout.CodeCancelled && !s.stopped()
+}
+
 func showMessage(message string) {
 	_, _ = gaba.ConfirmationMessage(message, []gaba.FooterHelpItem{footerContinue()}, gaba.MessageOptions{})
 }
@@ -109,7 +143,6 @@ func footerContinue() gaba.FooterHelpItem { return footerItem("A", "button_conti
 func footerSelect() gaba.FooterHelpItem   { return footerItem("A", "button_select", "Select") }
 func footerBack() gaba.FooterHelpItem     { return footerItem("B", "button_back", "Back") }
 func footerCancel() gaba.FooterHelpItem   { return footerItem("B", "button_cancel", "Cancel") }
-func footerQuit() gaba.FooterHelpItem     { return footerItem("B", "button_quit", "Quit") }
 
 func footerCycle() gaba.FooterHelpItem {
 	return footerItem(icons.LeftRight, "button_cycle", "Cycle")

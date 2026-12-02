@@ -12,28 +12,28 @@ func causeMessage(c romm.Cause, host string) string {
 	data := map[string]any{"Host": host}
 	switch c {
 	case romm.CauseNoNetwork:
-		return localizeWith("startup_error_no_network",
+		return localizeWith("startup_cause_no_network",
 			"No network connection to reach {{.Host}}!\nPlease check that Wi-Fi is on and connected.", data)
 	case romm.CauseUnresolved:
-		return localizeWith("startup_error_unresolved",
+		return localizeWith("startup_cause_unresolved",
 			"Could not resolve {{.Host}}!\nPlease check the address is correct.", data)
 	case romm.CauseRefused:
-		return localizeWith("startup_error_refused",
+		return localizeWith("startup_cause_refused",
 			"Could not connect to {{.Host}}!\nPlease check the server is running and the port is correct.", data)
 	case romm.CauseTimeout:
-		return localizeWith("startup_error_timeout",
+		return localizeWith("startup_cause_timeout",
 			"Connection to {{.Host}} timed out!\nPlease check your network connection.", data)
 	case romm.CauseCertificate:
-		return localizeWith("startup_error_certificate",
+		return localizeWith("startup_cause_certificate",
 			"The certificate for {{.Host}} could not be verified.\nTurn on Skip certificate verification on the server form to connect anyway.", data)
 	case romm.CauseNotRomm:
-		return localizeWith("startup_error_not_romm",
+		return localizeWith("startup_cause_not_romm",
 			"{{.Host}} answered, but it is not RomM.\nPlease check the address and protocol.", data)
 	case romm.CauseServerError:
-		return localizeWith("startup_error_server_error",
+		return localizeWith("startup_cause_server_error",
 			"RomM at {{.Host}} had a server error!\nPlease check the RomM server logs.", data)
 	}
-	return localizeWith("startup_error_unknown", "Could not reach RomM at {{.Host}}", data)
+	return localizeWith("startup_cause_unknown", "Could not reach RomM at {{.Host}}", data)
 }
 
 func tooOldMessage(found string) string {

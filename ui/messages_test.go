@@ -7,10 +7,15 @@ import (
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/i18n"
 	"github.com/rommapp/grout/core/romm"
+	"github.com/rommapp/grout/resources"
 )
 
 func TestMain(m *testing.M) {
-	if err := i18n.InitI18NFromBytes(nil); err != nil {
+	files, err := resources.GetLocaleMessageFiles()
+	if err != nil {
+		panic(err)
+	}
+	if err := i18n.InitI18NFromBytes(files); err != nil {
 		panic(err)
 	}
 	os.Exit(m.Run())

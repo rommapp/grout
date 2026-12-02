@@ -23,6 +23,8 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeUnreachable: to(ScreenUnreachable),
 			OutcomeTooOld:      to(ScreenTooOld),
 			OutcomeReady:       home,
+			OutcomeCancelled:   exit,
+			OutcomeQuit:        exit,
 		},
 		ScreenServerForm: {
 			OutcomeSaved:     to(ScreenSplash),
@@ -50,6 +52,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 		ScreenRegistering: {
 			OutcomeRegistered: home,
 			OutcomeFailed:     to(ScreenRegisterFailed),
+			OutcomeCancelled:  to(ScreenSignIn),
 		},
 		ScreenRegisterFailed: {
 			OutcomeRetry:     to(ScreenRegistering),

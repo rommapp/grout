@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -8,14 +9,9 @@ import (
 	"github.com/rommapp/grout"
 )
 
-type exchangeResult struct {
-	login grout.LoginResult
-	err   error
-}
-
 func (s *screens) codeEntry(input any) (any, error) {
 	name := s.deviceName(outcomeOf(input))
-	typed, err := gaba.Keyboard("", localize("login_pairing_code", "Pairing Code"))
+	typed, err := gaba.Keyboard("", localize("help_exit_text", "Press any button to close help"))
 	if errors.Is(err, gaba.ErrCancelled) {
 		return Outcome{Kind: OutcomeCancelled, DeviceName: name}, nil
 	}
@@ -27,18 +23,17 @@ func (s *screens) codeEntry(input any) (any, error) {
 		showMessage(localize("login_error_no_code", "Enter the pairing code from your RomM profile."))
 		return Outcome{Kind: OutcomeRetry, DeviceName: name}, nil
 	}
-	res, err := gaba.ProcessMessage(localize("login_validating", "Logging in..."), gaba.ProcessMessageOptions{},
-		func() (exchangeResult, error) {
-			login, err := s.g.ExchangeCode(s.ctx, code)
-			return exchangeResult{login: login, err: err}, nil
+	res := process(s.ctx, localize("login_validating", "Logging in..."), gaba.ProcessMessageOptions{},
+		func(ctx context.Context) (grout.LoginResult, error) {
+			return s.g.ExchangeCode(ctx, code)
 		})
-	if err != nil {
-		return nil, err
+	if !res.done || s.cancelledCall(res.err) {
+		return Outcome{Kind: OutcomeCancelled, DeviceName: name}, nil
 	}
 	if res.err != nil {
 		return s.exchangeFailed(res.err, name)
 	}
-	if res.login.DeviceID == "" {
+	if res.value.DeviceID == "" {
 		return Outcome{Kind: OutcomeNeedsRegistration, DeviceName: name}, nil
 	}
 	return Outcome{Kind: OutcomeSignedIn, DeviceName: name}, nil
