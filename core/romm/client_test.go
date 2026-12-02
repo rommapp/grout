@@ -17,7 +17,8 @@ func TestStatusErrorAndUnauthorized(t *testing.T) {
 		w.Write([]byte("nope"))
 	}))
 	defer srv.Close()
-	_, err := New(Options{BaseURL: srv.URL}).Heartbeat(context.Background())
+	var out map[string]any
+	err := New(Options{BaseURL: srv.URL}).getJSON(context.Background(), "/api/platforms", nil, &out)
 	var se *StatusError
 	if !errors.As(err, &se) || se.Code != 401 || se.Body != "nope" || !IsUnauthorized(err) {
 		t.Fatalf("err=%v", err)

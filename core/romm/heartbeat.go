@@ -29,7 +29,8 @@ func (h Heartbeat) Snapshots() bool {
 func (c *Client) Heartbeat(ctx context.Context) (Heartbeat, error) {
 	var h Heartbeat
 	if err := c.getJSON(ctx, "/api/heartbeat", nil, &h); err != nil {
-		if isDecodeError(err) {
+		var se *StatusError
+		if isDecodeError(err) || (errors.As(err, &se) && se.Code >= 400 && se.Code < 500) {
 			return h, fmt.Errorf("%w: %v", ErrNotRomm, err)
 		}
 		return h, err

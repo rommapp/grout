@@ -119,6 +119,25 @@ func TestCauseHostUnreachableIsRefused(t *testing.T) {
 	}
 }
 
+func TestCauseNotRommClientError(t *testing.T) {
+	for _, code := range []int{401, 403, 404} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(code)
+		}))
+		_, err := New(Options{BaseURL: srv.URL}).Heartbeat(context.Background())
+		srv.Close()
+		if got := CauseOf(err); got != CauseNotRomm {
+			t.Fatalf("code %d: cause = %q err=%v", code, got, err)
+		}
+		if !errors.Is(err, ErrNotRomm) {
+			t.Fatalf("code %d: err = %v", code, err)
+		}
+		if IsUnauthorized(err) {
+			t.Fatalf("code %d: reported as unauthorized", code)
+		}
+	}
+}
+
 func TestCausesListsEveryCause(t *testing.T) {
 	want := []Cause{CauseUnknown, CauseNoNetwork, CauseUnresolved, CauseRefused, CauseTimeout, CauseCertificate, CauseNotRomm, CauseServerError}
 	got := Causes()
