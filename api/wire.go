@@ -673,13 +673,24 @@ func SyncOutcomes() []SyncOutcome {
 type SyncReason string
 
 const (
-	SyncReasonPushLocalChanged    = SyncReason(savesync.ReasonPushLocalChanged)
-	SyncReasonConflictBothChanged = SyncReason(savesync.ReasonConflictBothChanged)
-	SyncReasonNeedsChannelChoice  = SyncReason(savesync.ReasonNeedsChannelChoice)
-	SyncReasonNeedsSigilChoice    = SyncReason(savesync.ReasonNeedsSigilChoice)
-	SyncReasonUntracked           = SyncReason(savesync.ReasonUntracked)
-	SyncReasonUnsupported         = SyncReason(savesync.ReasonUnsupported)
-	SyncReasonFailed              = SyncReason(savesync.ReasonFailed)
+	SyncReasonNothingNoSave             = SyncReason(savesync.ReasonNothingNoSave)
+	SyncReasonNothingUpToDate           = SyncReason(savesync.ReasonNothingUpToDate)
+	SyncReasonPushEmptyChannel          = SyncReason(savesync.ReasonPushEmptyChannel)
+	SyncReasonPushLocalChanged          = SyncReason(savesync.ReasonPushLocalChanged)
+	SyncReasonAdoptMatchesCurrent       = SyncReason(savesync.ReasonAdoptMatchesCurrent)
+	SyncReasonDownloadFirstSync         = SyncReason(savesync.ReasonDownloadFirstSync)
+	SyncReasonDownloadLocalMissing      = SyncReason(savesync.ReasonDownloadLocalMissing)
+	SyncReasonDownloadServerAhead       = SyncReason(savesync.ReasonDownloadServerAhead)
+	SyncReasonConflictFirstSync         = SyncReason(savesync.ReasonConflictFirstSync)
+	SyncReasonConflictBothChanged       = SyncReason(savesync.ReasonConflictBothChanged)
+	SyncReasonConflictMoved             = SyncReason(savesync.ReasonConflictMoved)
+	SyncReasonConflictMovedFromOlder    = SyncReason(savesync.ReasonConflictMovedFromOlder)
+	SyncReasonConflictHardcoreDowngrade = SyncReason(savesync.ReasonConflictHardcoreDowngrade)
+	SyncReasonNeedsChannelChoice        = SyncReason(savesync.ReasonNeedsChannelChoice)
+	SyncReasonNeedsSigilChoice          = SyncReason(savesync.ReasonNeedsSigilChoice)
+	SyncReasonUntracked                 = SyncReason(savesync.ReasonUntracked)
+	SyncReasonUnsupported               = SyncReason(savesync.ReasonUnsupported)
+	SyncReasonFailed                    = SyncReason(savesync.ReasonFailed)
 )
 
 func SyncReasons() []SyncReason {

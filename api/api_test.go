@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rommapp/grout/core/savesync"
+	"github.com/rommapp/grout/core/savesync/engine"
 	"github.com/rommapp/grout/version"
 )
 
@@ -272,4 +274,35 @@ func TestOpenLauncherEntryOption(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
+}
+
+func strs[T ~string](in []T) []string {
+	out := make([]string, len(in))
+	for i, v := range in {
+		out[i] = string(v)
+	}
+	return out
+}
+
+func TestSyncContractListsMatchCore(t *testing.T) {
+	reasons := []SyncReason{
+		SyncReasonNothingNoSave, SyncReasonNothingUpToDate, SyncReasonPushEmptyChannel, SyncReasonPushLocalChanged,
+		SyncReasonAdoptMatchesCurrent, SyncReasonDownloadFirstSync, SyncReasonDownloadLocalMissing,
+		SyncReasonDownloadServerAhead, SyncReasonConflictFirstSync, SyncReasonConflictBothChanged,
+		SyncReasonConflictMoved, SyncReasonConflictMovedFromOlder, SyncReasonConflictHardcoreDowngrade,
+		SyncReasonNeedsChannelChoice, SyncReasonNeedsSigilChoice, SyncReasonUntracked, SyncReasonUnsupported,
+		SyncReasonFailed,
+	}
+	if !reflect.DeepEqual(strs(SyncReasons()), strs(reasons)) {
+		t.Fatalf("%v, want %v", SyncReasons(), reasons)
+	}
+	if !reflect.DeepEqual(strs(reasons), strs(savesync.Reasons())) {
+		t.Fatalf("%v, want %v", reasons, savesync.Reasons())
+	}
+	if !reflect.DeepEqual(strs(SyncActions()), strs(savesync.Actions())) {
+		t.Fatalf("%v, want %v", SyncActions(), savesync.Actions())
+	}
+	if !reflect.DeepEqual(strs(SyncOutcomes()), strs(engine.Outcomes())) {
+		t.Fatalf("%v, want %v", SyncOutcomes(), engine.Outcomes())
+	}
 }
