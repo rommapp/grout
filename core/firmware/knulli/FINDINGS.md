@@ -40,6 +40,5 @@ Pinned upstream: github.com/knulli-cfw/knulli-linux 20260511 (c1c7de479e56691c66
 
 ## Flycast save root (plan 6)
 
-- Flycast keeps Dreamcast VMUs in `<system_directory>/dc` (flycast v2.5, shell/libretro/libretro.cpp lines 2087-2091), so `[emulators.save_roots.dc] flycast = {bios}/dc`, which resolves to `/userdata/bios/dc`.
-- configgen libretroRetroarchCustom.py line 98 sets `system_directory` to `/userdata/bios/`; libretroGenerator.py line 122 applies it on every launch before the user config. The only later setter, libretroConfig.py line 295, is for puae, puae2021 and uae4arm.
-- The root applies to the `dc` platform and the `flycast` emulator only; boards whose default is `flycastvl` stay native in the save folder. Turning on `reicast_per_content_vmus` moves VMUs to the save folder, which the root then misses.
+- No root: Knulli keeps Flycast's Dreamcast VMUs in the save folder. configgen libretroOptions.py lines 2113-2115 (ref 20260511) set `reicast_per_content_vmus` to `"All VMUs"` for `flycast` and `flycastvl` on every launch ("force vmu all, to save in saves"), so each game's cards are per-game files in the save folder, where the definition's `dc` folder already points.
+- For reference, `system_directory` is `/userdata/bios/` (libretroRetroarchCustom.py line 98, applied by libretroGenerator.py line 122), which is where the cards would go without that option.

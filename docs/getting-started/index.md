@@ -69,6 +69,7 @@ That's it! Your game is now on your device.
 - [Full User Guide](../usage/guide.md) - Complete feature documentation
 - [Settings Reference](../usage/settings.md) - Configure Grout to your preferences
 - [Save Sync Guide](../usage/save-sync.md) - Keep saves synchronized across devices
+- [Command Line](../usage/cli.md) - Sync saves from firmware scripts without opening Grout
 
 ---
 

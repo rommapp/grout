@@ -205,27 +205,18 @@ MinUI has no such setting and always uses `Game.gba.sav`, so that is how saves a
 ### Dreamcast (Flycast)
 
 Flycast has no `.srm`: it keeps saves on virtual memory cards (VMUs). Where those cards live depends on the
-`reicast_per_content_vmus` core option (**Per-Game VMUs** in RetroArch's Quick Menu > Core Options), and Grout
-can only sync them when each game has its own card:
+`reicast_per_content_vmus` core option (**Per-Game VMUs** in RetroArch's Quick Menu > Core Options):
 
 - `"disabled"`: every game shares the same cards, `vmu_save_A1.bin` and so on, kept in RetroArch's system (BIOS)
-  folder under `dc/`. The saves folder then only holds a `.ldci` file, which records the last disc used, not a save.
-  A shared card can't be tied to a single game, so **nothing is synced**. This is the default on muOS and Spruce.
-- `"VMU A1"`: each game gets its own A1 card in the saves folder, `Game.A1.bin`. **Synced.**
-- `"All VMUs"`: each game gets one card per controller port, `Game.A1.bin` to `Game.D1.bin`. Grout syncs the **A1**
-  card only, which is where games save; the others are blank cards and are ignored. This is forced on Knulli and
-  Batocera.
+  folder under `dc/`. This is the default on muOS, Spruce and Leaf, and Grout syncs these cards there: it sends
+  each game the saves on the shared card that belong to it, and puts a downloaded game's saves back on the card.
+- `"VMU A1"` or `"All VMUs"`: each game gets its own cards in the saves folder, named after the disc's product ID
+  (for example `T-8111N.A1.bin`). `"All VMUs"` is forced on Knulli, and Grout syncs those per-game cards from the
+  saves folder there.
 
-To sync Dreamcast saves on a firmware that defaults to `"disabled"`, set the option to `"VMU A1"`. Saves already on
-the shared card are not moved to the new per-game cards. Downloaded saves are only loaded by Flycast once the option
-is changed.
-
-A downloaded Dreamcast save is always written as `Game.A1.bin` so Flycast picks it up.
-
-Recent Flycast builds (v2.5 and later, the default Dreamcast core on Knulli and Batocera outside of
-H700/A133/RK3326 devices) name per-game cards after the disc's product ID instead, e.g. `T-8111N.A1.bin`. Those
-files are not matched to their game yet. A save downloaded by Grout as `Game.A1.bin` is still loaded by these
-builds, which rename it to the product ID on first launch.
+On muOS, Spruce and Leaf, Grout looks for Dreamcast saves on the shared cards only. If you turn on Per-Game VMUs
+there, Flycast moves its saves to the saves folder and Grout no longer finds them, so leave the option at its
+default on those firmwares.
 
 ### Syncs can be obscured by autoload { data-toc-label="Autoload Warning" }
 

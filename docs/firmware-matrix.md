@@ -360,12 +360,6 @@ Emulator hook: knulli_core
 | zx81 | [81](https://github.com/knulli-cfw/knulli-linux/blob/20260511/package/system/knulli-configgen/configs/configgen-defaults.yml) |
 | zxspectrum | [fuse](https://github.com/knulli-cfw/knulli-linux/blob/20260511/package/system/knulli-configgen/configs/configgen-defaults.yml) |
 
-Save roots:
-
-| Platform | Emulator | Save root |
-| --- | --- | --- |
-| dc | flycast | [{bios}/dc](https://github.com/knulli-cfw/knulli-linux/blob/20260511/package/system/knulli-configgen/configgen/configgen/generators/libretro/libretroRetroarchCustom.py) |
-
 ### Leaf
 
 | Folder | Emulator |
