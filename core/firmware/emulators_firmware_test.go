@@ -154,7 +154,6 @@ func TestFirmwareFlycastRoots(t *testing.T) {
 		want     string
 	}{
 		{"leaf", 0, "/mnt/sdcard/BIOS/dc"},
-		{"knulli", 0, "/userdata/bios/dc"},
 		{"muos", 1, "/run/muos/storage/bios/dc"},
 		{"spruce", 0, "/mnt/SDCARD/BIOS/dc"},
 	} {
@@ -168,6 +167,14 @@ func TestFirmwareFlycastRoots(t *testing.T) {
 				t.Fatalf("%+v, want flycast at %s", locs, tc.want)
 			}
 		})
+	}
+}
+
+func TestFirmwareKnulliFlycastStaysInSaveFolder(t *testing.T) {
+	f := mockFirmware(t, "knulli", nil)
+	locs, _ := f.SaveLocations("dc", romPath(t, f, "dc"))
+	if len(locs) != 1 || locs[0].Emulator != "flycast" || locs[0].Dir != "/userdata/saves/dreamcast" {
+		t.Fatalf("%+v", locs)
 	}
 }
 
