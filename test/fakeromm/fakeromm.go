@@ -97,6 +97,16 @@ type Server struct {
 
 func New(t *testing.T) *Server {
 	t.Helper()
+	return start(t, httptest.NewServer)
+}
+
+func NewTLS(t *testing.T) *Server {
+	t.Helper()
+	return start(t, httptest.NewTLSServer)
+}
+
+func start(t *testing.T, listen func(http.Handler) *httptest.Server) *Server {
+	t.Helper()
 	f := &Server{
 		Collections: map[romm.CollectionKind][]Collection{},
 		Hidden:      map[int]bool{},
@@ -124,9 +134,9 @@ func New(t *testing.T) *Server {
 		exchangeCodes: map[string]romm.ClientToken{},
 		rejected:      map[string]bool{},
 	}
-	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
+	f.srv = listen(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
-	f.Client = romm.New(romm.Options{BaseURL: f.srv.URL})
+	f.Client = romm.New(romm.Options{BaseURL: f.srv.URL, InsecureSkipVerify: f.srv.TLS != nil})
 	return f
 }
 

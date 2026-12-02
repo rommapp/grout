@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 )
 
 var ErrServerTooOld = errors.New("this RomM does not support save channels; update RomM to use Grout v3")
@@ -15,6 +17,7 @@ type Heartbeat struct {
 		Version string `json:"VERSION"`
 	} `json:"SYSTEM"`
 	SaveSync *SaveSync `json:"SAVE_SYNC"`
+	FinalURL *url.URL  `json:"-"`
 }
 
 type SaveSync struct {
@@ -28,17 +31,31 @@ func (h Heartbeat) Snapshots() bool {
 
 func (c *Client) Heartbeat(ctx context.Context) (Heartbeat, error) {
 	var h Heartbeat
-	if err := c.getJSON(ctx, "/api/heartbeat", nil, &h); err != nil {
+	final, err := c.heartbeat(ctx, &h)
+	if err != nil {
 		var se *StatusError
 		if isDecodeError(err) || (errors.As(err, &se) && se.Code >= 400 && se.Code < 500) {
 			return h, fmt.Errorf("%w: %v", ErrNotRomm, err)
 		}
 		return h, err
 	}
+	h.FinalURL = final
 	if h.System.Version == "" {
 		return h, fmt.Errorf("%w: no version in the heartbeat", ErrNotRomm)
 	}
 	return h, nil
+}
+
+func (c *Client) heartbeat(ctx context.Context, h *Heartbeat) (*url.URL, error) {
+	resp, err := c.send(ctx, http.MethodGet, "/api/heartbeat", nil, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if err := json.NewDecoder(resp.Body).Decode(h); err != nil {
+		return nil, fmt.Errorf("romm: decoding /api/heartbeat: %w", err)
+	}
+	return resp.Request.URL, nil
 }
 
 func isDecodeError(err error) bool {

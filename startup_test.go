@@ -2,7 +2,11 @@ package grout
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/rommapp/grout/core/config"
@@ -208,5 +212,43 @@ func TestStartupForbiddenTokenIsSignedOut(t *testing.T) {
 	}
 	if st.State != StartupSignedOut {
 		t.Fatalf("startup = %+v", st)
+	}
+}
+
+func TestStartupSchemeUpgradeIsReady(t *testing.T) {
+	secure := fakeromm.NewTLS(t)
+	secure.SetHeartbeat("5.1.0", true)
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, secure.URL()+r.URL.RequestURI(), http.StatusMovedPermanently)
+	}))
+	t.Cleanup(plain.Close)
+	g := openTest(t)
+	h := signedInHost(plain.URL)
+	h.InsecureSkipVerify = true
+	if err := g.SetHost(h); err != nil {
+		t.Fatal(err)
+	}
+	st, err := g.Startup(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.State != StartupReady || st.Host != secure.URL() {
+		t.Fatalf("startup = %+v", st)
+	}
+	stored := g.Settings().Hosts[0]
+	port, _ := strconv.Atoi(secure.URL()[strings.LastIndex(secure.URL(), ":")+1:])
+	if stored.URL() != secure.URL() || stored.Port != port || !strings.HasPrefix(stored.RootURI, "https://") {
+		t.Fatalf("stored = %+v", stored)
+	}
+	if stored.Token != "tok-a" || stored.DeviceID != "dev-1" || stored.Username != "alice" || !stored.InsecureSkipVerify {
+		t.Fatalf("stored = %+v", stored)
+	}
+	for _, c := range secure.CallsTo("/api/users/me") {
+		if c.Auth != "Bearer tok-a" {
+			t.Fatalf("me auth = %q", c.Auth)
+		}
+	}
+	if len(secure.CallsTo("/api/users/me")) != 1 {
+		t.Fatalf("me calls = %d", len(secure.CallsTo("/api/users/me")))
 	}
 }

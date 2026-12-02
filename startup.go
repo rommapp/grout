@@ -2,9 +2,13 @@ package grout
 
 import (
 	"context"
+	"net/url"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/romm"
 )
 
@@ -48,6 +52,17 @@ func (g *Grout) Startup(ctx context.Context) (Startup, error) {
 		return unreachable(ctx, out, err)
 	}
 	out.ServerVersion = hb.System.Version
+	if upgraded, ok := upgradedHost(host, hb.FinalURL); ok {
+		if err := g.updateHostAt(host.URL(), func(h *config.Host) {
+			h.RootURI = upgraded.RootURI
+			h.Port = upgraded.Port
+		}); err != nil {
+			return out, err
+		}
+		host = upgraded
+		client = hostClient(cfg, host)
+		out.Host = host.URL()
+	}
 	if !hb.Snapshots() {
 		out.State = StartupTooOld
 		return out, nil
@@ -77,6 +92,32 @@ func unreachable(ctx context.Context, out Startup, err error) (Startup, error) {
 	out.State = StartupUnreachable
 	out.Cause = romm.CauseOf(err)
 	return out, nil
+}
+
+func upgradedHost(h config.Host, final *url.URL) (config.Host, bool) {
+	base, err := url.Parse(h.URL())
+	if err != nil || !romm.IsSchemeUpgrade(base, final) {
+		return h, false
+	}
+	root, err := url.Parse(h.RootURI)
+	if err != nil {
+		return h, false
+	}
+	root.Scheme = "https"
+	root.Host = final.Hostname()
+	if strings.Contains(root.Host, ":") {
+		root.Host = "[" + root.Host + "]"
+	}
+	h.RootURI = root.String()
+	h.Port = 0
+	if p := final.Port(); p != "" {
+		port, err := strconv.Atoi(p)
+		if err != nil {
+			return h, false
+		}
+		h.Port = port
+	}
+	return h, true
 }
 
 func expired(expiresAt string) bool {

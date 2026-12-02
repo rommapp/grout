@@ -169,5 +169,15 @@ func (c *Client) sameOrigin(u *url.URL) bool {
 	if err != nil {
 		return false
 	}
-	return strings.EqualFold(u.Scheme, base.Scheme) && strings.EqualFold(u.Host, base.Host)
+	if strings.EqualFold(u.Scheme, base.Scheme) && strings.EqualFold(u.Host, base.Host) {
+		return true
+	}
+	return IsSchemeUpgrade(base, u)
+}
+
+func IsSchemeUpgrade(from, to *url.URL) bool {
+	return from != nil && to != nil &&
+		strings.EqualFold(from.Scheme, "http") &&
+		strings.EqualFold(to.Scheme, "https") &&
+		strings.EqualFold(from.Hostname(), to.Hostname())
 }
