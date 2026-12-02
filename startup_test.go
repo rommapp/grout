@@ -182,3 +182,31 @@ func TestDefaultDeviceName(t *testing.T) {
 		t.Fatalf("name = %q, want %q", got, want)
 	}
 }
+
+func TestStartupRateLimitedIsUnreachable(t *testing.T) {
+	srv := fakeromm.New(t)
+	srv.SetHeartbeat("5.1.0", true)
+	srv.SetPathStatus("/api/users/me", 429)
+	g := startupHost(t, srv, nil)
+	st, err := g.Startup(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.State != StartupUnreachable {
+		t.Fatalf("startup = %+v", st)
+	}
+}
+
+func TestStartupForbiddenTokenIsSignedOut(t *testing.T) {
+	srv := fakeromm.New(t)
+	srv.SetHeartbeat("5.1.0", true)
+	srv.SetPathStatus("/api/users/me", 403)
+	g := startupHost(t, srv, nil)
+	st, err := g.Startup(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.State != StartupSignedOut {
+		t.Fatalf("startup = %+v", st)
+	}
+}

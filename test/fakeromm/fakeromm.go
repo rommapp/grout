@@ -74,6 +74,7 @@ type Server struct {
 
 	failAfter    map[int]int
 	failPaths    map[string]bool
+	pathStatus   map[string]int
 	failOnce     map[string]int
 	pathHooks    map[string]func()
 	beforePage   func(platformID, offset int)
@@ -107,6 +108,7 @@ func New(t *testing.T) *Server {
 		pageCounts:    map[int]int{},
 		failAfter:     map[int]int{},
 		failPaths:     map[string]bool{},
+		pathStatus:    map[string]int{},
 		failOnce:      map[string]int{},
 		pathHooks:     map[string]func(){},
 		version:       "5.0.0",
@@ -165,6 +167,10 @@ func (f *Server) ClearFailAfter(platformID int) {
 
 func (f *Server) FailPath(path string) {
 	f.Mutate(func() { f.failPaths[path] = true })
+}
+
+func (f *Server) SetPathStatus(path string, code int) {
+	f.Mutate(func() { f.pathStatus[path] = code })
 }
 
 func (f *Server) SetPathHook(path string, fn func()) {
@@ -290,6 +296,7 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 		f.failOnce[r.URL.Path]--
 		forced = true
 	}
+	status := f.pathStatus[r.URL.Path]
 	clock := f.Clock
 	unauthorized := (f.unauthorized || f.rejected[auth]) && r.URL.Path != "/api/heartbeat"
 	hook := f.pathHooks[r.URL.Path]
@@ -302,6 +309,10 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if unauthorized {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if status != 0 {
+		http.Error(w, "forced status", status)
 		return
 	}
 	if forced {

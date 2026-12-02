@@ -71,11 +71,11 @@ func (g *Grout) Startup(ctx context.Context) (Startup, error) {
 
 func unreachable(ctx context.Context, out Startup, err error) (Startup, error) {
 	wrapped := classify(ctx, err, CodeServerUnreachable)
-	if CodeOf(wrapped) != CodeServerUnreachable {
+	if code := CodeOf(wrapped); code == CodeCancelled || code == CodeStorage {
 		return out, wrapped
 	}
 	out.State = StartupUnreachable
-	out.Cause = CauseOf(wrapped)
+	out.Cause = romm.CauseOf(err)
 	return out, nil
 }
 
