@@ -291,7 +291,7 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 		forced = true
 	}
 	clock := f.Clock
-	unauthorized := f.unauthorized || f.rejected[auth]
+	unauthorized := (f.unauthorized || f.rejected[auth]) && r.URL.Path != "/api/heartbeat"
 	hook := f.pathHooks[r.URL.Path]
 	f.mu.Unlock()
 	if hook != nil {

@@ -117,6 +117,26 @@ func TestFakeServerFailureAndHook(t *testing.T) {
 	}
 }
 
+func TestFakeHeartbeatNeedsNoSignIn(t *testing.T) {
+	ctx := context.Background()
+
+	f := New(t)
+	f.SetUnauthorized(true)
+	if _, err := f.Client.Heartbeat(ctx); err != nil {
+		t.Fatalf("unauthorized server: %v", err)
+	}
+
+	g := New(t)
+	g.RejectToken("tok")
+	c := romm.New(romm.Options{BaseURL: g.URL(), AuthHeader: "Bearer tok"})
+	if _, err := c.Heartbeat(ctx); err != nil {
+		t.Fatalf("rejected token: %v", err)
+	}
+	if _, err := c.Platforms(ctx); !romm.IsUnauthorized(err) {
+		t.Fatalf("other paths must stay unauthorized: %v", err)
+	}
+}
+
 func TestFakeServerContentDetailAndFirmware(t *testing.T) {
 	f := New(t)
 	ctx := context.Background()

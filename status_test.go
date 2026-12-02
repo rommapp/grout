@@ -35,12 +35,17 @@ func TestStatusCodes(t *testing.T) {
 		}
 	})
 
-	t.Run("unauthorized", func(t *testing.T) {
+	t.Run("unauthorized server still reports status", func(t *testing.T) {
 		srv := fakeromm.New(t)
 		srv.SetUnauthorized(true)
 		g := connected(t, srv)
-		_, err := g.Status(ctx)
-		wantCode(t, err, CodeUnauthorized)
+		st, err := g.Status(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.ServerVersion == "" {
+			t.Fatalf("status = %+v", st)
+		}
 	})
 
 	t.Run("unreachable", func(t *testing.T) {
