@@ -224,7 +224,7 @@ func validCover(p string) bool {
 
 func stopsSync(err error) bool {
 	switch CodeOf(err) {
-	case CodeUnauthorized:
+	case CodeUnauthorized, CodeForbidden:
 		return true
 	case CodeServerUnreachable:
 		var status *romm.StatusError

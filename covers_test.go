@@ -221,6 +221,20 @@ func TestSyncCoversStopsWhenServerGone(t *testing.T) {
 	}
 }
 
+func TestSyncCoversStopsOnForbidden(t *testing.T) {
+	srv := coverServer(t, 3)
+	srv.SetPathStatus(coverPathOf(1), 403)
+	g := refreshed(t, srv)
+	res, err := g.SyncCovers(context.Background(), nil)
+	wantCode(t, err, CodeForbidden)
+	if res.Fetched != 0 || res.Failed != 0 {
+		t.Fatalf("res = %+v", res)
+	}
+	if n := len(srv.CallsTo(coverPathOf(2))); n != 0 {
+		t.Fatalf("requests for game 2 = %d", n)
+	}
+}
+
 func TestSyncCoversKeepsGoingAfterOneBadCover(t *testing.T) {
 	srv := coverServer(t, 3)
 	srv.SetPathStatus(coverPathOf(1), 500)

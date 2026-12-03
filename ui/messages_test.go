@@ -29,7 +29,7 @@ func TestCauseMessages(t *testing.T) {
 		if msg == "" {
 			t.Errorf("%s: empty message", c)
 		}
-		if !strings.Contains(msg, host) {
+		if c != romm.CauseForbidden && !strings.Contains(msg, host) {
 			t.Errorf("%s: %q does not name %s", c, msg, host)
 		}
 		if other, ok := seen[msg]; ok {
@@ -39,6 +39,13 @@ func TestCauseMessages(t *testing.T) {
 	}
 	if msg := causeMessage(romm.CauseCertificate, host); !strings.Contains(msg, "Skip certificate verification") {
 		t.Errorf("certificate message %q does not mention Skip certificate verification", msg)
+	}
+}
+
+func TestForbiddenCauseMessage(t *testing.T) {
+	want := "Access forbidden!\nCheck your server permissions."
+	if got := causeMessage(romm.CauseForbidden, "h"); got != want {
+		t.Errorf("message = %q", got)
 	}
 }
 

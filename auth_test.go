@@ -805,3 +805,16 @@ func TestExchangeCodeNormalizesExpiry(t *testing.T) {
 		}
 	}
 }
+
+func TestExchangeCodeForbiddenCheckKeepsToken(t *testing.T) {
+	ctx := context.Background()
+	srv := pairServer(t)
+	srv.AddExchangeCode("ABCD2345", exchangeToken())
+	srv.SetPathStatus("/api/platforms", 403)
+	g := pairHandle(t, srv, nil)
+	_, err := g.ExchangeCode(ctx, "ABCD2345")
+	wantCode(t, err, CodeForbidden)
+	if h := g.Settings().Hosts[0]; h.Token != "raw-1" {
+		t.Fatalf("host = %+v", h)
+	}
+}

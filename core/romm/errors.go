@@ -20,7 +20,12 @@ func (e *StatusError) Error() string {
 
 func IsUnauthorized(err error) bool {
 	var se *StatusError
-	return errors.As(err, &se) && (se.Code == http.StatusUnauthorized || se.Code == http.StatusForbidden)
+	return errors.As(err, &se) && se.Code == http.StatusUnauthorized
+}
+
+func IsForbidden(err error) bool {
+	var se *StatusError
+	return errors.As(err, &se) && se.Code == http.StatusForbidden
 }
 
 func IsNotFound(err error) bool {

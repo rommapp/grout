@@ -22,6 +22,7 @@ const (
 	CodeBadDefinition     Code = "bad_definition"
 	CodeServerUnreachable Code = "server_unreachable"
 	CodeUnauthorized      Code = "unauthorized"
+	CodeForbidden         Code = "forbidden"
 	CodeServerTooOld      Code = "server_too_old"
 	CodeBusy              Code = "busy"
 	CodeDataDirLocked     Code = "data_dir_locked"
@@ -99,6 +100,8 @@ func codeFor(ctx context.Context, err error, fallback Code) Code {
 		return CodeCancelled
 	case romm.IsUnauthorized(err):
 		return CodeUnauthorized
+	case romm.IsForbidden(err):
+		return CodeForbidden
 	case romm.IsRateLimited(err):
 		return CodeRateLimited
 	case isWriteFailure(err):

@@ -72,7 +72,7 @@ func TestStartupNoTokenIsSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.State != StartupSignedOut || st.Host != srv.URL() {
+	if st.State != StartupSignedOut || st.SignedOut != SignedOutNoToken || st.Host != srv.URL() {
 		t.Fatalf("startup = %+v", st)
 	}
 }
@@ -85,7 +85,7 @@ func TestStartupExpiredTokenIsSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.State != StartupSignedOut {
+	if st.State != StartupSignedOut || st.SignedOut != SignedOutExpired {
 		t.Fatalf("startup = %+v", st)
 	}
 	if calls := srv.CallsTo("/api/users/me"); len(calls) != 0 {
@@ -118,7 +118,7 @@ func TestStartupRejectedTokenIsSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.State != StartupSignedOut {
+	if st.State != StartupSignedOut || st.SignedOut != SignedOutRejected {
 		t.Fatalf("startup = %+v", st)
 	}
 }
@@ -201,7 +201,7 @@ func TestStartupRateLimitedIsUnreachable(t *testing.T) {
 	}
 }
 
-func TestStartupForbiddenTokenIsSignedOut(t *testing.T) {
+func TestStartupForbiddenTokenIsUnreachable(t *testing.T) {
 	srv := fakeromm.New(t)
 	srv.SetHeartbeat("5.1.0", true)
 	srv.SetPathStatus("/api/users/me", 403)
@@ -210,7 +210,7 @@ func TestStartupForbiddenTokenIsSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.State != StartupSignedOut {
+	if st.State != StartupUnreachable || st.Cause != romm.CauseForbidden {
 		t.Fatalf("startup = %+v", st)
 	}
 }
@@ -276,6 +276,19 @@ func TestStartupStatesListsEveryState(t *testing.T) {
 	for i := range want {
 		if got[i] != want[i] {
 			t.Fatalf("states = %v", got)
+		}
+	}
+}
+
+func TestSignedOutReasonsListsEveryReason(t *testing.T) {
+	want := []SignedOutReason{SignedOutNoToken, SignedOutExpired, SignedOutRejected}
+	got := SignedOutReasons()
+	if len(got) != len(want) {
+		t.Fatalf("reasons = %v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("reasons = %v", got)
 		}
 	}
 }

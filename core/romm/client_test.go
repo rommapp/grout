@@ -26,8 +26,8 @@ func TestStatusErrorAndUnauthorized(t *testing.T) {
 	}
 }
 
-func TestForbiddenIsUnauthorizedButServerErrorIsNot(t *testing.T) {
-	if !IsUnauthorized(&StatusError{Code: 403}) || IsUnauthorized(&StatusError{Code: 500}) || IsUnauthorized(errors.New("x")) {
+func TestServerErrorIsNotUnauthorized(t *testing.T) {
+	if IsUnauthorized(&StatusError{Code: 500}) || IsUnauthorized(errors.New("x")) {
 		t.Fatal("IsUnauthorized")
 	}
 }

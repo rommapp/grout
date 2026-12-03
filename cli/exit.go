@@ -35,7 +35,7 @@ func exitFor(c api.Code) ExitCode {
 		return ExitTooOld
 	case api.CodeNotConfigured, api.CodeBadDefinition:
 		return ExitNotConfigured
-	case api.CodeUnauthorized, api.CodeInvalidCode:
+	case api.CodeUnauthorized, api.CodeForbidden, api.CodeInvalidCode:
 		return ExitUnauthorized
 	case api.CodeBusy, api.CodeRateLimited:
 		return ExitBusy

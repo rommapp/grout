@@ -27,8 +27,21 @@ func StartupStates() []StartupState {
 	return []StartupState{StartupNoServer, StartupSignedOut, StartupUnreachable, StartupTooOld, StartupNeedsRegistration, StartupReady}
 }
 
+type SignedOutReason string
+
+const (
+	SignedOutNoToken  SignedOutReason = "no_token"
+	SignedOutExpired  SignedOutReason = "expired"
+	SignedOutRejected SignedOutReason = "rejected"
+)
+
+func SignedOutReasons() []SignedOutReason {
+	return []SignedOutReason{SignedOutNoToken, SignedOutExpired, SignedOutRejected}
+}
+
 type Startup struct {
 	State         StartupState
+	SignedOut     SignedOutReason
 	Host          string
 	Cause         romm.Cause
 	ServerVersion string
@@ -68,8 +81,14 @@ func (g *Grout) Startup(ctx context.Context) (Startup, error) {
 		out.State = StartupTooOld
 		return out, nil
 	}
-	if host.Token == "" || expired(host.TokenExpiresAt) {
+	if host.Token == "" {
 		out.State = StartupSignedOut
+		out.SignedOut = SignedOutNoToken
+		return out, nil
+	}
+	if expired(host.TokenExpiresAt) {
+		out.State = StartupSignedOut
+		out.SignedOut = SignedOutExpired
 		return out, nil
 	}
 	me, err := client.Me(ctx)
@@ -83,6 +102,7 @@ func (g *Grout) Startup(ctx context.Context) (Startup, error) {
 		return out, nil
 	case romm.IsUnauthorized(err):
 		out.State = StartupSignedOut
+		out.SignedOut = SignedOutRejected
 		return out, nil
 	}
 	return unreachable(ctx, out, err)

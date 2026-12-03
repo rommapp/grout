@@ -43,6 +43,7 @@ func TestExitForEveryCode(t *testing.T) {
 		api.CodeBadDefinition:     ExitNotConfigured,
 		api.CodeServerUnreachable: ExitServer,
 		api.CodeUnauthorized:      ExitUnauthorized,
+		api.CodeForbidden:         ExitUnauthorized,
 		api.CodeServerTooOld:      ExitTooOld,
 		api.CodeBusy:              ExitBusy,
 		api.CodeDataDirLocked:     ExitLocked,

@@ -32,6 +32,8 @@ func causeMessage(c romm.Cause, host string) string {
 	case romm.CauseServerError:
 		return localizeWith("startup_cause_server_error",
 			"RomM at {{.Host}} had a server error!\nPlease check the RomM server logs.", data)
+	case romm.CauseForbidden:
+		return localize("startup_error_forbidden", "Access forbidden!\nCheck your server permissions.")
 	}
 	return localizeWith("startup_cause_unknown", "Could not reach RomM at {{.Host}}", data)
 }

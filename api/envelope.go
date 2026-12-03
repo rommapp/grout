@@ -28,6 +28,7 @@ const (
 	CodeBadDefinition     = grout.CodeBadDefinition
 	CodeServerUnreachable = grout.CodeServerUnreachable
 	CodeUnauthorized      = grout.CodeUnauthorized
+	CodeForbidden         = grout.CodeForbidden
 	CodeServerTooOld      = grout.CodeServerTooOld
 	CodeBusy              = grout.CodeBusy
 	CodeDataDirLocked     = grout.CodeDataDirLocked
@@ -58,6 +59,7 @@ func Codes() []Code {
 		CodeRateLimited,
 		CodeBadArchive,
 		CodeMissingOnServer,
+		CodeForbidden,
 	}
 }
 

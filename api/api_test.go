@@ -100,7 +100,7 @@ func TestVersion(t *testing.T) {
 
 func TestCodesIncludesNewCodesLast(t *testing.T) {
 	got := Codes()
-	if len(got) != 15 || got[11] != "invalid_code" || got[12] != "rate_limited" || got[13] != "bad_archive" || got[14] != "missing_on_server" {
+	if len(got) != 16 || got[11] != "invalid_code" || got[12] != "rate_limited" || got[13] != "bad_archive" || got[14] != "missing_on_server" || got[15] != "forbidden" {
 		t.Fatalf("codes = %v", got)
 	}
 }
@@ -117,7 +117,7 @@ func TestCodesListsEveryCode(t *testing.T) {
 		"not_configured", "bad_definition", "server_unreachable", "unauthorized", "server_too_old",
 		"busy", "data_dir_locked", "bad_request", "cancelled", "storage", "internal",
 	}
-	want = append(want, "invalid_code", "rate_limited", "bad_archive", "missing_on_server")
+	want = append(want, "invalid_code", "rate_limited", "bad_archive", "missing_on_server", "forbidden")
 	if got := Codes(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("codes = %v", got)
 	}

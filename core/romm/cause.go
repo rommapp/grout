@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"net"
+	"net/http"
 	"syscall"
 )
 
@@ -20,6 +21,7 @@ const (
 	CauseCertificate Cause = "certificate"
 	CauseNotRomm     Cause = "not_romm"
 	CauseServerError Cause = "server_error"
+	CauseForbidden   Cause = "forbidden"
 )
 
 var ErrNotRomm = errors.New("the address answered but is not RomM")
@@ -34,6 +36,7 @@ func Causes() []Cause {
 		CauseCertificate,
 		CauseNotRomm,
 		CauseServerError,
+		CauseForbidden,
 	}
 }
 
@@ -47,6 +50,9 @@ func CauseOf(err error) Cause {
 	var se *StatusError
 	if errors.As(err, &se) && se.Code >= 500 {
 		return CauseServerError
+	}
+	if errors.As(err, &se) && se.Code == http.StatusForbidden {
+		return CauseForbidden
 	}
 	var dns *net.DNSError
 	if errors.As(err, &dns) {

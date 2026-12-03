@@ -139,7 +139,7 @@ func TestCauseNotRommClientError(t *testing.T) {
 }
 
 func TestCausesListsEveryCause(t *testing.T) {
-	want := []Cause{CauseUnknown, CauseNoNetwork, CauseUnresolved, CauseRefused, CauseTimeout, CauseCertificate, CauseNotRomm, CauseServerError}
+	want := []Cause{CauseUnknown, CauseNoNetwork, CauseUnresolved, CauseRefused, CauseTimeout, CauseCertificate, CauseNotRomm, CauseServerError, CauseForbidden}
 	got := Causes()
 	if len(got) != len(want) {
 		t.Fatalf("causes = %v", got)
@@ -197,5 +197,11 @@ func TestHeartbeatRequestTimeoutIsNotNotRomm(t *testing.T) {
 	var se *StatusError
 	if !errors.As(err, &se) || se.Code != http.StatusRequestTimeout {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestCauseOfForbidden(t *testing.T) {
+	if got := CauseOf(&StatusError{Code: 403}); got != CauseForbidden {
+		t.Fatalf("cause = %q", got)
 	}
 }
