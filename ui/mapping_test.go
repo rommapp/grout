@@ -100,6 +100,32 @@ func TestMappingPicksSkipsSkip(t *testing.T) {
 	}
 }
 
+func TestMappingPicksSkipEmptyCustom(t *testing.T) {
+	all := sampleChoices()[:2]
+	all[1].Selected = 2
+	got := mappingPicks(all)
+	want := []grout.MappingPick{{FSSlug: "gba", Slug: "gba", RelativePath: "GBA"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("picks = %+v, want %+v", got, want)
+	}
+	all[1].Options[2].RelativePath = "My/SNES"
+	got = mappingPicks(all)
+	if len(got) != 2 || got[1].RelativePath != "My/SNES" {
+		t.Errorf("picks = %+v", got)
+	}
+}
+
+func TestVisibleMappingsEmptyCustomIsUnmapped(t *testing.T) {
+	all := sampleChoices()
+	all[1].Selected = 2
+	if got := slugs(visibleMappings(all, mappingFilter{Status: mappingStatusMapped})); !reflect.DeepEqual(got, []string{"gba"}) {
+		t.Errorf("mapped = %v", got)
+	}
+	if got := slugs(visibleMappings(all, mappingFilter{Status: mappingStatusUnmapped})); !reflect.DeepEqual(got, []string{"snes", "n64"}) {
+		t.Errorf("unmapped = %v", got)
+	}
+}
+
 func TestMappingRomsMissingSkips(t *testing.T) {
 	stack := router.NewStack()
 	stack.Push(ScreenSignIn, nil, nil)

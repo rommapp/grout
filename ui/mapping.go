@@ -33,7 +33,11 @@ const (
 type noMappingRow struct{}
 
 func isMapped(c grout.MappingChoice) bool {
-	return c.Selected >= 0 && c.Selected < len(c.Options) && c.Options[c.Selected].Kind != grout.MappingSkip
+	if c.Selected < 0 || c.Selected >= len(c.Options) {
+		return false
+	}
+	o := c.Options[c.Selected]
+	return o.Kind != grout.MappingSkip && !(o.Kind == grout.MappingCustom && o.RelativePath == "")
 }
 
 func visibleMappings(all []grout.MappingChoice, f mappingFilter) []grout.MappingChoice {
