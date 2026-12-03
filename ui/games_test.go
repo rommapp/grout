@@ -122,3 +122,30 @@ func TestClearLast(t *testing.T) {
 		}
 	}
 }
+
+func TestAfterEmpty(t *testing.T) {
+	genre := map[library.Dim][]string{library.DimGenre: {"RPG"}}
+	cases := []struct {
+		name string
+		in   Outcome
+		hide bool
+		want Outcome
+	}{
+		{"search", Outcome{Title: "GBA", Query: library.Query{PlatformID: 1, Search: "zel", Filters: genre}}, false,
+			Outcome{Kind: OutcomeRetry, Title: "GBA", Query: library.Query{PlatformID: 1, Filters: genre}}},
+		{"filters", Outcome{Title: "GBA", Query: library.Query{PlatformID: 1, Filters: genre}}, false,
+			Outcome{Kind: OutcomeRetry, Title: "GBA", Query: library.Query{PlatformID: 1}}},
+		{"hide differs", Outcome{Title: "GBA", Query: library.Query{PlatformID: 1, HideDownloaded: true}}, false,
+			Outcome{Kind: OutcomeRetry, Title: "GBA", Query: library.Query{PlatformID: 1}}},
+		{"default only", Outcome{Title: "GBA", Query: library.Query{PlatformID: 1, HideDownloaded: true}}, true,
+			Outcome{Kind: OutcomeBack}},
+		{"nothing", Outcome{Title: "GBA", Query: library.Query{PlatformID: 1}}, false, Outcome{Kind: OutcomeBack}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := afterEmpty(c.in, c.hide); !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("got %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}

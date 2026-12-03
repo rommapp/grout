@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -52,5 +53,14 @@ func TestChosenQuery(t *testing.T) {
 	}
 	if none := chosenQuery(base, map[library.Dim]string{library.DimGenre: ""}, false); none.Filters != nil {
 		t.Errorf("no choice filters = %v, want nil", none.Filters)
+	}
+}
+
+func TestCancelFiltersClearsAppliedFilters(t *testing.T) {
+	in := Outcome{Kind: OutcomeFilters, Title: "GBA", GameID: 7, Query: library.Query{PlatformID: 1, Search: "zel", Filters: map[library.Dim][]string{library.DimGenre: {"RPG"}}, HideDownloaded: false}}
+	got := cancelFilters(in, true)
+	want := Outcome{Kind: OutcomeCancelled, Title: "GBA", GameID: 7, Query: library.Query{PlatformID: 1, Search: "zel", HideDownloaded: true}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }

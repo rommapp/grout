@@ -47,7 +47,7 @@ func filterLabel(d library.Dim) string {
 
 func (s *screens) filters(input any) (any, error) {
 	in := outcomeOf(input)
-	cancelled := Outcome{Kind: OutcomeCancelled, Query: in.Query, Title: in.Title, GameID: in.GameID}
+	cancelled := cancelFilters(in, hideByDefault(s.g.Settings()))
 	var items []gaba.ItemWithOptions
 	for {
 		var err error
@@ -89,6 +89,13 @@ func (s *screens) filters(input any) (any, error) {
 	}
 	q := chosenQuery(in.Query, chosenValues(result.Items), hideChosen(result.Items))
 	return Outcome{Kind: OutcomeApplied, Query: q, Title: in.Title}, nil
+}
+
+func cancelFilters(in Outcome, hideDefault bool) Outcome {
+	q := in.Query
+	q.Filters = nil
+	q.HideDownloaded = hideDefault
+	return Outcome{Kind: OutcomeCancelled, Query: q, Title: in.Title, GameID: in.GameID}
 }
 
 func (s *screens) filterItems(q library.Query) ([]gaba.ItemWithOptions, error) {

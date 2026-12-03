@@ -11,7 +11,10 @@ import (
 	"github.com/rommapp/grout/core/library"
 )
 
-const tellFor = 2 * time.Second
+const (
+	tellFor  = 2 * time.Second
+	flashFor = time.Second
+)
 
 type collectionsView struct {
 	search string
@@ -44,8 +47,14 @@ func (s *screens) collectionList(any) (any, error) {
 
 func (s *screens) drawCollections(rows []library.CollectionRow) (any, bool, error) {
 	shown := matchCollections(rows, s.collections.search)
-	if len(shown) == 0 && s.collections.search == "" {
-		return Outcome{Kind: OutcomeBack}, false, nil
+	if len(shown) == 0 {
+		if s.collections.search == "" {
+			return Outcome{Kind: OutcomeBack}, false, nil
+		}
+		flash(localizeWith("games_list_no_results", `No results found for "{{.Query}}"`,
+			map[string]any{"Query": s.collections.search}))
+		s.collections = collectionsView{}
+		return nil, true, nil
 	}
 	items := make([]gaba.MenuItem, len(shown))
 	for i, c := range shown {
@@ -63,8 +72,6 @@ func (s *screens) drawCollections(rows []library.CollectionRow) (any, bool, erro
 		footerItem("X", "button_search", "Search"),
 		footerSelect(),
 	}
-	options.EmptyMessage = localizeWith("games_list_no_results", `No results found for "{{.Query}}"`,
-		map[string]any{"Query": s.collections.search})
 	options.StatusBar = s.statusBar()
 	s.collections.cursor.apply(&options)
 
@@ -180,6 +187,13 @@ func (s *screens) drawCollectionPlatforms(key library.CollectionKey, name string
 func tell(message string) {
 	_, _ = gaba.ProcessMessage(message, gaba.ProcessMessageOptions{ShowThemeBackground: true}, func() (any, error) {
 		time.Sleep(tellFor)
+		return nil, nil
+	})
+}
+
+func flash(message string) {
+	_, _ = gaba.ProcessMessage(message, gaba.ProcessMessageOptions{ShowThemeBackground: true}, func() (any, error) {
+		time.Sleep(flashFor)
 		return nil, nil
 	})
 }

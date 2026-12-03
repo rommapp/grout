@@ -37,12 +37,11 @@ func (s *screens) games(input any) (any, error) {
 }
 
 func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
-	filtered := in.Query.Search != "" || len(in.Query.Filters) > 0 || in.Query.HideDownloaded
-	if len(games) == 0 && !filtered {
-		tell(localizeWith("games_list_no_games", "No games found for {{.Name}}", map[string]any{"Name": in.Title}))
-		return Outcome{Kind: OutcomeBack}, nil
-	}
 	cfg := s.g.Settings()
+	if len(games) == 0 {
+		flash(emptyGamesMessage(in))
+		return afterEmpty(in, hideByDefault(cfg)), nil
+	}
 	mode := cfg.DownloadedGames
 	items := make([]gaba.MenuItem, len(games))
 	for i, g := range games {
@@ -54,7 +53,6 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 	options.SecondaryActionButton = icons.VirtualButtonY
 	options.OnL1 = func(from int) int { return previousLetter(items, from) }
 	options.OnR1 = func(from int) int { return nextLetter(items, from) }
-	options.EmptyMessage = emptyGamesMessage(in)
 	options.FooterHelpItems = []gaba.FooterHelpItem{
 		footerBack(),
 		{ButtonName: "Y", HelpText: localize("button_filters", "Filters"), Group: gaba.FooterGroupRight},
@@ -91,6 +89,13 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 		return Outcome{Kind: OutcomeOpenGame, Query: in.Query, Title: in.Title, GameID: g.ID}, nil
 	}
 	return Outcome{Kind: OutcomeBack}, nil
+}
+
+func afterEmpty(in Outcome, hideDefault bool) Outcome {
+	if q, ok := clearLast(in.Query, hideDefault); ok {
+		return Outcome{Kind: OutcomeRetry, Query: q, Title: in.Title}
+	}
+	return Outcome{Kind: OutcomeBack}
 }
 
 func emptyGamesMessage(in Outcome) string {
