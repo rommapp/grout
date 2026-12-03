@@ -10,7 +10,9 @@ import (
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	"github.com/rommapp/grout"
+	"github.com/rommapp/grout/core/fetch"
 	"github.com/rommapp/grout/core/library"
+	"github.com/rommapp/grout/core/romm"
 )
 
 func testScreens(t *testing.T) *screens {
@@ -178,5 +180,69 @@ func TestRunDownloadsStopsBackgroundRefreshFirst(t *testing.T) {
 	}
 	if !sawFinished {
 		t.Error("download manager ran before the background refresh finished")
+	}
+}
+
+func TestDownloadReasons(t *testing.T) {
+	host := "https://romm.example"
+	unreachable := &grout.Error{Code: grout.CodeServerUnreachable, Cause: romm.CauseTimeout}
+	tests := map[string]struct {
+		err  error
+		want string
+	}{
+		"no rom dir":  {&grout.Error{Code: grout.CodeBadRequest, Err: fetch.ErrNoRomDir}, "No ROM folder for this platform"},
+		"no files":    {&grout.Error{Code: grout.CodeBadRequest, Err: fetch.ErrNoFiles}, "No files in RomM, refresh the library"},
+		"missing":     {&grout.Error{Code: grout.CodeMissingOnServer}, "Missing on the RomM server"},
+		"bad archive": {&grout.Error{Code: grout.CodeBadArchive}, "The archive could not be extracted safely"},
+		"storage":     {&grout.Error{Code: grout.CodeStorage}, "Could not write to the SD card"},
+		"unreachable": {unreachable, causeMessage(romm.CauseTimeout, host)},
+		"forbidden":   {&grout.Error{Code: grout.CodeForbidden}, causeMessage(romm.CauseForbidden, host)},
+		"rate":        {&grout.Error{Code: grout.CodeRateLimited}, "RomM is limiting requests, try again later"},
+		"busy":        {&grout.Error{Code: grout.CodeBusy}, "Grout is busy, try again"},
+		"other":       {errors.New("boom"), unexpectedMessage()},
+		"bad request": {&grout.Error{Code: grout.CodeBadRequest, Err: errors.New("x")}, unexpectedMessage()},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got := downloadReason(tt.err, host); got != tt.want {
+				t.Errorf("downloadReason = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestFailureMessageListsEachGame(t *testing.T) {
+	failed := []failedDownload{
+		{name: "Zelda", err: &grout.Error{Code: grout.CodeMissingOnServer}},
+		{name: "Mario", err: &grout.Error{Code: grout.CodeStorage}},
+	}
+	want := "Some downloads failed:\nZelda: Missing on the RomM server\nMario: Could not write to the SD card"
+	if got := failureMessage(failed, "h"); got != want {
+		t.Errorf("failureMessage = %q, want %q", got, want)
+	}
+}
+
+func TestDownloadReportUnauthorized(t *testing.T) {
+	s := testScreens(t)
+	var shown []string
+	prev := showFailures
+	showFailures = func(m string) { shown = append(shown, m) }
+	t.Cleanup(func() { showFailures = prev })
+
+	if got := s.afterDownloads(downloadReport{unauthorized: true}); got != OutcomeSignedOut {
+		t.Errorf("unauthorized = %q, want %q", got, OutcomeSignedOut)
+	}
+	if got := s.afterDownloads(downloadReport{}); got != "" {
+		t.Errorf("clean report = %q, want empty", got)
+	}
+	if len(shown) != 0 {
+		t.Errorf("shown %v, want nothing", shown)
+	}
+	failed := []failedDownload{{name: "a", err: &grout.Error{Code: grout.CodeBusy}}}
+	if got := s.afterDownloads(downloadReport{failed: failed}); got != "" {
+		t.Errorf("failed report = %q, want empty", got)
+	}
+	if len(shown) != 1 {
+		t.Errorf("shown %d messages, want 1", len(shown))
 	}
 }

@@ -9,7 +9,9 @@ import (
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	"github.com/rommapp/grout"
+	"github.com/rommapp/grout/core/fetch"
 	"github.com/rommapp/grout/core/library"
+	"github.com/rommapp/grout/core/romm"
 )
 
 type downloadJob struct {
@@ -29,6 +31,60 @@ type downloadReport struct {
 }
 
 var downloadManager = gaba.DownloadManager
+
+var showFailures = showMessage
+
+func downloadReason(err error, host string) string {
+	switch grout.CodeOf(err) {
+	case grout.CodeBadRequest:
+		switch {
+		case errors.Is(err, fetch.ErrNoRomDir):
+			return localize("download_reason_no_rom_dir", "No ROM folder for this platform")
+		case errors.Is(err, fetch.ErrNoFiles):
+			return localize("download_reason_no_files", "No files in RomM, refresh the library")
+		}
+	case grout.CodeMissingOnServer:
+		return localize("download_reason_missing", "Missing on the RomM server")
+	case grout.CodeBadArchive:
+		return localize("download_reason_bad_archive", "The archive could not be extracted safely")
+	case grout.CodeStorage:
+		return localize("download_reason_storage", "Could not write to the SD card")
+	case grout.CodeServerUnreachable:
+		return causeMessage(grout.CauseOf(err), host)
+	case grout.CodeForbidden:
+		return causeMessage(romm.CauseForbidden, host)
+	case grout.CodeRateLimited:
+		return localize("download_reason_rate_limited", "RomM is limiting requests, try again later")
+	case grout.CodeBusy:
+		return localize("download_reason_busy", "Grout is busy, try again")
+	}
+	return unexpectedMessage()
+}
+
+func failureMessage(failed []failedDownload, host string) string {
+	lines := []string{localize("download_failures_title", "Some downloads failed:")}
+	for _, f := range failed {
+		lines = append(lines, localizeWith("download_failure_line", "{{.Name}}: {{.Reason}}",
+			map[string]any{"Name": f.name, "Reason": downloadReason(f.err, host)}))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (s *screens) afterDownloads(r downloadReport) OutcomeKind {
+	var listed []failedDownload
+	for _, f := range r.failed {
+		if grout.CodeOf(f.err) != grout.CodeUnauthorized {
+			listed = append(listed, f)
+		}
+	}
+	if len(listed) > 0 {
+		showFailures(failureMessage(listed, s.hostURL()))
+	}
+	if r.unauthorized {
+		return OutcomeSignedOut
+	}
+	return ""
+}
 
 func (s *screens) runDownloads(jobs []downloadJob) (downloadReport, error) {
 	s.pauseBackgroundRefresh()
