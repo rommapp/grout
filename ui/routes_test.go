@@ -2,10 +2,12 @@ package ui
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/router"
 	"github.com/rommapp/grout"
+	"github.com/rommapp/grout/core/library"
 )
 
 func TestRoutes(t *testing.T) {
@@ -19,7 +21,8 @@ func TestRoutes(t *testing.T) {
 		{ScreenSplash, OutcomeSignedOut, ScreenSignIn},
 		{ScreenSplash, OutcomeUnreachable, ScreenUnreachable},
 		{ScreenSplash, OutcomeTooOld, ScreenTooOld},
-		{ScreenSplash, OutcomeReady, ScreenHome},
+		{ScreenSplash, OutcomeReady, ScreenPlatforms},
+		{ScreenSplash, OutcomeNeedsRefresh, ScreenRefreshing},
 		{ScreenSplash, OutcomeNeedsRegistration, ScreenRegistering},
 		{ScreenSplash, OutcomeCancelled, exit},
 		{ScreenSplash, OutcomeQuit, exit},
@@ -29,16 +32,16 @@ func TestRoutes(t *testing.T) {
 		{ScreenSignIn, OutcomeCode, ScreenCodeEntry},
 		{ScreenSignIn, OutcomeChangeServer, ScreenServerForm},
 		{ScreenSignIn, OutcomeCancelled, exit},
-		{ScreenPairing, OutcomeSignedIn, ScreenHome},
+		{ScreenPairing, OutcomeSignedIn, ScreenSplash},
 		{ScreenPairing, OutcomeFailed, ScreenSignIn},
 		{ScreenPairing, OutcomeCancelled, ScreenSignIn},
 		{ScreenPairing, OutcomeUnreachable, ScreenUnreachable},
-		{ScreenCodeEntry, OutcomeSignedIn, ScreenHome},
+		{ScreenCodeEntry, OutcomeSignedIn, ScreenSplash},
 		{ScreenCodeEntry, OutcomeNeedsRegistration, ScreenRegistering},
 		{ScreenCodeEntry, OutcomeRetry, ScreenCodeEntry},
 		{ScreenCodeEntry, OutcomeCancelled, ScreenSignIn},
 		{ScreenCodeEntry, OutcomeUnreachable, ScreenUnreachable},
-		{ScreenRegistering, OutcomeRegistered, ScreenHome},
+		{ScreenRegistering, OutcomeRegistered, ScreenSplash},
 		{ScreenRegistering, OutcomeFailed, ScreenRegisterFailed},
 		{ScreenRegistering, OutcomeCancelled, ScreenSignIn},
 		{ScreenRegisterFailed, OutcomeRetry, ScreenRegistering},
@@ -47,10 +50,31 @@ func TestRoutes(t *testing.T) {
 		{ScreenUnreachable, OutcomeChangeServer, ScreenServerForm},
 		{ScreenUnreachable, OutcomeQuit, exit},
 		{ScreenTooOld, OutcomeQuit, exit},
-		{ScreenHome, OutcomeSignOut, ScreenSignOutConfirm},
-		{ScreenHome, OutcomeQuit, exit},
+		{ScreenRefreshing, OutcomeRefreshed, ScreenPlatforms},
+		{ScreenRefreshing, OutcomeFailed, ScreenUnreachable},
+		{ScreenRefreshing, OutcomeCancelled, exit},
+		{ScreenRefreshing, OutcomeQuit, exit},
+		{ScreenPlatforms, OutcomeOpenPlatform, ScreenGames},
+		{ScreenPlatforms, OutcomeOpenCollections, ScreenCollections},
+		{ScreenPlatforms, OutcomeRetry, ScreenPlatforms},
+		{ScreenPlatforms, OutcomeSignOut, ScreenSignOutConfirm},
+		{ScreenPlatforms, OutcomeQuit, exit},
 		{ScreenSignOutConfirm, OutcomeConfirmed, ScreenSignIn},
-		{ScreenSignOutConfirm, OutcomeCancelled, ScreenHome},
+		{ScreenSignOutConfirm, OutcomeCancelled, ScreenPlatforms},
+		{ScreenCollections, OutcomeOpenCollection, ScreenCollectionPlatforms},
+		{ScreenCollections, OutcomeBack, exit},
+		{ScreenCollectionPlatforms, OutcomeOpenPlatform, ScreenGames},
+		{ScreenCollectionPlatforms, OutcomeBack, exit},
+		{ScreenGames, OutcomeOpenGame, ScreenDetails},
+		{ScreenGames, OutcomeSearch, ScreenSearch},
+		{ScreenGames, OutcomeFilters, ScreenFilters},
+		{ScreenGames, OutcomeRetry, ScreenGames},
+		{ScreenGames, OutcomeBack, exit},
+		{ScreenSearch, OutcomeApplied, ScreenGames},
+		{ScreenSearch, OutcomeCancelled, ScreenGames},
+		{ScreenFilters, OutcomeApplied, ScreenGames},
+		{ScreenFilters, OutcomeCancelled, ScreenGames},
+		{ScreenDetails, OutcomeBack, ScreenGames},
 	}
 	for _, r := range rows {
 		got, _ := newTable().transition(r.from, Outcome{Kind: r.kind}, router.NewStack())
@@ -109,11 +133,11 @@ func TestUnknownOutcomeIsReported(t *testing.T) {
 		fired = true
 		gotFrom, gotKind = from, kind
 	}
-	next, _ := tbl.transition(ScreenHome, Outcome{Kind: OutcomeSaved}, router.NewStack())
+	next, _ := tbl.transition(ScreenPlatforms, Outcome{Kind: OutcomeSaved}, router.NewStack())
 	if next != router.ScreenExit {
 		t.Errorf("next = %d, want exit", next)
 	}
-	if !fired || gotFrom != ScreenHome || gotKind != OutcomeSaved {
+	if !fired || gotFrom != ScreenPlatforms || gotKind != OutcomeSaved {
 		t.Errorf("hook fired=%v from=%d kind=%s", fired, gotFrom, gotKind)
 	}
 }
@@ -122,7 +146,7 @@ func TestNonOutcomeResultIsReported(t *testing.T) {
 	tbl := newTable()
 	fired := false
 	tbl.unknown = func(Screen, OutcomeKind) { fired = true }
-	next, _ := tbl.transition(ScreenHome, "nope", router.NewStack())
+	next, _ := tbl.transition(ScreenPlatforms, "nope", router.NewStack())
 	if next != router.ScreenExit || !fired {
 		t.Errorf("next = %d fired = %v", next, fired)
 	}
@@ -148,7 +172,7 @@ func TestBackReturnsToPushedScreen(t *testing.T) {
 	if back != ScreenUnreachable || !stack.IsEmpty() {
 		t.Errorf("back = %d, empty = %v", back, stack.IsEmpty())
 	}
-	if in != pushed || in == nil {
+	if !reflect.DeepEqual(in, pushed) || in == nil {
 		t.Errorf("input = %v, want %v", in, pushed)
 	}
 }
@@ -158,7 +182,7 @@ func TestBackReturnsEarlierInput(t *testing.T) {
 	earlier := Outcome{Kind: OutcomeRetry}
 	stack.Push(ScreenUnreachable, earlier, nil)
 	back, input := newTable().transition(ScreenServerForm, Outcome{Kind: OutcomeCancelled}, stack)
-	if back != ScreenUnreachable || input != earlier {
+	if back != ScreenUnreachable || !reflect.DeepEqual(input, earlier) {
 		t.Errorf("back = %d, input = %v", back, input)
 	}
 }
@@ -248,16 +272,16 @@ func TestBackRestoresInput(t *testing.T) {
 	if next != ScreenUnreachable {
 		t.Fatalf("next = %d", next)
 	}
-	if back != in {
+	if !reflect.DeepEqual(back, in) {
 		t.Errorf("input = %v, want %v", back, in)
 	}
 }
 
 func TestSignOutCancelReturnsHome(t *testing.T) {
 	tbl, stack := newTable(), router.NewStack()
-	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenHome)
-	step(t, tbl, stack, ScreenHome, OutcomeSignOut, ScreenSignOutConfirm)
-	step(t, tbl, stack, ScreenSignOutConfirm, OutcomeCancelled, ScreenHome)
+	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
+	step(t, tbl, stack, ScreenPlatforms, OutcomeSignOut, ScreenSignOutConfirm)
+	step(t, tbl, stack, ScreenSignOutConfirm, OutcomeCancelled, ScreenPlatforms)
 	if stack.Len() != 0 {
 		t.Errorf("stack len = %d, want 0", stack.Len())
 	}
@@ -270,5 +294,61 @@ func TestReadyClearsStack(t *testing.T) {
 	newTable().transition(ScreenSplash, Outcome{Kind: OutcomeReady}, stack)
 	if !stack.IsEmpty() {
 		t.Errorf("stack len = %d, want 0", stack.Len())
+	}
+}
+
+func TestBackRowsReturnToPushedScreen(t *testing.T) {
+	for _, from := range []Screen{ScreenCollections, ScreenCollectionPlatforms, ScreenGames} {
+		stack := router.NewStack()
+		stack.Push(ScreenPlatforms, nil, nil)
+		got, _ := newTable().transition(from, Outcome{Kind: OutcomeBack}, stack)
+		if got != ScreenPlatforms {
+			t.Errorf("%d back = %d", from, got)
+		}
+	}
+}
+
+func TestSearchReturnsToGamesWithNewQuery(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenPlatform, ScreenGames)
+	step(t, tbl, stack, ScreenGames, OutcomeSearch, ScreenSearch)
+	q := library.Query{Search: "zel"}
+	next, in := tbl.transition(ScreenSearch, Outcome{Kind: OutcomeApplied, Query: q}, stack)
+	if next != ScreenGames || outcomeOf(in).Query.Search != "zel" {
+		t.Fatalf("next = %d input = %v", next, in)
+	}
+	if stack.Len() != 1 || stack.Peek().Screen != ScreenPlatforms {
+		t.Errorf("stack len = %d", stack.Len())
+	}
+}
+
+func TestDetailsBackKeepsCursor(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	q := library.Query{PlatformID: 3, Search: "q"}
+	tbl.transition(ScreenPlatforms, Outcome{Kind: OutcomeOpenPlatform, Query: q}, stack)
+	tbl.transition(ScreenGames, Outcome{Kind: OutcomeOpenGame, GameID: 42, Query: q}, stack)
+	next, in := tbl.transition(ScreenDetails, Outcome{Kind: OutcomeBack, GameID: 42, Query: q}, stack)
+	got := outcomeOf(in)
+	if next != ScreenGames || got.GameID != 42 || got.Query.Search != "q" || got.Query.PlatformID != 3 {
+		t.Errorf("next = %d input = %+v", next, got)
+	}
+}
+
+func TestLeavingPlatformResetsQuery(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	tbl.transition(ScreenPlatforms, Outcome{Kind: OutcomeOpenPlatform, Query: library.Query{PlatformID: 1, Search: "x"}}, stack)
+	step(t, tbl, stack, ScreenGames, OutcomeBack, ScreenPlatforms)
+	next, in := tbl.transition(ScreenPlatforms, Outcome{Kind: OutcomeOpenPlatform, Query: library.Query{PlatformID: 2}}, stack)
+	if next != ScreenGames || outcomeOf(in).Query.Search != "" || outcomeOf(in).Query.PlatformID != 2 {
+		t.Errorf("next = %d input = %+v", next, outcomeOf(in))
+	}
+}
+
+func TestSignInGoesThroughSplash(t *testing.T) {
+	stack := router.NewStack()
+	stack.Push(ScreenSignIn, nil, nil)
+	next, _ := newTable().transition(ScreenCodeEntry, Outcome{Kind: OutcomeSignedIn}, stack)
+	if next != ScreenSplash || !stack.IsEmpty() {
+		t.Errorf("next = %d len = %d", next, stack.Len())
 	}
 }

@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/router"
 	"github.com/rommapp/grout"
+	"github.com/rommapp/grout/core/library"
 )
 
 type Screen = router.Screen
@@ -17,8 +18,15 @@ const (
 	ScreenRegisterFailed
 	ScreenUnreachable
 	ScreenTooOld
-	ScreenHome
+	ScreenPlatforms
 	ScreenSignOutConfirm
+	ScreenRefreshing
+	ScreenCollections
+	ScreenCollectionPlatforms
+	ScreenGames
+	ScreenSearch
+	ScreenFilters
+	ScreenDetails
 )
 
 const screenBack Screen = -2
@@ -27,7 +35,8 @@ func Screens() []Screen {
 	return []Screen{
 		ScreenSplash, ScreenServerForm, ScreenSignIn, ScreenPairing, ScreenCodeEntry,
 		ScreenRegistering, ScreenRegisterFailed, ScreenUnreachable, ScreenTooOld,
-		ScreenHome, ScreenSignOutConfirm,
+		ScreenPlatforms, ScreenSignOutConfirm, ScreenRefreshing, ScreenCollections,
+		ScreenCollectionPlatforms, ScreenGames, ScreenSearch, ScreenFilters, ScreenDetails,
 	}
 }
 
@@ -52,6 +61,16 @@ const (
 	OutcomeQuit              OutcomeKind = "quit"
 	OutcomeSignOut           OutcomeKind = "sign_out"
 	OutcomeConfirmed         OutcomeKind = "confirmed"
+	OutcomeNeedsRefresh      OutcomeKind = "needs_refresh"
+	OutcomeRefreshed         OutcomeKind = "refreshed"
+	OutcomeOpenPlatform      OutcomeKind = "open_platform"
+	OutcomeOpenCollections   OutcomeKind = "open_collections"
+	OutcomeOpenCollection    OutcomeKind = "open_collection"
+	OutcomeOpenGame          OutcomeKind = "open_game"
+	OutcomeSearch            OutcomeKind = "search"
+	OutcomeFilters           OutcomeKind = "filters"
+	OutcomeApplied           OutcomeKind = "applied"
+	OutcomeBack              OutcomeKind = "back"
 )
 
 type Outcome struct {
@@ -59,6 +78,9 @@ type Outcome struct {
 	Startup    grout.Startup
 	Err        error
 	DeviceName string
+	Query      library.Query
+	GameID     int
+	Title      string
 }
 
 func outcomeOf(input any) Outcome {

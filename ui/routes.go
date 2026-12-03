@@ -15,7 +15,8 @@ func routes() map[Screen]map[OutcomeKind]route {
 	exit := route{next: router.ScreenExit}
 	back := route{next: screenBack}
 	to := func(s Screen) route { return route{next: s} }
-	home := route{next: ScreenHome, clear: true}
+	platforms := route{next: ScreenPlatforms, clear: true}
+	splash := route{next: ScreenSplash, clear: true}
 	return map[Screen]map[OutcomeKind]route{
 		ScreenSplash: {
 			OutcomeNoServer:          to(ScreenServerForm),
@@ -23,7 +24,8 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeUnreachable:       to(ScreenUnreachable),
 			OutcomeTooOld:            to(ScreenTooOld),
 			OutcomeNeedsRegistration: to(ScreenRegistering),
-			OutcomeReady:             home,
+			OutcomeReady:             platforms,
+			OutcomeNeedsRefresh:      to(ScreenRefreshing),
 			OutcomeCancelled:         exit,
 			OutcomeQuit:              exit,
 		},
@@ -38,20 +40,20 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeCancelled:    back,
 		},
 		ScreenPairing: {
-			OutcomeSignedIn:    home,
+			OutcomeSignedIn:    splash,
 			OutcomeFailed:      to(ScreenSignIn),
 			OutcomeCancelled:   to(ScreenSignIn),
 			OutcomeUnreachable: to(ScreenUnreachable),
 		},
 		ScreenCodeEntry: {
-			OutcomeSignedIn:          home,
+			OutcomeSignedIn:          splash,
 			OutcomeNeedsRegistration: to(ScreenRegistering),
 			OutcomeRetry:             to(ScreenCodeEntry),
 			OutcomeCancelled:         to(ScreenSignIn),
 			OutcomeUnreachable:       to(ScreenUnreachable),
 		},
 		ScreenRegistering: {
-			OutcomeRegistered: home,
+			OutcomeRegistered: splash,
 			OutcomeFailed:     to(ScreenRegisterFailed),
 			OutcomeCancelled:  to(ScreenSignIn),
 		},
@@ -67,20 +69,55 @@ func routes() map[Screen]map[OutcomeKind]route {
 		ScreenTooOld: {
 			OutcomeQuit: exit,
 		},
-		ScreenHome: {
-			OutcomeSignOut: to(ScreenSignOutConfirm),
-			OutcomeQuit:    exit,
+		ScreenRefreshing: {
+			OutcomeRefreshed: platforms,
+			OutcomeFailed:    to(ScreenUnreachable),
+			OutcomeCancelled: exit,
+			OutcomeQuit:      exit,
+		},
+		ScreenPlatforms: {
+			OutcomeOpenPlatform:    to(ScreenGames),
+			OutcomeOpenCollections: to(ScreenCollections),
+			OutcomeRetry:           to(ScreenPlatforms),
+			OutcomeSignOut:         to(ScreenSignOutConfirm),
+			OutcomeQuit:            exit,
 		},
 		ScreenSignOutConfirm: {
 			OutcomeConfirmed: {next: ScreenSignIn, clear: true},
-			OutcomeCancelled: to(ScreenHome),
+			OutcomeCancelled: to(ScreenPlatforms),
+		},
+		ScreenCollections: {
+			OutcomeOpenCollection: to(ScreenCollectionPlatforms),
+			OutcomeBack:           back,
+		},
+		ScreenCollectionPlatforms: {
+			OutcomeOpenPlatform: to(ScreenGames),
+			OutcomeBack:         back,
+		},
+		ScreenGames: {
+			OutcomeOpenGame: to(ScreenDetails),
+			OutcomeSearch:   to(ScreenSearch),
+			OutcomeFilters:  to(ScreenFilters),
+			OutcomeRetry:    to(ScreenGames),
+			OutcomeBack:     back,
+		},
+		ScreenSearch: {
+			OutcomeApplied:   to(ScreenGames),
+			OutcomeCancelled: to(ScreenGames),
+		},
+		ScreenFilters: {
+			OutcomeApplied:   to(ScreenGames),
+			OutcomeCancelled: to(ScreenGames),
+		},
+		ScreenDetails: {
+			OutcomeBack: to(ScreenGames),
 		},
 	}
 }
 
 func isTransient(s Screen) bool {
 	switch s {
-	case ScreenSplash, ScreenPairing, ScreenRegistering, ScreenRegisterFailed, ScreenSignOutConfirm:
+	case ScreenSplash, ScreenPairing, ScreenRegistering, ScreenRegisterFailed, ScreenSignOutConfirm, ScreenRefreshing:
 		return true
 	}
 	return false

@@ -48,7 +48,7 @@ func (s *screens) funcs() map[Screen]router.ScreenFunc {
 		ScreenRegisterFailed: s.registerFailed,
 		ScreenUnreachable:    s.unreachable,
 		ScreenTooOld:         s.tooOld,
-		ScreenHome:           s.home,
+		ScreenPlatforms:      s.home,
 		ScreenSignOutConfirm: s.signOutConfirm,
 	}
 }
