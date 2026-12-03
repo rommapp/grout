@@ -18,7 +18,7 @@ const (
 )
 
 func (s *screens) serverForm(input any) (any, error) {
-	root := outcomeOf(input).Kind == OutcomeNoServer
+	root := serverFormIsRoot(outcomeOf(input))
 	var host config.Host
 	if cfg := s.g.Settings(); len(cfg.Hosts) > 0 {
 		host = cfg.Hosts[0]
@@ -155,4 +155,8 @@ func boolIndex(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+func serverFormIsRoot(in Outcome) bool {
+	return in.Kind == OutcomeNoServer || in.Kind == OutcomeCancelled
 }

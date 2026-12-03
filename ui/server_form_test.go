@@ -33,3 +33,16 @@ func TestServerFormFooter(t *testing.T) {
 		})
 	}
 }
+
+func TestServerFormIsRoot(t *testing.T) {
+	cases := map[OutcomeKind]bool{
+		OutcomeNoServer:     true,
+		OutcomeCancelled:    true,
+		OutcomeChangeServer: false,
+	}
+	for kind, want := range cases {
+		if got := serverFormIsRoot(Outcome{Kind: kind}); got != want {
+			t.Errorf("%s root = %v, want %v", kind, got, want)
+		}
+	}
+}

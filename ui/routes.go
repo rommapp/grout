@@ -38,7 +38,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomePair:         to(ScreenPairing),
 			OutcomeCode:         to(ScreenCodeEntry),
 			OutcomeChangeServer: to(ScreenServerForm),
-			OutcomeCancelled:    back,
+			OutcomeCancelled:    {next: ScreenServerForm, clear: true},
 		},
 		ScreenPairing: {
 			OutcomeSignedIn:    splash,

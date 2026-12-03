@@ -31,7 +31,7 @@ func TestRoutes(t *testing.T) {
 		{ScreenSignIn, OutcomePair, ScreenPairing},
 		{ScreenSignIn, OutcomeCode, ScreenCodeEntry},
 		{ScreenSignIn, OutcomeChangeServer, ScreenServerForm},
-		{ScreenSignIn, OutcomeCancelled, exit},
+		{ScreenSignIn, OutcomeCancelled, ScreenServerForm},
 		{ScreenPairing, OutcomeSignedIn, ScreenSplash},
 		{ScreenPairing, OutcomeFailed, ScreenSignIn},
 		{ScreenPairing, OutcomeCancelled, ScreenSignIn},
@@ -215,10 +215,11 @@ func reachSignIn(t *testing.T, tbl *table, stack *router.Stack) {
 	step(t, tbl, stack, ScreenSplash, OutcomeSignedOut, ScreenSignIn)
 }
 
-func TestFirstLaunchCancelExits(t *testing.T) {
+func TestFirstLaunchCancelReachesServerForm(t *testing.T) {
 	tbl, stack := newTable(), router.NewStack()
 	reachSignIn(t, tbl, stack)
-	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, router.ScreenExit)
+	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
+	step(t, tbl, stack, ScreenServerForm, OutcomeCancelled, router.ScreenExit)
 }
 
 func TestCancelAfterFailedPairingLeavesSignIn(t *testing.T) {
@@ -226,7 +227,7 @@ func TestCancelAfterFailedPairingLeavesSignIn(t *testing.T) {
 	reachSignIn(t, tbl, stack)
 	step(t, tbl, stack, ScreenSignIn, OutcomePair, ScreenPairing)
 	step(t, tbl, stack, ScreenPairing, OutcomeFailed, ScreenSignIn)
-	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, router.ScreenExit)
+	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
 }
 
 func TestCancelAfterCodeEntryLeavesSignIn(t *testing.T) {
@@ -234,7 +235,7 @@ func TestCancelAfterCodeEntryLeavesSignIn(t *testing.T) {
 	reachSignIn(t, tbl, stack)
 	step(t, tbl, stack, ScreenSignIn, OutcomeCode, ScreenCodeEntry)
 	step(t, tbl, stack, ScreenCodeEntry, OutcomeCancelled, ScreenSignIn)
-	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, router.ScreenExit)
+	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
 }
 
 func TestCodeRetryDoesNotGrowStack(t *testing.T) {
@@ -260,7 +261,7 @@ func TestUnreachableRetryLoopDoesNotGrowStack(t *testing.T) {
 		t.Fatalf("stack len = %d, want 0", stack.Len())
 	}
 	step(t, tbl, stack, ScreenSplash, OutcomeSignedOut, ScreenSignIn)
-	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, router.ScreenExit)
+	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
 }
 
 func TestBackRestoresInput(t *testing.T) {
@@ -400,6 +401,13 @@ func TestServerFormSavedClearsStack(t *testing.T) {
 	step(t, tbl, stack, ScreenSplash, OutcomeNoServer, ScreenServerForm)
 	step(t, tbl, stack, ScreenServerForm, OutcomeSaved, ScreenSplash)
 	step(t, tbl, stack, ScreenSplash, OutcomeSignedOut, ScreenSignIn)
+	step(t, tbl, stack, ScreenSignIn, OutcomeChangeServer, ScreenServerForm)
+	step(t, tbl, stack, ScreenServerForm, OutcomeCancelled, ScreenSignIn)
+}
+
+func TestChangeServerBackReturnsToSignIn(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	reachSignIn(t, tbl, stack)
 	step(t, tbl, stack, ScreenSignIn, OutcomeChangeServer, ScreenServerForm)
 	step(t, tbl, stack, ScreenServerForm, OutcomeCancelled, ScreenSignIn)
 }
