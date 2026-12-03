@@ -89,11 +89,7 @@ func (s *screens) drawPlatforms(rows []library.Platform, storedCollections int) 
 	options := gaba.DefaultListOptions("Grout", items)
 	options.ActionButton = buttons.VirtualButtonX
 	options.ReorderButton = buttons.VirtualButtonSelect
-	options.FooterHelpItems = []gaba.FooterHelpItem{
-		footerItem("B", "button_quit", "Quit"),
-		footerItem("X", "button_sign_out", "Sign out"),
-		footerSelect(),
-	}
+	options.FooterHelpItems = platformsFooter()
 	options.StatusBar = s.statusBar()
 	s.platformsCursor.apply(&options)
 
@@ -130,6 +126,10 @@ func (s *screens) drawPlatforms(rows []library.Platform, storedCollections int) 
 		}
 	}
 	return Outcome{Kind: OutcomeQuit}, nil
+}
+
+func platformsFooter() []gaba.FooterHelpItem {
+	return []gaba.FooterHelpItem{footerItem("X", "button_sign_out", "Sign out"), footerSelect()}
 }
 
 func noPlatforms() (any, error) {

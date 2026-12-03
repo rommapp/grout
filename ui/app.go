@@ -127,9 +127,7 @@ func process[T any](ctx context.Context, message string, opts gaba.ProcessMessag
 		defer close(finished)
 		res.value, res.err = call(child)
 	}()
-	opts.CancelButton = icons.VirtualButtonB
-	opts.FooterHelpItems = []gaba.FooterHelpItem{footerCancel()}
-	done, err := gaba.ProcessMessage(message, opts, func() (bool, error) {
+	done, err := gaba.ProcessMessage(message, processOptions(opts), func() (bool, error) {
 		<-finished
 		return true, nil
 	})
@@ -138,6 +136,13 @@ func process[T any](ctx context.Context, message string, opts gaba.ProcessMessag
 	res.done = done
 	res.cancelled = errors.Is(err, gaba.ErrCancelled)
 	return res
+}
+
+func processOptions(opts gaba.ProcessMessageOptions) gaba.ProcessMessageOptions {
+	if opts.CancelButton != icons.VirtualButtonUnassigned {
+		opts.FooterHelpItems = []gaba.FooterHelpItem{footerCancel()}
+	}
+	return opts
 }
 
 func (s *screens) cancelledCall(err error) bool {

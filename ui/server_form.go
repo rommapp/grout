@@ -17,13 +17,14 @@ const (
 	schemeHTTPS = "https://"
 )
 
-func (s *screens) serverForm(any) (any, error) {
+func (s *screens) serverForm(input any) (any, error) {
+	root := outcomeOf(input).Kind == OutcomeNoServer
 	var host config.Host
 	if cfg := s.g.Settings(); len(cfg.Hosts) > 0 {
 		host = cfg.Hosts[0]
 	}
 	for {
-		updated, err := drawServerForm(host)
+		updated, err := drawServerForm(host, root)
 		if errors.Is(err, gaba.ErrCancelled) {
 			return Outcome{Kind: OutcomeCancelled}, nil
 		}
@@ -39,7 +40,7 @@ func (s *screens) serverForm(any) (any, error) {
 	}
 }
 
-func drawServerForm(host config.Host) (config.Host, error) {
+func drawServerForm(host config.Host, root bool) (config.Host, error) {
 	usesHTTPS := strings.HasPrefix(host.RootURI, schemeHTTPS)
 	skipVisible := &atomic.Bool{}
 	skipVisible.Store(usesHTTPS)
@@ -97,21 +98,17 @@ func drawServerForm(host config.Host) (config.Host, error) {
 			},
 		},
 		{
-			Item: gaba.MenuItem{Text: localize("login_skip_certificate_verification", "Skip certificate verification")},
+			Item: gaba.MenuItem{Text: localize("login_ssl_certificates", "SSL Certificates")},
 			Options: []gaba.Option{
-				{DisplayName: localize("option_off", "Off"), Value: false},
-				{DisplayName: localize("option_on", "On"), Value: true},
+				{DisplayName: localize("login_ssl_verify", "Verify"), Value: false},
+				{DisplayName: localize("login_ssl_skip", "Skip Verification"), Value: true},
 			},
 			SelectedOption: boolIndex(host.InsecureSkipVerify),
 			VisibleWhen:    skipVisible,
 		},
 	}
 	result, err := gaba.OptionsList(localize("login_server_title", "Server"), gaba.OptionListSettings{
-		FooterHelpItems: []gaba.FooterHelpItem{
-			footerBack(),
-			footerCycle(),
-			footerItem(icons.Start, "button_save", "Save"),
-		},
+		FooterHelpItems: serverFormFooter(root),
 	}, items)
 	if err != nil {
 		return host, err
@@ -126,6 +123,14 @@ func drawServerForm(host config.Host) (config.Host, error) {
 	updated.Port, _ = strconv.Atoi(strings.TrimSpace(portText))
 	updated.InsecureSkipVerify = scheme == schemeHTTPS && skip
 	return updated, nil
+}
+
+func serverFormFooter(root bool) []gaba.FooterHelpItem {
+	leave := footerBack()
+	if root {
+		leave = footerItem("B", "button_quit", "Quit")
+	}
+	return []gaba.FooterHelpItem{leave, footerCycle(), footerItem(icons.Start, "button_continue", "Continue")}
 }
 
 func setHostMessage(err error) string {

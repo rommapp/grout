@@ -4,6 +4,7 @@ import (
 	"context"
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	goqr "github.com/piglig/go-qr"
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/auth"
@@ -35,9 +36,10 @@ func (s *screens) pairing(input any) (any, error) {
 	message := localize("device_pairing_instructions", "Scan the QR Code to Pair") + "\n" +
 		localizeWith("device_pairing_code", "Code: {{.Code}}", map[string]any{"Code": started.value.UserCode})
 	wait := process(s.ctx, message, gaba.ProcessMessageOptions{
-		ImageBytes:  qr,
-		ImageWidth:  int32(size),
-		ImageHeight: int32(size),
+		CancelButton: icons.VirtualButtonB,
+		ImageBytes:   qr,
+		ImageWidth:   int32(size),
+		ImageHeight:  int32(size),
 	}, s.g.PairWait)
 	result := wait.value
 	if wait.err == nil && result.Outcome == auth.OutcomeApproved {

@@ -39,7 +39,19 @@ func (s *screens) splash(any) (any, error) {
 	if kind == OutcomeReady && !res.value.ready {
 		kind = OutcomeNeedsRefresh
 	}
+	if kind == OutcomeSignedOut {
+		if message := signedOutMessage(res.value.startup.SignedOut); message != "" {
+			showMessage(message)
+		}
+	}
 	return Outcome{Kind: kind, Startup: res.value.startup}, nil
+}
+
+func signedOutMessage(r grout.SignedOutReason) string {
+	if r == grout.SignedOutNoToken {
+		return ""
+	}
+	return localize("startup_error_token_invalid", "Your API token is invalid or expired.\nPlease set up a new one.")
 }
 
 func (s *screens) launch(ctx context.Context) (launch, error) {

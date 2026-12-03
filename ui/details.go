@@ -50,7 +50,6 @@ func (s *screens) details(input any) (any, error) {
 	options.ShowThemeBackground = false
 	options.ShowScrollbar = true
 	options.ConfirmButton = icons.VirtualButtonUnassigned
-	options.StatusBar = s.statusBar()
 	for {
 		_, err := gaba.DetailScreen(d.Name, options, []gaba.FooterHelpItem{footerBack()})
 		if errors.Is(err, gaba.ErrCancelled) {
