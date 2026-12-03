@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -195,8 +196,8 @@ func TestDownloadReasons(t *testing.T) {
 		"missing":     {&grout.Error{Code: grout.CodeMissingOnServer}, "Missing on the RomM server"},
 		"bad archive": {&grout.Error{Code: grout.CodeBadArchive}, "The archive could not be extracted safely"},
 		"storage":     {&grout.Error{Code: grout.CodeStorage}, "Could not write to the SD card"},
-		"unreachable": {unreachable, causeMessage(romm.CauseTimeout, host)},
-		"forbidden":   {&grout.Error{Code: grout.CodeForbidden}, causeMessage(romm.CauseForbidden, host)},
+		"unreachable": {unreachable, "Could not reach RomM"},
+		"forbidden":   {&grout.Error{Code: grout.CodeForbidden}, "Access forbidden"},
 		"rate":        {&grout.Error{Code: grout.CodeRateLimited}, "RomM is limiting requests, try again later"},
 		"busy":        {&grout.Error{Code: grout.CodeBusy}, "Grout is busy, try again"},
 		"other":       {errors.New("boom"), unexpectedMessage()},
@@ -219,6 +220,56 @@ func TestFailureMessageListsEachGame(t *testing.T) {
 	want := "Some downloads failed:\nZelda: Missing on the RomM server\nMario: Could not write to the SD card"
 	if got := failureMessage(failed, "h"); got != want {
 		t.Errorf("failureMessage = %q, want %q", got, want)
+	}
+}
+
+func TestFailureMessageCapsTheList(t *testing.T) {
+	var failed []failedDownload
+	for i := range 8 {
+		failed = append(failed, failedDownload{name: string(rune('A' + i)), err: &grout.Error{Code: grout.CodeBusy}})
+	}
+	lines := strings.Split(failureMessage(failed, "h"), "\n")
+	if len(lines) != 8 {
+		t.Fatalf("lines = %d, want 8: %q", len(lines), lines)
+	}
+	if lines[6] != "F: Grout is busy, try again" || lines[7] != "...and 2 more" {
+		t.Errorf("tail = %q, %q", lines[6], lines[7])
+	}
+}
+
+func TestFailureMessageSixFitsWithoutMore(t *testing.T) {
+	var failed []failedDownload
+	for i := range 6 {
+		failed = append(failed, failedDownload{name: string(rune('A' + i)), err: &grout.Error{Code: grout.CodeBusy}})
+	}
+	if got := failureMessage(failed, "h"); strings.Contains(got, "more") {
+		t.Errorf("failureMessage = %q, want no more line", got)
+	}
+}
+
+func TestProgressReporterBytesForBios(t *testing.T) {
+	var done, total int64
+	progressReporter(func(d, tot int64) { done, total = d, tot })(library.Progress{Stage: library.StageBios, Done: 1, Total: 2, BytesDone: 5, BytesTotal: 10})
+	if done != 5 || total != 10 {
+		t.Errorf("reported %d/%d, want 5/10", done, total)
+	}
+	progressReporter(func(d, tot int64) { done, total = d, tot })(library.Progress{Stage: library.StageBios, Done: 1, Total: 2})
+	if done != 1 || total != 2 {
+		t.Errorf("reported %d/%d, want 1/2", done, total)
+	}
+}
+
+func TestRunDownloadsForcedAutoContinue(t *testing.T) {
+	s := testScreens(t)
+	if _, err := s.g.UpdateSettings(grout.SettingsPatch{DownloadArt: new(false)}); err != nil {
+		t.Fatal(err)
+	}
+	call := stubDownloadManager(t, nil, nil)
+	if _, err := s.runDownloadsAuto([]downloadJob{job("a", nil)}, true); err != nil {
+		t.Fatal(err)
+	}
+	if !call.opts.AutoContinueOnComplete {
+		t.Error("AutoContinueOnComplete is false when forced")
 	}
 }
 

@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/router"
+	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/fetch"
 )
 
@@ -44,6 +46,23 @@ func TestBiosCounts(t *testing.T) {
 	installed, failed := biosCounts([]int{1, 2, 3}, files)
 	if installed != 1 || failed != 2 {
 		t.Errorf("counts = (%d, %d), want (1, 2)", installed, failed)
+	}
+}
+
+func TestBiosLoadKind(t *testing.T) {
+	cases := map[string]struct {
+		err  error
+		want OutcomeKind
+	}{
+		"unauthorized": {&grout.Error{Code: grout.CodeUnauthorized}, OutcomeSignedOut},
+		"forbidden":    {&grout.Error{Code: grout.CodeForbidden}, OutcomeBack},
+		"unreachable":  {&grout.Error{Code: grout.CodeServerUnreachable}, OutcomeBack},
+		"other":        {errors.New("boom"), OutcomeBack},
+	}
+	for name, c := range cases {
+		if got := biosLoadKind(c.err); got != c.want {
+			t.Errorf("%s: biosLoadKind = %q, want %q", name, got, c.want)
+		}
 	}
 }
 

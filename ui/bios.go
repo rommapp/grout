@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/fetch"
 	"github.com/rommapp/grout/core/library"
 )
@@ -14,10 +15,27 @@ import (
 func (s *screens) bios(input any) (any, error) {
 	in := outcomeOf(input)
 	back := Outcome{Kind: OutcomeBack, Query: in.Query, Title: in.Title, GameID: in.GameID}
-	files, err := s.g.LibraryBios(s.ctx, in.Query.PlatformID)
+	res := process(s.ctx, localizeWith("games_list_loading", "Loading {{.Name}}...", map[string]any{"Name": localize("button_bios", "BIOS")}),
+		gaba.ProcessMessageOptions{ShowThemeBackground: true},
+		func(ctx context.Context) ([]fetch.BiosFile, error) {
+			return s.g.LibraryBios(ctx, in.Query.PlatformID)
+		})
+	if !res.done && !res.cancelled {
+		return nil, s.ctx.Err()
+	}
+	if !res.done {
+		return back, nil
+	}
+	files, err := res.value, res.err
 	if err != nil {
 		if s.stopped() {
 			return nil, err
+		}
+		if s.cancelledCall(err) {
+			return back, nil
+		}
+		if biosLoadKind(err) == OutcomeSignedOut {
+			return Outcome{Kind: OutcomeSignedOut}, nil
 		}
 		gaba.GetLogger().Error("unable to read the BIOS files", "platform", in.Query.PlatformID, "error", err)
 		showMessage(loadErrorMessage(err, s.hostURL()))
@@ -60,12 +78,12 @@ func (s *screens) downloadBios(in Outcome, ids []int, back Outcome) Outcome {
 			return err
 		},
 	}
-	report, err := s.runDownloads([]downloadJob{job})
+	report, err := s.runDownloadsAuto([]downloadJob{job}, true)
 	if err != nil {
 		gaba.GetLogger().Error("the download window closed", "platform", in.Query.PlatformID, "error", err)
 		return back
 	}
-	if s.afterDownloads(report) == OutcomeSignedOut {
+	if report.unauthorized {
 		return Outcome{Kind: OutcomeSignedOut}
 	}
 	if report.cancelled {
@@ -73,6 +91,13 @@ func (s *screens) downloadBios(in Outcome, ids []int, back Outcome) Outcome {
 	}
 	showMessage(biosResult(biosCounts(ids, files)))
 	return back
+}
+
+func biosLoadKind(err error) OutcomeKind {
+	if grout.CodeOf(err) == grout.CodeUnauthorized {
+		return OutcomeSignedOut
+	}
+	return OutcomeBack
 }
 
 func tickedFirmware(sel *gaba.ListResult) []int {

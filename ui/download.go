@@ -11,7 +11,6 @@ import (
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/fetch"
 	"github.com/rommapp/grout/core/library"
-	"github.com/rommapp/grout/core/romm"
 )
 
 type downloadJob struct {
@@ -29,6 +28,8 @@ type downloadReport struct {
 	failed       []failedDownload
 	unauthorized bool
 }
+
+const maxFailureLines = 6
 
 var downloadManager = gaba.DownloadManager
 
@@ -50,9 +51,9 @@ func downloadReason(err error, host string) string {
 	case grout.CodeStorage:
 		return localize("download_reason_storage", "Could not write to the SD card")
 	case grout.CodeServerUnreachable:
-		return causeMessage(grout.CauseOf(err), host)
+		return localize("download_reason_unreachable", "Could not reach RomM")
 	case grout.CodeForbidden:
-		return causeMessage(romm.CauseForbidden, host)
+		return localize("download_reason_forbidden", "Access forbidden")
 	case grout.CodeRateLimited:
 		return localize("download_reason_rate_limited", "RomM is limiting requests, try again later")
 	case grout.CodeBusy:
@@ -63,7 +64,12 @@ func downloadReason(err error, host string) string {
 
 func failureMessage(failed []failedDownload, host string) string {
 	lines := []string{localize("download_failures_title", "Some downloads failed:")}
-	for _, f := range failed {
+	for i, f := range failed {
+		if i == maxFailureLines {
+			lines = append(lines, localizeWith("download_failures_more", "...and {{.Count}} more",
+				map[string]any{"Count": len(failed) - maxFailureLines}))
+			break
+		}
 		lines = append(lines, localizeWith("download_failure_line", "{{.Name}}: {{.Reason}}",
 			map[string]any{"Name": f.name, "Reason": downloadReason(f.err, host)}))
 	}
@@ -87,6 +93,10 @@ func (s *screens) afterDownloads(r downloadReport) OutcomeKind {
 }
 
 func (s *screens) runDownloads(jobs []downloadJob) (downloadReport, error) {
+	return s.runDownloadsAuto(jobs, false)
+}
+
+func (s *screens) runDownloadsAuto(jobs []downloadJob, forceAutoContinue bool) (downloadReport, error) {
 	s.pauseBackgroundRefresh()
 	sorted := slices.Clone(jobs)
 	slices.SortStableFunc(sorted, func(a, b downloadJob) int {
@@ -109,7 +119,7 @@ func (s *screens) runDownloads(jobs []downloadJob) (downloadReport, error) {
 	}
 	opts := downloadLabels()
 	opts.MaxConcurrent = 3
-	opts.AutoContinueOnComplete = s.g.Settings().DownloadArt
+	opts.AutoContinueOnComplete = forceAutoContinue || s.g.Settings().DownloadArt
 	_, err := downloadManager(rows, nil, opts)
 
 	var report downloadReport
@@ -144,7 +154,7 @@ func gameJob(g *grout.Grout, gameID, fileID int, name string) downloadJob {
 
 func progressReporter(report func(done, total int64)) func(library.Progress) {
 	return func(p library.Progress) {
-		if p.Stage == library.StageDownload {
+		if p.BytesTotal > 0 {
 			report(p.BytesDone, p.BytesTotal)
 			return
 		}
