@@ -85,6 +85,7 @@ func (g *Grout) Refresh(ctx context.Context, o RefreshOptions, progress func(lib
 	if err := finish(ctx, err); err != nil {
 		return res, err
 	}
+	g.pruneCovers(ctx)
 	if o.Scan {
 		s, err := l.Scan(ctx, report)
 		res.Scan = &s
