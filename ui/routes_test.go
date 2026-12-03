@@ -411,3 +411,20 @@ func TestChangeServerBackReturnsToSignIn(t *testing.T) {
 	step(t, tbl, stack, ScreenSignIn, OutcomeChangeServer, ScreenServerForm)
 	step(t, tbl, stack, ScreenServerForm, OutcomeCancelled, ScreenSignIn)
 }
+
+func TestDetailsRoutes(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	q := library.Query{PlatformID: 3}
+	tbl.transition(ScreenPlatforms, Outcome{Kind: OutcomeOpenPlatform, Query: q}, stack)
+	tbl.transition(ScreenGames, Outcome{Kind: OutcomeOpenGame, GameID: 42, Query: q}, stack)
+	next, in := tbl.transition(ScreenDetails, Outcome{Kind: OutcomeOptions, GameID: 42, Query: q, Title: "Zelda"}, stack)
+	got := outcomeOf(in)
+	if next != ScreenGameOptions || got.GameID != 42 || got.Title != "Zelda" || got.Query.PlatformID != 3 {
+		t.Errorf("options next = %d input = %+v", next, got)
+	}
+	step(t, tbl, stack, ScreenDetails, OutcomeBack, ScreenGames)
+	next, _ = tbl.transition(ScreenDetails, Outcome{Kind: OutcomeSignedOut}, stack)
+	if next != ScreenSplash || !stack.IsEmpty() {
+		t.Errorf("signed out next = %d len = %d", next, stack.Len())
+	}
+}

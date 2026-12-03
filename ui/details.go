@@ -3,12 +3,15 @@ package ui
 import (
 	"context"
 	"errors"
+	"slices"
+	"strconv"
 	"strings"
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/library"
+	"go.uber.org/atomic"
 )
 
 type row struct {
@@ -45,20 +48,139 @@ func (s *screens) details(input any) (any, error) {
 	if !ok {
 		return back, nil
 	}
+	picker, picks := s.loadPicker(d)
+	onCard := s.downloaded(d.ID)
 	options := gaba.DefaultInfoScreenOptions()
 	options.Sections = detailSections(d, cover)
 	options.ShowThemeBackground = false
 	options.ShowScrollbar = true
-	options.ConfirmButton = icons.VirtualButtonUnassigned
+	options.ConfirmButton = icons.VirtualButtonA
+	options.ActionButton = icons.VirtualButtonY
+	options.AllowAction = true
+	confirm := "A"
+	legend := atomic.NewString(downloadLegend(onCard))
+	if picks {
+		options.ConfirmButton = icons.VirtualButtonX
+		confirm = "X"
+		legend.Store(downloadLegend(picker.files[picker.index].OnCard))
+		options.Sections = withPicker(options.Sections, picker.section(legend), cover != "")
+	}
+	footer := []gaba.FooterHelpItem{
+		footerBack(),
+		footerItem("Y", "button_options", "Options"),
+		{ButtonName: confirm, HelpText: legend.Load(), HelpTextDynamic: legend},
+	}
 	for {
-		_, err := gaba.DetailScreen(d.Name, options, []gaba.FooterHelpItem{footerBack()})
+		res, err := gaba.DetailScreen(d.Name, options, footer)
 		if errors.Is(err, gaba.ErrCancelled) {
 			return back, nil
 		}
 		if err != nil {
 			return nil, err
 		}
+		switch res.Action {
+		case gaba.DetailActionTriggered:
+			return Outcome{Kind: OutcomeOptions, Query: in.Query, Title: in.Title, GameID: in.GameID}, nil
+		case gaba.DetailActionConfirmed:
+			return s.downloadGame(d, pickedFile(res.DropdownSelections), back), nil
+		}
 	}
+}
+
+func (s *screens) loadPicker(d library.GameDetail) (versionPicker, bool) {
+	files, err := s.g.GameFiles(s.ctx, d.ID)
+	if err != nil {
+		gaba.GetLogger().Error("unable to load the game files", "game", d.ID, "error", err)
+		return versionPicker{}, false
+	}
+	return pickerFor(d.Kind, files)
+}
+
+func (s *screens) downloaded(gameID int) bool {
+	state, err := s.g.GameState(s.ctx, gameID)
+	if err != nil {
+		gaba.GetLogger().Error("unable to load the game state", "game", gameID, "error", err)
+	}
+	return state == library.Downloaded
+}
+
+func (s *screens) downloadGame(d library.GameDetail, fileID int, back Outcome) Outcome {
+	report, err := s.runDownloads([]downloadJob{gameJob(s.g, d.ID, fileID, d.Name)})
+	if err != nil {
+		gaba.GetLogger().Error("the download window closed", "game", d.ID, "error", err)
+		return back
+	}
+	if s.afterDownloads(report) == OutcomeSignedOut {
+		return Outcome{Kind: OutcomeSignedOut}
+	}
+	return back
+}
+
+const fileVersionDropdown = "file_version"
+
+type versionPicker struct {
+	files []library.GameFile
+	index int
+}
+
+func pickerFor(kind library.GameKind, files []library.GameFile) (versionPicker, bool) {
+	if kind != library.KindNested || len(files) < 2 {
+		return versionPicker{}, false
+	}
+	p := versionPicker{files: files}
+	for i, f := range files {
+		if f.OnCard {
+			p.index = i
+			break
+		}
+	}
+	return p, true
+}
+
+func (p versionPicker) section(legend *atomic.String) gaba.Section {
+	options := make([]gaba.DropdownOption, len(p.files))
+	for i, f := range p.files {
+		label := f.FileName
+		if f.OnCard {
+			label = icons.Download + " " + label
+		}
+		options[i] = gaba.DropdownOption{Label: label, Value: strconv.Itoa(f.ID)}
+	}
+	section := gaba.NewDropdownSection(localize("game_details_file_version", "File Version"), fileVersionDropdown, options, p.index)
+	section.OnChange = func(option gaba.DropdownOption) {
+		for _, f := range p.files {
+			if strconv.Itoa(f.ID) == option.Value {
+				legend.Store(downloadLegend(f.OnCard))
+				return
+			}
+		}
+	}
+	return section
+}
+
+func withPicker(sections []gaba.Section, picker gaba.Section, hasCover bool) []gaba.Section {
+	at := 0
+	if hasCover {
+		at = 1
+	}
+	return slices.Insert(sections, at, picker)
+}
+
+func pickedFile(selections []gaba.DropdownSelection) int {
+	for _, sel := range selections {
+		if sel.ID == fileVersionDropdown {
+			id, _ := strconv.Atoi(sel.Option.Value)
+			return id
+		}
+	}
+	return 0
+}
+
+func downloadLegend(onCard bool) string {
+	if onCard {
+		return localize("button_redownload", "Redownload")
+	}
+	return localize("button_download", "Download")
 }
 
 func (s *screens) detailCover(d library.GameDetail) (string, bool) {

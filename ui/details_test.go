@@ -53,3 +53,44 @@ func TestDetailRowsSkipEmpty(t *testing.T) {
 		t.Errorf("empty detail rows = %v, want none", got)
 	}
 }
+
+func TestPickerOnlyForNestedWithSeveralFiles(t *testing.T) {
+	two := []library.GameFile{{ID: 1, FileName: "a.gb"}, {ID: 2, FileName: "b.gb"}}
+	if _, ok := pickerFor(library.KindNested, two); !ok {
+		t.Error("nested with two files has no picker")
+	}
+	cases := []struct {
+		kind  library.GameKind
+		files []library.GameFile
+	}{
+		{library.KindNested, two[:1]},
+		{library.KindSingle, two},
+		{library.KindMulti, two},
+	}
+	for _, c := range cases {
+		if _, ok := pickerFor(c.kind, c.files); ok {
+			t.Errorf("%s with %d files has a picker", c.kind, len(c.files))
+		}
+	}
+}
+
+func TestVersionPickerDefaults(t *testing.T) {
+	files := []library.GameFile{{ID: 1, FileName: "a.gb"}, {ID: 2, FileName: "b.gb", OnCard: true}, {ID: 3, FileName: "c.gb", OnCard: true}}
+	p, _ := pickerFor(library.KindNested, files)
+	if p.index != 1 || !reflect.DeepEqual(p.files, files) {
+		t.Errorf("picker = %+v, want index 1", p)
+	}
+	p, _ = pickerFor(library.KindNested, []library.GameFile{{ID: 1}, {ID: 2}})
+	if p.index != 0 {
+		t.Errorf("index = %d, want 0", p.index)
+	}
+}
+
+func TestDownloadLegend(t *testing.T) {
+	if got := downloadLegend(true); got != "Redownload" {
+		t.Errorf("on card legend = %q", got)
+	}
+	if got := downloadLegend(false); got != "Download" {
+		t.Errorf("missing legend = %q", got)
+	}
+}

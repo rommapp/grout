@@ -28,6 +28,9 @@ const (
 	ScreenFilters
 	ScreenDetails
 	ScreenMapping
+	ScreenGameOptions
+	ScreenGameQR
+	ScreenBios
 )
 
 const screenBack Screen = -2
@@ -38,7 +41,7 @@ func Screens() []Screen {
 		ScreenRegistering, ScreenRegisterFailed, ScreenUnreachable, ScreenTooOld,
 		ScreenPlatforms, ScreenSignOutConfirm, ScreenRefreshing, ScreenCollections,
 		ScreenCollectionPlatforms, ScreenGames, ScreenSearch, ScreenFilters, ScreenDetails,
-		ScreenMapping,
+		ScreenMapping, ScreenGameOptions, ScreenGameQR, ScreenBios,
 	}
 }
 
@@ -75,6 +78,7 @@ const (
 	OutcomeBack              OutcomeKind = "back"
 	OutcomeNeedsMapping      OutcomeKind = "needs_mapping"
 	OutcomeSkipped           OutcomeKind = "skipped"
+	OutcomeOptions           OutcomeKind = "options"
 )
 
 type Outcome struct {

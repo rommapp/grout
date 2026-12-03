@@ -64,7 +64,14 @@ func (s *screens) funcs() map[Screen]router.ScreenFunc {
 		ScreenFilters:             s.filters,
 		ScreenDetails:             s.details,
 		ScreenMapping:             s.mapping,
+		ScreenGameOptions:         pending,
+		ScreenGameQR:              pending,
+		ScreenBios:                pending,
 	}
+}
+
+func pending(any) (any, error) {
+	return Outcome{Kind: OutcomeBack}, nil
 }
 
 func initI18n() error {
