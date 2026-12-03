@@ -192,19 +192,57 @@ func TestGamesFooter(t *testing.T) {
 	}
 }
 
-func TestMenuButtonName(t *testing.T) {
+func TestMenuKeyFor(t *testing.T) {
 	cases := []struct {
-		id   string
-		want string
+		id, file  string
+		want      string
+		reachable bool
 	}{
-		{"onion", "L2"},
-		{"nextui", "Menu"},
-		{"knulli", "Menu"},
+		{"onion", "miyoo.json", "L2", true},
+		{"allium", "miyoo.json", "L2", true},
+		{"spruce", "miyoo.json", "", false},
+		{"spruce", "a30.json", "Menu", true},
+		{"muos", "anbernic.json", "Menu", true},
 	}
 	for _, c := range cases {
-		fw := &firmware.Firmware{Def: &firmware.Definition{ID: c.id}}
-		if got := menuButtonName(fw); got != c.want {
-			t.Errorf("menuButtonName(%s) = %q, want %q", c.id, got, c.want)
+		data, err := firmware.InputFile(c.id, c.file)
+		if err != nil {
+			t.Fatalf("%s/%s: %v", c.id, c.file, err)
+		}
+		got := menuKeyFor(data)
+		if got.name != c.want || got.reachable != c.reachable {
+			t.Errorf("menuKeyFor(%s/%s) = %+v, want %q reachable %v", c.id, c.file, got, c.want, c.reachable)
+		}
+	}
+	if got := menuKeyFor(nil); got.name != "Menu" || !got.reachable {
+		t.Errorf("menuKeyFor(nil) = %+v, want the default Menu", got)
+	}
+}
+
+func TestSpruceMiyooMiniUsesMiyooMap(t *testing.T) {
+	def, err := firmware.Load("spruce")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in := def.Devices.Inputs["miyoomini"]; in.File != "miyoo.json" {
+		t.Fatalf("spruce miyoomini input = %+v", in)
+	}
+}
+
+func TestFirstTickedPosition(t *testing.T) {
+	cases := []struct {
+		selected []int
+		position int
+		want     int
+	}{
+		{[]int{12, 10, 14}, 4, 2},
+		{[]int{10, 12}, 2, 2},
+		{[]int{3, 15}, 0, 0},
+	}
+	for _, c := range cases {
+		sel := &gaba.ListResult{Selected: c.selected, VisiblePosition: c.position}
+		if got := firstTickedPosition(sel); got != c.want {
+			t.Errorf("firstTickedPosition(%v, %d) = %d, want %d", c.selected, c.position, got, c.want)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -8,7 +9,6 @@ import (
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/rommapp/grout/core/config"
-	"github.com/rommapp/grout/core/firmware"
 	"github.com/rommapp/grout/core/library"
 )
 
@@ -58,11 +58,11 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 	options.DeselectAllButton = icons.VirtualButtonL1
 	options.OnL1 = func(from int) int { return previousLetter(items, from) }
 	options.OnR1 = func(from int) int { return nextLetter(items, from) }
-	bios := s.biosShown(in.Query)
+	bios := s.menu.reachable && s.biosShown(in.Query)
 	if bios {
 		options.TertiaryActionButton = icons.VirtualButtonMenu
 	}
-	options.FooterHelpItems = gamesFooter(bios, menuButtonName(s.g.Firmware()))
+	options.FooterHelpItems = gamesFooter(bios, s.menu.name)
 	options.StatusBar = s.statusBar()
 	cursor := listCursor{}
 	if in.GameID != 0 {
@@ -96,7 +96,8 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 		case 1:
 			return Outcome{Kind: OutcomeOpenGame, Query: in.Query, Title: in.Title, GameID: picked[0].ID}, nil
 		}
-		return s.downloadGames(picked, Outcome{Kind: OutcomeRetry, Query: in.Query, Title: in.Title, GameID: highlighted(sel)}), nil
+		s.gamesPosition = firstTickedPosition(sel)
+		return s.downloadGames(picked, Outcome{Kind: OutcomeRetry, Query: in.Query, Title: in.Title, GameID: picked[0].ID}), nil
 	}
 	return Outcome{Kind: OutcomeBack}, nil
 }
@@ -149,11 +150,59 @@ func gamesFooter(showBios bool, menuName string) []gaba.FooterHelpItem {
 	)
 }
 
-func menuButtonName(fw *firmware.Firmware) string {
-	if fw != nil && fw.Def != nil && fw.Def.ID == "onion" {
-		return "L2"
+const miyooL2Keycode = "9"
+
+type menuKey struct {
+	name      string
+	reachable bool
+}
+
+type inputMap struct {
+	Keyboard         map[string]int `json:"keyboard_map"`
+	ControllerButton map[string]int `json:"controller_button_map"`
+	ControllerHat    map[string]int `json:"controller_hat_map"`
+	JoystickButton   map[string]int `json:"joystick_button_map"`
+	JoystickHat      map[string]int `json:"joystick_hat_map"`
+	JoystickAxis     map[string]struct {
+		Positive int `json:"positive_button"`
+		Negative int `json:"negative_button"`
+	} `json:"joystick_axis_map"`
+}
+
+func menuKeyFor(mapping []byte) menuKey {
+	named := menuKey{name: localize("button_menu", "Menu"), reachable: true}
+	if mapping == nil {
+		return named
 	}
-	return localize("button_menu", "Menu")
+	var m inputMap
+	if err := json.Unmarshal(mapping, &m); err != nil {
+		return named
+	}
+	menu := int(icons.VirtualButtonMenu)
+	if m.Keyboard[miyooL2Keycode] == menu {
+		return menuKey{name: "L2", reachable: true}
+	}
+	for _, buttons := range []map[string]int{m.Keyboard, m.ControllerButton, m.ControllerHat, m.JoystickButton, m.JoystickHat} {
+		for _, b := range buttons {
+			if b == menu {
+				return named
+			}
+		}
+	}
+	for _, axis := range m.JoystickAxis {
+		if axis.Positive == menu || axis.Negative == menu {
+			return named
+		}
+	}
+	return menuKey{}
+}
+
+func firstTickedPosition(sel *gaba.ListResult) int {
+	if len(sel.Selected) == 0 {
+		return sel.VisiblePosition
+	}
+	first := slices.Min(sel.Selected)
+	return max(0, first-(sel.Selected[0]-sel.VisiblePosition))
 }
 
 func selectedGames(sel *gaba.ListResult) []library.Game {

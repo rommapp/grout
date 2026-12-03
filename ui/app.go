@@ -26,16 +26,17 @@ type screens struct {
 	collections               collectionsView
 	collectionPlatformsCursor listCursor
 	gamesPosition             int
+	menu                      menuKey
 }
 
 func Run(ctx context.Context, g *grout.Grout) error {
 	if err := initI18n(); err != nil {
 		return err
 	}
-	setupInputMapping(g.Firmware())
+	mapping := setupInputMapping(g.Firmware())
 	gaba.Init(gabaOptions(g.Firmware(), g.Settings().SwapFaceButtons))
 	defer gaba.Close()
-	s := &screens{ctx: ctx, g: g, refreshIcon: gaba.NewDynamicStatusBarIcon("")}
+	s := &screens{ctx: ctx, g: g, refreshIcon: gaba.NewDynamicStatusBarIcon(""), menu: menuKeyFor(mapping)}
 	r := router.New().OnTransition(newTable().transition)
 	for screen, fn := range s.funcs() {
 		r.Register(screen, fn)
@@ -82,22 +83,27 @@ func initI18n() error {
 	return i18n.InitI18NFromBytes(files)
 }
 
-func setupInputMapping(fw *firmware.Firmware) {
+func setupInputMapping(fw *firmware.Firmware) []byte {
 	if cwd, err := os.Getwd(); err == nil {
 		path := filepath.Join(cwd, inputMappingFile)
 		if _, err := os.Stat(path); err == nil {
 			os.Setenv("INPUT_MAPPING_PATH", path)
-			return
+			local, err := os.ReadFile(path)
+			if err != nil {
+				gaba.GetLogger().Error("unable to read the local input mapping", "error", err)
+			}
+			return local
 		}
 	}
 	mapping, err := fw.InputMapping()
 	if err != nil {
 		gaba.GetLogger().Error("unable to read the input mapping", "error", err)
-		return
+		return nil
 	}
 	if mapping != nil {
 		gaba.SetInputMappingBytes(mapping)
 	}
+	return mapping
 }
 
 func (s *screens) hostURL() string {
