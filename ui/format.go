@@ -44,7 +44,10 @@ func fileSize(b int64) string {
 }
 
 func listTitle(name string, q library.Query) string {
-	if q.Search != "" || len(q.Filters) > 0 {
+	if q.Search != "" {
+		return localizeWith("games_list_search_prefix", `[Search: "{{.Query}}"]`, map[string]any{"Query": q.Search}) + " " + name
+	}
+	if len(q.Filters) > 0 {
 		return localize("games_list_filtered", "[Filtered]") + " " + name
 	}
 	return name

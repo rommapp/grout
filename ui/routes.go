@@ -7,16 +7,14 @@ import (
 )
 
 type route struct {
-	next    Screen
-	clear   bool
-	restore bool
+	next  Screen
+	clear bool
 }
 
 func routes() map[Screen]map[OutcomeKind]route {
 	exit := route{next: router.ScreenExit}
 	back := route{next: screenBack}
 	to := func(s Screen) route { return route{next: s} }
-	restore := func(s Screen) route { return route{next: s, restore: true} }
 	platforms := route{next: ScreenPlatforms, clear: true}
 	splash := route{next: ScreenSplash, clear: true}
 	return map[Screen]map[OutcomeKind]route{
@@ -105,11 +103,11 @@ func routes() map[Screen]map[OutcomeKind]route {
 		},
 		ScreenSearch: {
 			OutcomeApplied:   to(ScreenGames),
-			OutcomeCancelled: restore(ScreenGames),
+			OutcomeCancelled: to(ScreenGames),
 		},
 		ScreenFilters: {
 			OutcomeApplied:   to(ScreenGames),
-			OutcomeCancelled: restore(ScreenGames),
+			OutcomeCancelled: to(ScreenGames),
 		},
 		ScreenDetails: {
 			OutcomeBack: to(ScreenGames),
@@ -161,11 +159,7 @@ func (t *table) transition(from Screen, result any, stack *router.Stack) (Screen
 		stack.Clear()
 	case r.next == from:
 	default:
-		if input, ok := popTo(stack, r.next); ok {
-			if r.restore {
-				next = input
-			}
-		} else if !isTransient(from) {
+		if !popTo(stack, r.next) && !isTransient(from) {
 			stack.Push(from, t.last[from], nil)
 		}
 	}
@@ -173,18 +167,18 @@ func (t *table) transition(from Screen, result any, stack *router.Stack) (Screen
 	return r.next, next
 }
 
-func popTo(stack *router.Stack, screen Screen) (any, bool) {
+func popTo(stack *router.Stack, screen Screen) bool {
 	var popped []router.StackEntry
 	for entry := stack.Pop(); entry != nil; entry = stack.Pop() {
 		if entry.Screen == screen {
-			return entry.Input, true
+			return true
 		}
 		popped = append(popped, *entry)
 	}
 	for i := len(popped) - 1; i >= 0; i-- {
 		stack.Push(popped[i].Screen, popped[i].Input, popped[i].Resume)
 	}
-	return nil, false
+	return false
 }
 
 func (t *table) reportUnknown(from Screen, kind OutcomeKind) (Screen, any) {

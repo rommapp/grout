@@ -36,7 +36,7 @@ func TestFormatters(t *testing.T) {
 	if got := fileSize(512); got != "512 B" {
 		t.Errorf("small fileSize = %q", got)
 	}
-	if got := listTitle("SNES", library.Query{Search: "x"}); got != "[Filtered] SNES" {
+	if got := listTitle("SNES", library.Query{Search: "x", Filters: map[library.Dim][]string{library.DimGenre: {"RPG"}}}); got != `[Search: "x"] SNES` {
 		t.Errorf("search title = %q", got)
 	}
 	filtered := library.Query{Filters: map[library.Dim][]string{library.DimGenre: {"RPG"}}}

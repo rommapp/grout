@@ -344,28 +344,33 @@ func TestLeavingPlatformResetsQuery(t *testing.T) {
 	}
 }
 
-func gamesInputAfterCancel(t *testing.T, via Screen, open OutcomeKind) {
+func gamesInputAfterEchoedCancel(t *testing.T, via Screen, open OutcomeKind) {
 	t.Helper()
 	tbl, stack := newTable(), router.NewStack()
-	opened := Outcome{Kind: OutcomeOpenPlatform, Query: library.Query{PlatformID: 7}, Title: "SNES"}
-	_, first := tbl.transition(ScreenPlatforms, opened, stack)
-	step(t, tbl, stack, ScreenGames, open, via)
-	next, in := tbl.transition(via, Outcome{Kind: OutcomeCancelled}, stack)
-	if next != ScreenGames || !reflect.DeepEqual(in, first) {
-		t.Errorf("next = %d input = %+v, want %+v", next, in, first)
+	q := library.Query{PlatformID: 7, Search: "mario", Filters: map[library.Dim][]string{library.DimGenre: {"RPG"}}}
+	tbl.transition(ScreenPlatforms, Outcome{Kind: OutcomeOpenPlatform, Query: library.Query{PlatformID: 7}, Title: "SNES"}, stack)
+	next, in := tbl.transition(ScreenGames, Outcome{Kind: open, GameID: 300, Query: q, Title: "SNES"}, stack)
+	if next != via {
+		t.Fatalf("next = %d, want %d", next, via)
 	}
+	echo := outcomeOf(in)
+	echo.Kind = OutcomeCancelled
+	next, in = tbl.transition(via, echo, stack)
 	got := outcomeOf(in)
-	if got.Query.PlatformID != 7 || got.Title != "SNES" {
-		t.Errorf("input = %+v", got)
+	if next != ScreenGames || got.GameID != 300 || !reflect.DeepEqual(got.Query, q) || got.Title != "SNES" {
+		t.Errorf("next = %d input = %+v", next, got)
+	}
+	if stack.Len() != 1 || stack.Peek().Screen != ScreenPlatforms {
+		t.Errorf("stack len = %d", stack.Len())
 	}
 }
 
-func TestSearchCancelKeepsGamesInput(t *testing.T) {
-	gamesInputAfterCancel(t, ScreenSearch, OutcomeSearch)
+func TestSearchCancelForwardsEcho(t *testing.T) {
+	gamesInputAfterEchoedCancel(t, ScreenSearch, OutcomeSearch)
 }
 
-func TestFiltersCancelKeepsGamesInput(t *testing.T) {
-	gamesInputAfterCancel(t, ScreenFilters, OutcomeFilters)
+func TestFiltersCancelForwardsEcho(t *testing.T) {
+	gamesInputAfterEchoedCancel(t, ScreenFilters, OutcomeFilters)
 }
 
 func TestSearchAppliedStillForwards(t *testing.T) {

@@ -107,7 +107,7 @@ func (s *screens) drawPlatforms(rows []library.Platform) (any, error) {
 			s.collections = collectionsView{}
 			return Outcome{Kind: OutcomeOpenCollections}, nil
 		case library.Platform:
-			return Outcome{Kind: OutcomeOpenPlatform, Query: library.Query{PlatformID: item.ID}, Title: item.Name}, nil
+			return Outcome{Kind: OutcomeOpenPlatform, Query: startQuery(s.g.Settings(), item.ID, nil), Title: item.Name}, nil
 		}
 	}
 	return Outcome{Kind: OutcomeQuit}, nil

@@ -63,7 +63,7 @@ func (s *screens) details(input any) (any, error) {
 }
 
 func (s *screens) detailCover(d library.GameDetail) (string, bool) {
-	res := process(s.ctx, localizeWith("game_details_loading", "Loading {{.Name}}...", map[string]any{"Name": d.Name}),
+	res := process(s.ctx, localizeWith("games_list_loading", "Loading {{.Name}}...", map[string]any{"Name": d.Name}),
 		gaba.ProcessMessageOptions{ShowThemeBackground: true},
 		func(ctx context.Context) (string, error) {
 			return s.g.GameCover(ctx, d.ID)

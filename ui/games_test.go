@@ -1,28 +1,67 @@
 package ui
 
 import (
+	"reflect"
 	"testing"
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/library"
 )
 
 func TestEntryText(t *testing.T) {
+	mark := config.DownloadedGamesModeMark
 	cases := []struct {
 		game library.Game
 		want string
 	}{
 		{library.Game{Name: "Doom", Kind: library.KindSingle}, "Doom"},
 		{library.Game{Name: "Doom", Kind: library.KindSingle, State: library.Downloaded}, icons.Download + " Doom"},
-		{library.Game{Name: "Doom", Kind: library.KindNested, State: library.Partial}, icons.Download + " Doom"},
-		{library.Game{Name: "FF7", Kind: library.KindMulti}, multipleFilesIcon + " FF7"},
-		{library.Game{Name: "FF7", Kind: library.KindMulti, State: library.Partial}, icons.Download + " " + multipleFilesIcon + " FF7"},
-		{library.Game{Name: "FF7", Kind: library.KindMulti, State: library.Downloaded}, multipleDownloadedIcon + " " + multipleFilesIcon + " FF7"},
+		{library.Game{Name: "Doom", Kind: library.KindMulti, State: library.Partial}, icons.Download + " Doom"},
+		{library.Game{Name: "FF7", Kind: library.KindMulti}, "FF7"},
+		{library.Game{Name: "FF7", Kind: library.KindNested}, multipleFilesIcon + " FF7"},
+		{library.Game{Name: "FF7", Kind: library.KindNested, State: library.Partial}, icons.Download + " " + multipleFilesIcon + " FF7"},
+		{library.Game{Name: "FF7", Kind: library.KindNested, State: library.Downloaded}, multipleDownloadedIcon + " " + multipleFilesIcon + " FF7"},
 	}
 	for _, c := range cases {
-		if got := entryText(c.game); got != c.want {
+		if got := entryText(c.game, mark); got != c.want {
 			t.Errorf("entryText(%+v) = %q, want %q", c.game, got, c.want)
+		}
+	}
+}
+
+func TestEntryTextMarksOnlyInMarkMode(t *testing.T) {
+	done := library.Game{Name: "Doom", Kind: library.KindSingle, State: library.Downloaded}
+	nested := library.Game{Name: "FF7", Kind: library.KindNested, State: library.Downloaded}
+	for _, mode := range []config.DownloadedGamesMode{config.DownloadedGamesModeDoNothing, config.DownloadedGamesModeFilter} {
+		if got := entryText(done, mode); got != "Doom" {
+			t.Errorf("%s: entryText = %q, want no marker", mode, got)
+		}
+		if got := entryText(nested, mode); got != multipleFilesIcon+" FF7" {
+			t.Errorf("%s: nested entryText = %q", mode, got)
+		}
+	}
+	if got := entryText(done, config.DownloadedGamesModeMark); got != icons.Download+" Doom" {
+		t.Errorf("mark: entryText = %q", got)
+	}
+}
+
+func TestStartQueryFilterModeHidesDownloaded(t *testing.T) {
+	key := library.CollectionKey{RemoteID: "5"}
+	cases := []struct {
+		mode config.DownloadedGamesMode
+		hide bool
+	}{
+		{config.DownloadedGamesModeDoNothing, false},
+		{config.DownloadedGamesModeMark, false},
+		{config.DownloadedGamesModeFilter, true},
+	}
+	for _, c := range cases {
+		q := startQuery(config.Config{DownloadedGames: c.mode}, 4, &key)
+		want := library.Query{PlatformID: 4, Collection: &key, HideDownloaded: c.hide}
+		if !reflect.DeepEqual(q, want) {
+			t.Errorf("%s: startQuery = %+v, want %+v", c.mode, q, want)
 		}
 	}
 }
@@ -55,24 +94,24 @@ func TestLetterJumps(t *testing.T) {
 	}
 }
 
-func TestClearedSearch(t *testing.T) {
-	q := library.Query{
-		PlatformID:     4,
-		Search:         "zelda",
-		Filters:        map[library.Dim][]string{library.DimGenre: {"RPG"}},
-		HideDownloaded: true,
+func TestClearLast(t *testing.T) {
+	genre := map[library.Dim][]string{library.DimGenre: {"RPG"}}
+	cases := []struct {
+		name string
+		in   library.Query
+		want library.Query
+		ok   bool
+	}{
+		{"search", library.Query{PlatformID: 4, Search: "zelda", Filters: genre, HideDownloaded: true},
+			library.Query{PlatformID: 4, Filters: genre, HideDownloaded: true}, true},
+		{"filters", library.Query{PlatformID: 4, Filters: genre}, library.Query{PlatformID: 4}, true},
+		{"hide downloaded", library.Query{PlatformID: 4, HideDownloaded: true}, library.Query{PlatformID: 4}, true},
+		{"nothing", library.Query{PlatformID: 4}, library.Query{PlatformID: 4}, false},
 	}
-	out, ok := clearedSearch(Outcome{Query: q, Title: "SNES", GameID: 9})
-	if !ok {
-		t.Fatal("a search should be cleared")
-	}
-	if out.Kind != OutcomeRetry || out.Title != "SNES" || out.Query.Search != "" {
-		t.Errorf("cleared = %+v", out)
-	}
-	if out.Query.PlatformID != 4 || !out.Query.HideDownloaded || len(out.Query.Filters[library.DimGenre]) != 1 {
-		t.Errorf("cleared lost the rest of the query: %+v", out.Query)
-	}
-	if _, ok := clearedSearch(Outcome{Query: library.Query{PlatformID: 4}}); ok {
-		t.Error("no search should mean nothing to clear")
+	for _, c := range cases {
+		got, ok := clearLast(c.in)
+		if ok != c.ok || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: clearLast = %+v, %v, want %+v, %v", c.name, got, ok, c.want, c.ok)
+		}
 	}
 }

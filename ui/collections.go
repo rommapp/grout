@@ -172,7 +172,7 @@ func (s *screens) drawCollectionPlatforms(key library.CollectionKey, name string
 	p, _ := sel.Items[sel.Selected[0]].Metadata.(library.Platform)
 	return Outcome{
 		Kind:  OutcomeOpenPlatform,
-		Query: library.Query{Collection: &key, PlatformID: p.ID},
+		Query: startQuery(s.g.Settings(), p.ID, &key),
 		Title: collectionTitle(name, p.Name),
 	}, nil
 }

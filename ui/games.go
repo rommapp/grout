@@ -6,6 +6,7 @@ import (
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/library"
 )
 
@@ -41,9 +42,10 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 		tell(localizeWith("games_list_no_games", "No games found for {{.Name}}", map[string]any{"Name": in.Title}))
 		return Outcome{Kind: OutcomeBack}, nil
 	}
+	mode := s.g.Settings().DownloadedGames
 	items := make([]gaba.MenuItem, len(games))
 	for i, g := range games {
-		items[i] = gaba.MenuItem{Text: entryText(g), Metadata: g}
+		items[i] = gaba.MenuItem{Text: entryText(g, mode), Metadata: g}
 	}
 	options := gaba.DefaultListOptions(listTitle(in.Title, in.Query), items)
 	options.UseSmallTitle = true
@@ -66,28 +68,25 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 
 	sel, err := gaba.List(options)
 	if errors.Is(err, gaba.ErrCancelled) {
-		if out, ok := clearedSearch(in); ok {
-			return out, nil
+		if q, ok := clearLast(in.Query); ok {
+			return Outcome{Kind: OutcomeRetry, Query: q, Title: in.Title}, nil
 		}
 		return Outcome{Kind: OutcomeBack}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	keep := Outcome{Query: in.Query, Title: in.Title, GameID: in.GameID}
+	s.gamesPosition = sel.VisiblePosition
 	switch sel.Action {
 	case gaba.ListActionTriggered:
-		keep.Kind = OutcomeSearch
-		return keep, nil
+		return Outcome{Kind: OutcomeSearch, Query: in.Query, Title: in.Title, GameID: highlighted(sel)}, nil
 	case gaba.ListActionSecondaryTriggered:
-		keep.Kind = OutcomeFilters
-		return keep, nil
+		return Outcome{Kind: OutcomeFilters, Query: in.Query, Title: in.Title, GameID: highlighted(sel)}, nil
 	case gaba.ListActionSelected:
 		if len(sel.Selected) == 0 {
 			return Outcome{Kind: OutcomeBack}, nil
 		}
 		g, _ := sel.Items[sel.Selected[0]].Metadata.(library.Game)
-		s.gamesPosition = sel.VisiblePosition
 		return Outcome{Kind: OutcomeOpenGame, Query: in.Query, Title: in.Title, GameID: g.ID}, nil
 	}
 	return Outcome{Kind: OutcomeBack}, nil
@@ -105,21 +104,45 @@ func emptyGamesMessage(in Outcome) string {
 	return localizeWith("games_list_no_games", "No games found for {{.Name}}", map[string]any{"Name": in.Title})
 }
 
-func clearedSearch(in Outcome) (Outcome, bool) {
-	if in.Query.Search == "" {
-		return Outcome{}, false
+func highlighted(sel *gaba.ListResult) int {
+	if len(sel.Selected) == 0 {
+		return 0
 	}
-	q := in.Query
-	q.Search = ""
-	return Outcome{Kind: OutcomeRetry, Query: q, Title: in.Title}, true
+	g, _ := sel.Items[sel.Selected[0]].Metadata.(library.Game)
+	return g.ID
 }
 
-func entryText(g library.Game) string {
-	multi := g.Kind == library.KindMulti
+func startQuery(cfg config.Config, platformID int, collection *library.CollectionKey) library.Query {
+	return library.Query{
+		PlatformID:     platformID,
+		Collection:     collection,
+		HideDownloaded: cfg.DownloadedGames == config.DownloadedGamesModeFilter,
+	}
+}
+
+func clearLast(q library.Query) (library.Query, bool) {
+	if q.Search != "" {
+		q.Search = ""
+		return q, true
+	}
+	if len(q.Filters) > 0 || q.HideDownloaded {
+		q.Filters = nil
+		q.HideDownloaded = false
+		return q, true
+	}
+	return q, false
+}
+
+func entryText(g library.Game, mode config.DownloadedGamesMode) string {
+	nested := g.Kind == library.KindNested
+	state := g.State
+	if mode != config.DownloadedGamesModeMark {
+		state = library.NotDownloaded
+	}
 	prefix := ""
-	switch g.State {
+	switch state {
 	case library.Downloaded:
-		if multi {
+		if nested {
 			prefix = multipleDownloadedIcon + " "
 		} else {
 			prefix = icons.Download + " "
@@ -127,7 +150,7 @@ func entryText(g library.Game) string {
 	case library.Partial:
 		prefix = icons.Download + " "
 	}
-	if multi {
+	if nested {
 		prefix += multipleFilesIcon + " "
 	}
 	return prefix + g.Name
