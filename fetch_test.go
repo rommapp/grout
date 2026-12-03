@@ -285,7 +285,7 @@ func TestFetchGameNeedsToken(t *testing.T) {
 	wantCode(t, err, CodeNotConfigured)
 	_, err = e.g.FetchArt(ctx, 1, nil)
 	wantCode(t, err, CodeNotConfigured)
-	_, err = e.g.FetchBios(ctx, 1, nil)
+	_, err = e.g.FetchBios(ctx, 1, nil, nil)
 	wantCode(t, err, CodeNotConfigured)
 	_, err = e.g.LibraryBios(ctx, 1)
 	wantCode(t, err, CodeNotConfigured)
@@ -301,7 +301,7 @@ func TestFetchGameWhileRefreshIsBusy(t *testing.T) {
 	_, err := e.g.FetchGame(ctx, 1, 0, nil)
 	wantCode(t, err, CodeBusy)
 	wantMessage(t, err, "a refresh, scan or download is running")
-	_, err = e.g.FetchBios(ctx, 1, nil)
+	_, err = e.g.FetchBios(ctx, 1, nil, nil)
 	wantCode(t, err, CodeBusy)
 	_, err = e.g.FetchArt(ctx, 1, nil)
 	wantCode(t, err, CodeBusy)
@@ -418,11 +418,11 @@ func TestSameBiosTwiceIsBusy(t *testing.T) {
 	t.Cleanup(gt.unblock)
 	done := make(chan error, 1)
 	go func() {
-		_, err := e.g.FetchBios(ctx, 1, nil)
+		_, err := e.g.FetchBios(ctx, 1, nil, nil)
 		done <- err
 	}()
 	<-gt.entered
-	_, err := e.g.FetchBios(ctx, 1, nil)
+	_, err := e.g.FetchBios(ctx, 1, nil, nil)
 	wantCode(t, err, CodeBusy)
 	wantMessage(t, err, "this item is already downloading")
 	if _, err := e.g.FetchGame(ctx, 1, 0, nil); err != nil {
@@ -480,7 +480,7 @@ func TestFetchBiosAndLibraryBios(t *testing.T) {
 	if len(before) != 1 || before[0].Present || before[0].FileName != "gba_bios.bin" || len(before[0].Paths) == 0 {
 		t.Fatalf("before = %+v", before)
 	}
-	got, err := e.g.FetchBios(ctx, 1, nil)
+	got, err := e.g.FetchBios(ctx, 1, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -499,7 +499,7 @@ func TestFetchBiosAndLibraryBios(t *testing.T) {
 	if len(after) != 1 || !after[0].Present || !reflect.DeepEqual(after[0].Paths, got[0].Paths) {
 		t.Fatalf("after = %+v", after)
 	}
-	_, err = e.g.FetchBios(ctx, 42, nil)
+	_, err = e.g.FetchBios(ctx, 42, nil, nil)
 	wantCode(t, err, CodeBadRequest)
 	_, err = e.g.LibraryBios(ctx, 42)
 	wantCode(t, err, CodeBadRequest)
@@ -517,7 +517,7 @@ func TestFetchReadOnlyHost(t *testing.T) {
 	wantMessage(t, err, "host is read-only")
 	_, err = e.g.FetchArt(ctx, 1, nil)
 	wantCode(t, err, CodeInternal)
-	_, err = e.g.FetchBios(ctx, 1, nil)
+	_, err = e.g.FetchBios(ctx, 1, nil, nil)
 	wantCode(t, err, CodeInternal)
 	if _, err := e.g.LibraryBios(ctx, 1); err != nil {
 		t.Fatal(err)
@@ -533,7 +533,7 @@ func TestFetchMissingOnServer(t *testing.T) {
 	})
 	_, err := e.g.FetchGame(ctx, 1, 0, nil)
 	wantCode(t, err, CodeMissingOnServer)
-	files, err := e.g.FetchBios(ctx, 1, nil)
+	files, err := e.g.FetchBios(ctx, 1, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -967,5 +967,51 @@ func TestFetchGameCancelledDuringIdentifyMatchesCancelledFetch(t *testing.T) {
 	}
 	if strings.Contains(string(logged), "identify failed") || strings.Contains(string(logged), "game fetched") {
 		t.Fatalf("warning logged after cancel:\n%s", logged)
+	}
+}
+
+func biosServerEnv(t *testing.T) *fetchEnv {
+	t.Helper()
+	e := newFetchEnv(t, "testfw")
+	e.srv.Mutate(func() {
+		e.srv.FirmwareList = nil
+		e.srv.FirmwareContent = map[int][]byte{}
+		for id := 1; id <= 3; id++ {
+			body := []byte(fmt.Sprintf("bios %d", id))
+			sum := md5.Sum(body)
+			e.srv.FirmwareList = append(e.srv.FirmwareList, romm.Firmware{ID: id, PlatformID: 1, FileName: fmt.Sprintf("bios%d.bin", id), SizeBytes: int64(len(body)), MD5: hex.EncodeToString(sum[:])})
+			e.srv.FirmwareContent[id] = body
+		}
+	})
+	return e
+}
+
+func TestFetchBiosOnlyRequested(t *testing.T) {
+	e := biosServerEnv(t)
+	got, err := e.g.FetchBios(context.Background(), 1, []int{2}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].FirmwareID != 2 {
+		t.Fatalf("got = %+v", got)
+	}
+	for _, c := range e.srv.Calls() {
+		if strings.HasPrefix(c.Path, "/api/firmware/") && c.Path != "/api/firmware/2/content/bios2.bin" {
+			t.Fatalf("unexpected content call %s", c.Path)
+		}
+	}
+	if len(e.srv.CallsTo("/api/firmware/2/content/bios2.bin")) == 0 {
+		t.Fatal("firmware 2 content not requested")
+	}
+}
+
+func TestFetchBiosAllWhenNoIDs(t *testing.T) {
+	e := biosServerEnv(t)
+	got, err := e.g.FetchBios(context.Background(), 1, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("got = %+v", got)
 	}
 }

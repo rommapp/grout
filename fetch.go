@@ -217,7 +217,7 @@ func artStem(launch string, folder bool) string {
 	return strings.TrimSuffix(base, path.Ext(base))
 }
 
-func (g *Grout) FetchBios(ctx context.Context, platformID int, progress func(library.Progress)) ([]fetch.BiosFile, error) {
+func (g *Grout) FetchBios(ctx context.Context, platformID int, firmwareIDs []int, progress func(library.Progress)) ([]fetch.BiosFile, error) {
 	ctx, end, err := g.beginFetch(ctx, biosKey(platformID))
 	if err != nil {
 		return nil, err
@@ -234,6 +234,11 @@ func (g *Grout) FetchBios(ctx context.Context, platformID int, progress func(lib
 	entries, err := s.api.PlatformFirmware(ctx, platformID)
 	if err != nil {
 		return nil, classify(ctx, err, CodeServerUnreachable)
+	}
+	if len(firmwareIDs) > 0 {
+		entries = slices.DeleteFunc(entries, func(e romm.Firmware) bool {
+			return !slices.Contains(firmwareIDs, e.ID)
+		})
 	}
 	files, err := fetch.Bios(ctx, fetch.BiosInput{
 		PlatformSlug: p.Slug,

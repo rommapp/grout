@@ -421,7 +421,7 @@ func fetchBios(ctx context.Context, s *Server, args []byte, emit func(Event)) (a
 	if err := positiveID("platform_id", a.PlatformID); err != nil {
 		return nil, err
 	}
-	files, err := s.g.FetchBios(ctx, a.PlatformID, progress(emit))
+	files, err := s.g.FetchBios(ctx, a.PlatformID, nil, progress(emit))
 	if err != nil {
 		return nil, err
 	}
