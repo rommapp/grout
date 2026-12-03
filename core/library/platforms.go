@@ -7,14 +7,15 @@ import (
 )
 
 type Platform struct {
-	ID       int
-	Slug     string
-	FSSlug   string
-	Name     string
-	RomCount int
-	Enabled  bool
-	Proposed bool
-	RomDirs  []string
+	ID            int
+	Slug          string
+	FSSlug        string
+	Name          string
+	RomCount      int
+	FirmwareCount int
+	Enabled       bool
+	Proposed      bool
+	RomDirs       []string
 }
 
 func (l *Library) Platforms(ctx context.Context) ([]Platform, error) {
@@ -42,7 +43,7 @@ func (l *Library) AllPlatforms(ctx context.Context) ([]Platform, error) {
 }
 
 func (l *Library) load(ctx context.Context) ([]Platform, error) {
-	rows, err := l.Store.DB.QueryContext(ctx, `SELECT id, slug, fs_slug, name, custom_name, rom_count FROM platforms`)
+	rows, err := l.Store.DB.QueryContext(ctx, `SELECT id, slug, fs_slug, name, custom_name, rom_count, firmware_count FROM platforms`)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +52,7 @@ func (l *Library) load(ctx context.Context) ([]Platform, error) {
 	for rows.Next() {
 		var p Platform
 		var name, custom string
-		if err := rows.Scan(&p.ID, &p.Slug, &p.FSSlug, &name, &custom, &p.RomCount); err != nil {
+		if err := rows.Scan(&p.ID, &p.Slug, &p.FSSlug, &name, &custom, &p.RomCount, &p.FirmwareCount); err != nil {
 			return nil, err
 		}
 		p.Name = name

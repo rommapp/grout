@@ -12,6 +12,7 @@ func Tables() []store.Table {
 				name TEXT NOT NULL DEFAULT '',
 				custom_name TEXT NOT NULL DEFAULT '',
 				rom_count INTEGER NOT NULL DEFAULT 0,
+				firmware_count INTEGER NOT NULL DEFAULT 0,
 				updated_at TEXT NOT NULL DEFAULT ''
 			)`,
 			`CREATE INDEX idx_platforms_fs_slug ON platforms(fs_slug COLLATE NOCASE)`,

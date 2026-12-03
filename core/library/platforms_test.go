@@ -164,3 +164,16 @@ func TestProposedFollowsFirmware(t *testing.T) {
 		t.Fatalf("proposed = %v", proposed)
 	}
 }
+
+func TestPlatformsFirmwareCount(t *testing.T) {
+	l := newPlatformsLibrary(t, &config.Config{}, nil,
+		romm.Platform{ID: 1, Slug: "psx", FSSlug: "psx", Name: "PlayStation", RomCount: 3, FirmwareCount: 4},
+	)
+	ps, err := l.AllPlatforms(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ps) != 1 || ps[0].FirmwareCount != 4 {
+		t.Fatalf("platforms = %+v", ps)
+	}
+}

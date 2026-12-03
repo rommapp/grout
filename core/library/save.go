@@ -42,16 +42,16 @@ func stamp(t time.Time) string {
 }
 
 func savePlatforms(tx *sql.Tx, ps []romm.Platform) error {
-	stmt, err := tx.Prepare(`INSERT INTO platforms (id, slug, fs_slug, name, custom_name, rom_count, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+	stmt, err := tx.Prepare(`INSERT INTO platforms (id, slug, fs_slug, name, custom_name, rom_count, firmware_count, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET slug = excluded.slug, fs_slug = excluded.fs_slug, name = excluded.name,
-			custom_name = excluded.custom_name, rom_count = excluded.rom_count, updated_at = excluded.updated_at`)
+			custom_name = excluded.custom_name, rom_count = excluded.rom_count, firmware_count = excluded.firmware_count, updated_at = excluded.updated_at`)
 	if err != nil {
 		return err
 	}
 	defer stmt.Close()
 	for _, p := range ps {
-		if _, err := stmt.Exec(p.ID, p.Slug, p.FSSlug, p.Name, p.CustomName, p.RomCount, stamp(p.UpdatedAt)); err != nil {
+		if _, err := stmt.Exec(p.ID, p.Slug, p.FSSlug, p.Name, p.CustomName, p.RomCount, p.FirmwareCount, stamp(p.UpdatedAt)); err != nil {
 			return fmt.Errorf("saving platform %d: %w", p.ID, err)
 		}
 	}

@@ -6,13 +6,14 @@ import (
 )
 
 type Platform struct {
-	ID         int       `json:"id"`
-	Slug       string    `json:"slug"`
-	FSSlug     string    `json:"fs_slug"`
-	Name       string    `json:"name"`
-	CustomName string    `json:"custom_name"`
-	RomCount   int       `json:"rom_count"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID            int       `json:"id"`
+	Slug          string    `json:"slug"`
+	FSSlug        string    `json:"fs_slug"`
+	Name          string    `json:"name"`
+	CustomName    string    `json:"custom_name"`
+	RomCount      int       `json:"rom_count"`
+	FirmwareCount int       `json:"firmware_count"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 func (c *Client) Platforms(ctx context.Context) ([]Platform, error) {

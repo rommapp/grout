@@ -13,7 +13,7 @@ import (
 
 const (
 	FileName      = "library.db"
-	SchemaVersion = 1
+	SchemaVersion = 2
 )
 
 type Table struct {
