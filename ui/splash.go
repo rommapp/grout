@@ -16,6 +16,7 @@ const (
 type launch struct {
 	startup grout.Startup
 	ready   bool
+	mapped  bool
 }
 
 func (s *screens) splash(any) (any, error) {
@@ -35,10 +36,7 @@ func (s *screens) splash(any) (any, error) {
 	case res.err != nil:
 		return nil, res.err
 	}
-	kind := outcomeForStartup(res.value.startup.State)
-	if kind == OutcomeReady && !res.value.ready {
-		kind = OutcomeNeedsRefresh
-	}
+	kind := launchOutcome(res.value.startup.State, res.value.ready, res.value.mapped)
 	if kind == OutcomeSignedOut {
 		if message := signedOutMessage(res.value.startup.SignedOut); message != "" {
 			showMessage(message)
@@ -60,5 +58,6 @@ func (s *screens) launch(ctx context.Context) (launch, error) {
 		return launch{startup: st}, err
 	}
 	ready, err := s.g.LibraryReady(ctx)
-	return launch{startup: st, ready: ready}, err
+	mapped := len(s.g.Settings().DirectoryMappings) > 0
+	return launch{startup: st, ready: ready, mapped: mapped}, err
 }

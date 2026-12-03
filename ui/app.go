@@ -63,6 +63,7 @@ func (s *screens) funcs() map[Screen]router.ScreenFunc {
 		ScreenSearch:              s.search,
 		ScreenFilters:             s.filters,
 		ScreenDetails:             s.details,
+		ScreenMapping:             s.mapping,
 	}
 }
 

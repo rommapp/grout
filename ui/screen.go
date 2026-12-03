@@ -27,6 +27,7 @@ const (
 	ScreenSearch
 	ScreenFilters
 	ScreenDetails
+	ScreenMapping
 )
 
 const screenBack Screen = -2
@@ -37,6 +38,7 @@ func Screens() []Screen {
 		ScreenRegistering, ScreenRegisterFailed, ScreenUnreachable, ScreenTooOld,
 		ScreenPlatforms, ScreenSignOutConfirm, ScreenRefreshing, ScreenCollections,
 		ScreenCollectionPlatforms, ScreenGames, ScreenSearch, ScreenFilters, ScreenDetails,
+		ScreenMapping,
 	}
 }
 
@@ -71,6 +73,8 @@ const (
 	OutcomeFilters           OutcomeKind = "filters"
 	OutcomeApplied           OutcomeKind = "applied"
 	OutcomeBack              OutcomeKind = "back"
+	OutcomeNeedsMapping      OutcomeKind = "needs_mapping"
+	OutcomeSkipped           OutcomeKind = "skipped"
 )
 
 type Outcome struct {
@@ -105,4 +109,17 @@ func outcomeForStartup(s grout.StartupState) OutcomeKind {
 	default:
 		return OutcomeUnreachable
 	}
+}
+
+func launchOutcome(state grout.StartupState, ready, mapped bool) OutcomeKind {
+	kind := outcomeForStartup(state)
+	switch {
+	case kind != OutcomeReady:
+		return kind
+	case !mapped:
+		return OutcomeNeedsMapping
+	case !ready:
+		return OutcomeNeedsRefresh
+	}
+	return OutcomeReady
 }

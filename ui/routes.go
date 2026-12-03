@@ -26,6 +26,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeNeedsRegistration: to(ScreenRegistering),
 			OutcomeReady:             platforms,
 			OutcomeNeedsRefresh:      to(ScreenRefreshing),
+			OutcomeNeedsMapping:      to(ScreenMapping),
 			OutcomeCancelled:         exit,
 			OutcomeQuit:              exit,
 		},
@@ -112,12 +113,17 @@ func routes() map[Screen]map[OutcomeKind]route {
 		ScreenDetails: {
 			OutcomeBack: to(ScreenGames),
 		},
+		ScreenMapping: {
+			OutcomeSaved:   {next: ScreenRefreshing, clear: true},
+			OutcomeSkipped: platforms,
+			OutcomeQuit:    exit,
+		},
 	}
 }
 
 func isTransient(s Screen) bool {
 	switch s {
-	case ScreenSplash, ScreenPairing, ScreenRegistering, ScreenRegisterFailed, ScreenSignOutConfirm, ScreenRefreshing:
+	case ScreenSplash, ScreenPairing, ScreenRegistering, ScreenRegisterFailed, ScreenSignOutConfirm, ScreenRefreshing, ScreenMapping:
 		return true
 	}
 	return false

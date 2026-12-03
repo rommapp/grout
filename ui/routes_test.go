@@ -75,6 +75,10 @@ func TestRoutes(t *testing.T) {
 		{ScreenFilters, OutcomeApplied, ScreenGames},
 		{ScreenFilters, OutcomeCancelled, ScreenGames},
 		{ScreenDetails, OutcomeBack, ScreenGames},
+		{ScreenSplash, OutcomeNeedsMapping, ScreenMapping},
+		{ScreenMapping, OutcomeSaved, ScreenRefreshing},
+		{ScreenMapping, OutcomeSkipped, ScreenPlatforms},
+		{ScreenMapping, OutcomeQuit, exit},
 	}
 	for _, r := range rows {
 		got, _ := newTable().transition(r.from, Outcome{Kind: r.kind}, router.NewStack())
