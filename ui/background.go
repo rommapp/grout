@@ -21,6 +21,7 @@ func (s *screens) statusBar() gaba.StatusBarOptions {
 type backgroundRefresh struct {
 	started bool
 	cancel  context.CancelFunc
+	done    chan struct{}
 }
 
 func (b *backgroundRefresh) start(ctx context.Context, run func(context.Context) error) bool {
@@ -29,7 +30,10 @@ func (b *backgroundRefresh) start(ctx context.Context, run func(context.Context)
 	}
 	b.started = true
 	ctx, b.cancel = context.WithCancel(ctx)
+	done := make(chan struct{})
+	b.done = done
 	go func() {
+		defer close(done)
 		_ = run(ctx)
 	}()
 	return true
@@ -45,6 +49,15 @@ func (b *backgroundRefresh) stop() {
 		b.cancel = nil
 	}
 	b.started = false
+}
+
+func (b *backgroundRefresh) stopAndWait() {
+	done := b.done
+	b.stop()
+	if done != nil {
+		<-done
+	}
+	b.done = nil
 }
 
 func (s *screens) startBackgroundRefresh() {
@@ -65,6 +78,11 @@ func (s *screens) startBackgroundRefresh() {
 
 func (s *screens) stopBackgroundRefresh() {
 	s.background.stop()
+	s.refreshIcon.SetText("")
+}
+
+func (s *screens) pauseBackgroundRefresh() {
+	s.background.stopAndWait()
 	s.refreshIcon.SetText("")
 }
 

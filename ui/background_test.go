@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -86,4 +87,33 @@ func TestLoadErrorMessageForbidden(t *testing.T) {
 	if got := loadErrorMessage(err, "https://romm.example"); got != want {
 		t.Errorf("forbidden message = %q, want %q", got, want)
 	}
+}
+
+func TestBackgroundRefreshStopAndWait(t *testing.T) {
+	var b backgroundRefresh
+	var finished atomic.Bool
+	runs := make(chan struct{}, 4)
+	run := func(ctx context.Context) error {
+		runs <- struct{}{}
+		<-ctx.Done()
+		time.Sleep(20 * time.Millisecond)
+		finished.Store(true)
+		return ctx.Err()
+	}
+	b.start(context.Background(), run)
+	<-runs
+	b.stopAndWait()
+	if !finished.Load() {
+		t.Fatal("stopAndWait returned before the run did")
+	}
+	if !b.start(context.Background(), run) {
+		t.Fatal("start after stopAndWait did not start")
+	}
+	select {
+	case <-runs:
+	case <-time.After(time.Second):
+		t.Fatal("start after stopAndWait did not run")
+	}
+	b.stopAndWait()
+	b.stopAndWait()
 }
