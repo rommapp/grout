@@ -18,8 +18,13 @@ import (
 const inputMappingFile = "input_mapping.json"
 
 type screens struct {
-	ctx context.Context
-	g   *grout.Grout
+	ctx                       context.Context
+	g                         *grout.Grout
+	refreshIcon               *gaba.DynamicStatusBarIcon
+	refreshed                 bool
+	platformsCursor           listCursor
+	collections               collectionsView
+	collectionPlatformsCursor listCursor
 }
 
 func Run(ctx context.Context, g *grout.Grout) error {
@@ -29,7 +34,7 @@ func Run(ctx context.Context, g *grout.Grout) error {
 	setupInputMapping(g.Firmware())
 	gaba.Init(gabaOptions(g.Firmware(), g.Settings().SwapFaceButtons))
 	defer gaba.Close()
-	s := &screens{ctx: ctx, g: g}
+	s := &screens{ctx: ctx, g: g, refreshIcon: gaba.NewDynamicStatusBarIcon("")}
 	r := router.New().OnTransition(newTable().transition)
 	for screen, fn := range s.funcs() {
 		r.Register(screen, fn)
@@ -39,17 +44,20 @@ func Run(ctx context.Context, g *grout.Grout) error {
 
 func (s *screens) funcs() map[Screen]router.ScreenFunc {
 	return map[Screen]router.ScreenFunc{
-		ScreenSplash:         s.splash,
-		ScreenServerForm:     s.serverForm,
-		ScreenSignIn:         s.signIn,
-		ScreenPairing:        s.pairing,
-		ScreenCodeEntry:      s.codeEntry,
-		ScreenRegistering:    s.registering,
-		ScreenRegisterFailed: s.registerFailed,
-		ScreenUnreachable:    s.unreachable,
-		ScreenTooOld:         s.tooOld,
-		ScreenPlatforms:      s.home,
-		ScreenSignOutConfirm: s.signOutConfirm,
+		ScreenSplash:              s.splash,
+		ScreenServerForm:          s.serverForm,
+		ScreenSignIn:              s.signIn,
+		ScreenPairing:             s.pairing,
+		ScreenCodeEntry:           s.codeEntry,
+		ScreenRegistering:         s.registering,
+		ScreenRegisterFailed:      s.registerFailed,
+		ScreenUnreachable:         s.unreachable,
+		ScreenTooOld:              s.tooOld,
+		ScreenPlatforms:           s.platforms,
+		ScreenSignOutConfirm:      s.signOutConfirm,
+		ScreenRefreshing:          s.refreshing,
+		ScreenCollections:         s.collectionList,
+		ScreenCollectionPlatforms: s.collectionPlatforms,
 	}
 }
 

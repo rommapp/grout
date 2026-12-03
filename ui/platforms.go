@@ -1,0 +1,176 @@
+package ui
+
+import (
+	"errors"
+	"slices"
+
+	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	buttons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/rommapp/grout"
+	"github.com/rommapp/grout/core/library"
+)
+
+type collectionsRow struct{}
+
+type listCursor struct {
+	index    int
+	position int
+}
+
+func (c listCursor) apply(o *gaba.ListOptions) {
+	o.SelectedIndex = c.index
+	o.VisibleStartIndex = max(0, c.index-c.position)
+}
+
+func cursorOf(sel *gaba.ListResult) listCursor {
+	if len(sel.Selected) == 0 {
+		return listCursor{}
+	}
+	return listCursor{index: sel.Selected[0], position: sel.VisiblePosition}
+}
+
+func (s *screens) platforms(any) (any, error) {
+	s.startBackgroundRefresh()
+	for {
+		rows, err := s.g.Platforms(s.ctx, false)
+		if err != nil {
+			if s.stopped() {
+				return nil, err
+			}
+			kind, err := s.loadFailed(err, choice{label: localize("button_quit", "Quit"), kind: OutcomeQuit})
+			if err != nil {
+				return nil, err
+			}
+			if kind == OutcomeRetry {
+				continue
+			}
+			return Outcome{Kind: kind}, nil
+		}
+		return s.drawPlatforms(rows)
+	}
+}
+
+func (s *screens) drawPlatforms(rows []library.Platform) (any, error) {
+	cfg := s.g.Settings()
+	showCollections := cfg.ShowRegularCollections || cfg.ShowSmartCollections || cfg.ShowVirtualCollections
+	if len(rows) == 0 && !showCollections {
+		return noPlatforms()
+	}
+	var items []gaba.MenuItem
+	if showCollections {
+		items = append(items, gaba.MenuItem{
+			Text:           localize("platform_selection_collections", "Collections"),
+			Metadata:       collectionsRow{},
+			NotReorderable: true,
+		})
+	}
+	for _, p := range rows {
+		items = append(items, gaba.MenuItem{Text: p.Name, Metadata: p})
+	}
+	options := gaba.DefaultListOptions("Grout", items)
+	options.ActionButton = buttons.VirtualButtonX
+	options.ReorderButton = buttons.VirtualButtonSelect
+	options.FooterHelpItems = []gaba.FooterHelpItem{
+		footerItem("B", "button_quit", "Quit"),
+		footerItem("X", "button_sign_out", "Sign out"),
+		footerSelect(),
+	}
+	options.StatusBar = s.statusBar()
+	s.platformsCursor.apply(&options)
+
+	sel, err := gaba.List(options)
+	if sel != nil {
+		if order := platformOrder(shownPlatforms(sel.Items)); !slices.Equal(order, platformOrder(rows)) {
+			if _, err := s.g.UpdateSettings(grout.SettingsPatch{PlatformOrder: &order}); err != nil {
+				gaba.GetLogger().Error("unable to save the platform order", "error", err)
+				showMessage(unexpectedMessage())
+				return Outcome{Kind: OutcomeRetry}, nil
+			}
+		}
+	}
+	if errors.Is(err, gaba.ErrCancelled) {
+		return Outcome{Kind: OutcomeQuit}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	switch sel.Action {
+	case gaba.ListActionTriggered:
+		return Outcome{Kind: OutcomeSignOut}, nil
+	case gaba.ListActionSelected:
+		s.platformsCursor = cursorOf(sel)
+		switch item := sel.Items[sel.Selected[0]].Metadata.(type) {
+		case collectionsRow:
+			s.collections = collectionsView{}
+			return Outcome{Kind: OutcomeOpenCollections}, nil
+		case library.Platform:
+			return Outcome{Kind: OutcomeOpenPlatform, Query: library.Query{PlatformID: item.ID}, Title: item.Name}, nil
+		}
+	}
+	return Outcome{Kind: OutcomeQuit}, nil
+}
+
+func noPlatforms() (any, error) {
+	message := localize("platform_selection_none", "None of your mapped platforms have games in RomM.") + "\n" +
+		localize("platform_selection_none_hint", "Check your directory mappings in Settings.")
+	_, err := gaba.ConfirmationMessage(message, []gaba.FooterHelpItem{
+		footerItem("B", "button_quit", "Quit"),
+		footerItem("X", "button_sign_out", "Sign out"),
+	}, gaba.MessageOptions{ConfirmButton: buttons.VirtualButtonX})
+	if errors.Is(err, gaba.ErrCancelled) {
+		return Outcome{Kind: OutcomeQuit}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return Outcome{Kind: OutcomeSignOut}, nil
+}
+
+func shownPlatforms(items []gaba.MenuItem) []library.Platform {
+	platforms := make([]library.Platform, 0, len(items))
+	for _, item := range items {
+		if p, ok := item.Metadata.(library.Platform); ok {
+			platforms = append(platforms, p)
+		}
+	}
+	return platforms
+}
+
+func platformOrder(rows []library.Platform) []string {
+	order := make([]string, len(rows))
+	for i, p := range rows {
+		order[i] = p.FSSlug
+	}
+	return order
+}
+
+func (s *screens) loadFailed(err error, leave choice) (OutcomeKind, error) {
+	gaba.GetLogger().Error("unable to read the library", "error", err)
+	return choose(causeMessage(grout.CauseOf(err), s.hostURL()), []choice{
+		{label: localize("button_retry", "Retry"), kind: OutcomeRetry},
+		leave,
+	}, leave.kind)
+}
+
+func (s *screens) signOutConfirm(any) (any, error) {
+	_, err := gaba.ConfirmationMessage(
+		localize("sign_out_confirm_message", "Are you sure you want to sign out?"),
+		[]gaba.FooterHelpItem{
+			footerCancel(),
+			footerItem("X", "button_confirm", "Confirm"),
+		},
+		gaba.MessageOptions{ConfirmButton: buttons.VirtualButtonX},
+	)
+	if errors.Is(err, gaba.ErrCancelled) {
+		return Outcome{Kind: OutcomeCancelled}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := s.g.Logout(); err != nil {
+		gaba.GetLogger().Error("sign out failed", "error", err)
+		showMessage(unexpectedMessage())
+		return Outcome{Kind: OutcomeCancelled}, nil
+	}
+	return Outcome{Kind: OutcomeConfirmed}, nil
+}
