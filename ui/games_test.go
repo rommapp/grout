@@ -97,19 +97,26 @@ func TestLetterJumps(t *testing.T) {
 func TestClearLast(t *testing.T) {
 	genre := map[library.Dim][]string{library.DimGenre: {"RPG"}}
 	cases := []struct {
-		name string
-		in   library.Query
-		want library.Query
-		ok   bool
+		name        string
+		in          library.Query
+		hideDefault bool
+		want        library.Query
+		ok          bool
 	}{
-		{"search", library.Query{PlatformID: 4, Search: "zelda", Filters: genre, HideDownloaded: true},
+		{"search", library.Query{PlatformID: 4, Search: "zelda", Filters: genre, HideDownloaded: true}, false,
 			library.Query{PlatformID: 4, Filters: genre, HideDownloaded: true}, true},
-		{"filters", library.Query{PlatformID: 4, Filters: genre}, library.Query{PlatformID: 4}, true},
-		{"hide downloaded", library.Query{PlatformID: 4, HideDownloaded: true}, library.Query{PlatformID: 4}, true},
-		{"nothing", library.Query{PlatformID: 4}, library.Query{PlatformID: 4}, false},
+		{"filters", library.Query{PlatformID: 4, Filters: genre}, false, library.Query{PlatformID: 4}, true},
+		{"hide downloaded", library.Query{PlatformID: 4, HideDownloaded: true}, false, library.Query{PlatformID: 4}, true},
+		{"nothing", library.Query{PlatformID: 4}, false, library.Query{PlatformID: 4}, false},
+		{"filter mode default", library.Query{PlatformID: 4, HideDownloaded: true}, true,
+			library.Query{PlatformID: 4, HideDownloaded: true}, false},
+		{"filter mode filters", library.Query{PlatformID: 4, Filters: genre, HideDownloaded: true}, true,
+			library.Query{PlatformID: 4, HideDownloaded: true}, true},
+		{"filter mode shown", library.Query{PlatformID: 4}, true,
+			library.Query{PlatformID: 4, HideDownloaded: true}, true},
 	}
 	for _, c := range cases {
-		got, ok := clearLast(c.in)
+		got, ok := clearLast(c.in, c.hideDefault)
 		if ok != c.ok || !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: clearLast = %+v, %v, want %+v, %v", c.name, got, ok, c.want, c.ok)
 		}

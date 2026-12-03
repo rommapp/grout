@@ -42,12 +42,13 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 		tell(localizeWith("games_list_no_games", "No games found for {{.Name}}", map[string]any{"Name": in.Title}))
 		return Outcome{Kind: OutcomeBack}, nil
 	}
-	mode := s.g.Settings().DownloadedGames
+	cfg := s.g.Settings()
+	mode := cfg.DownloadedGames
 	items := make([]gaba.MenuItem, len(games))
 	for i, g := range games {
 		items[i] = gaba.MenuItem{Text: entryText(g, mode), Metadata: g}
 	}
-	options := gaba.DefaultListOptions(listTitle(in.Title, in.Query), items)
+	options := gaba.DefaultListOptions(listTitle(in.Title, in.Query, hideByDefault(cfg)), items)
 	options.UseSmallTitle = true
 	options.ActionButton = icons.VirtualButtonX
 	options.SecondaryActionButton = icons.VirtualButtonY
@@ -68,7 +69,7 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 
 	sel, err := gaba.List(options)
 	if errors.Is(err, gaba.ErrCancelled) {
-		if q, ok := clearLast(in.Query); ok {
+		if q, ok := clearLast(in.Query, hideByDefault(cfg)); ok {
 			return Outcome{Kind: OutcomeRetry, Query: q, Title: in.Title}, nil
 		}
 		return Outcome{Kind: OutcomeBack}, nil
@@ -116,18 +117,22 @@ func startQuery(cfg config.Config, platformID int, collection *library.Collectio
 	return library.Query{
 		PlatformID:     platformID,
 		Collection:     collection,
-		HideDownloaded: cfg.DownloadedGames == config.DownloadedGamesModeFilter,
+		HideDownloaded: hideByDefault(cfg),
 	}
 }
 
-func clearLast(q library.Query) (library.Query, bool) {
+func hideByDefault(cfg config.Config) bool {
+	return cfg.DownloadedGames == config.DownloadedGamesModeFilter
+}
+
+func clearLast(q library.Query, hideDefault bool) (library.Query, bool) {
 	if q.Search != "" {
 		q.Search = ""
 		return q, true
 	}
-	if len(q.Filters) > 0 || q.HideDownloaded {
+	if len(q.Filters) > 0 || q.HideDownloaded != hideDefault {
 		q.Filters = nil
-		q.HideDownloaded = false
+		q.HideDownloaded = hideDefault
 		return q, true
 	}
 	return q, false

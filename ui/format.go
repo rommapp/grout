@@ -43,11 +43,11 @@ func fileSize(b int64) string {
 	return fmt.Sprintf("%.1f %cB", float64(b)/float64(div), "KMGTPE"[exp])
 }
 
-func listTitle(name string, q library.Query) string {
+func listTitle(name string, q library.Query, hideDefault bool) string {
 	if q.Search != "" {
 		return localizeWith("games_list_search_prefix", `[Search: "{{.Query}}"]`, map[string]any{"Query": q.Search}) + " " + name
 	}
-	if len(q.Filters) > 0 {
+	if len(q.Filters) > 0 || q.HideDownloaded != hideDefault {
 		return localize("games_list_filtered", "[Filtered]") + " " + name
 	}
 	return name
