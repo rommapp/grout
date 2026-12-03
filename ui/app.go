@@ -67,7 +67,7 @@ func (s *screens) funcs() map[Screen]router.ScreenFunc {
 		ScreenMapping:             s.mapping,
 		ScreenGameOptions:         pending,
 		ScreenGameQR:              pending,
-		ScreenBios:                pending,
+		ScreenBios:                s.bios,
 	}
 }
 

@@ -124,7 +124,8 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeBack: back,
 		},
 		ScreenBios: {
-			OutcomeBack: back,
+			OutcomeBack:      to(ScreenGames),
+			OutcomeSignedOut: splash,
 		},
 		ScreenMapping: {
 			OutcomeSaved:   {next: ScreenRefreshing, clear: true},
