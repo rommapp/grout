@@ -90,6 +90,9 @@ func (s *screens) drawCollections(rows []library.CollectionRow) (any, bool, erro
 		}
 		return nil, true, nil
 	case gaba.ListActionSelected:
+		if len(sel.Selected) == 0 {
+			return Outcome{Kind: OutcomeBack}, false, nil
+		}
 		s.collections.cursor = cursorOf(sel)
 		row, _ := sel.Items[sel.Selected[0]].Metadata.(library.CollectionRow)
 		key := row.Key
@@ -162,7 +165,7 @@ func (s *screens) drawCollectionPlatforms(key library.CollectionKey, name string
 	if err != nil {
 		return nil, err
 	}
-	if sel.Action != gaba.ListActionSelected {
+	if sel.Action != gaba.ListActionSelected || len(sel.Selected) == 0 {
 		return Outcome{Kind: OutcomeBack}, nil
 	}
 	s.collectionPlatformsCursor = cursorOf(sel)

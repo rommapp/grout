@@ -21,7 +21,7 @@ type screens struct {
 	ctx                       context.Context
 	g                         *grout.Grout
 	refreshIcon               *gaba.DynamicStatusBarIcon
-	refreshed                 bool
+	background                backgroundRefresh
 	platformsCursor           listCursor
 	collections               collectionsView
 	collectionPlatformsCursor listCursor

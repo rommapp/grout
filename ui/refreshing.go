@@ -38,7 +38,7 @@ func (s *screens) refreshing(any) (any, error) {
 		return Outcome{Kind: OutcomeFailed, Err: res.err}, nil
 	}
 	logRefresh("first refresh", res.value, nil)
-	s.refreshed = true
+	s.background.skip()
 	return Outcome{Kind: OutcomeRefreshed}, nil
 }
 

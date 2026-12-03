@@ -98,6 +98,9 @@ func (s *screens) drawPlatforms(rows []library.Platform) (any, error) {
 	case gaba.ListActionTriggered:
 		return Outcome{Kind: OutcomeSignOut}, nil
 	case gaba.ListActionSelected:
+		if len(sel.Selected) == 0 {
+			return Outcome{Kind: OutcomeQuit}, nil
+		}
 		s.platformsCursor = cursorOf(sel)
 		switch item := sel.Items[sel.Selected[0]].Metadata.(type) {
 		case collectionsRow:
@@ -146,10 +149,17 @@ func platformOrder(rows []library.Platform) []string {
 
 func (s *screens) loadFailed(err error, leave choice) (OutcomeKind, error) {
 	gaba.GetLogger().Error("unable to read the library", "error", err)
-	return choose(causeMessage(grout.CauseOf(err), s.hostURL()), []choice{
+	return choose(loadErrorMessage(err, s.hostURL()), []choice{
 		{label: localize("button_retry", "Retry"), kind: OutcomeRetry},
 		leave,
 	}, leave.kind)
+}
+
+func loadErrorMessage(err error, host string) string {
+	if grout.CodeOf(err) != grout.CodeServerUnreachable {
+		return unexpectedMessage()
+	}
+	return causeMessage(grout.CauseOf(err), host)
 }
 
 func (s *screens) signOutConfirm(any) (any, error) {
@@ -172,5 +182,6 @@ func (s *screens) signOutConfirm(any) (any, error) {
 		showMessage(unexpectedMessage())
 		return Outcome{Kind: OutcomeCancelled}, nil
 	}
+	s.stopBackgroundRefresh()
 	return Outcome{Kind: OutcomeConfirmed}, nil
 }

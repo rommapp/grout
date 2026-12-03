@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"context"
+
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	"github.com/rommapp/grout"
 )
@@ -16,17 +18,54 @@ func (s *screens) statusBar() gaba.StatusBarOptions {
 	}
 }
 
+type backgroundRefresh struct {
+	started bool
+	cancel  context.CancelFunc
+}
+
+func (b *backgroundRefresh) start(ctx context.Context, run func(context.Context) error) bool {
+	if b.started {
+		return false
+	}
+	b.started = true
+	ctx, b.cancel = context.WithCancel(ctx)
+	go func() {
+		_ = run(ctx)
+	}()
+	return true
+}
+
+func (b *backgroundRefresh) skip() {
+	b.started = true
+}
+
+func (b *backgroundRefresh) stop() {
+	if b.cancel != nil {
+		b.cancel()
+		b.cancel = nil
+	}
+	b.started = false
+}
+
 func (s *screens) startBackgroundRefresh() {
-	if s.refreshed {
+	if s.background.started {
 		return
 	}
-	s.refreshed = true
-	s.refreshIcon.SetText(iconRefreshing)
-	go func() {
-		defer s.refreshIcon.SetText("")
-		res, err := s.g.Refresh(s.ctx, grout.RefreshOptions{Scan: true}, nil)
+	icon := s.refreshIcon
+	icon.SetText(iconRefreshing)
+	s.background.start(s.ctx, func(ctx context.Context) error {
+		res, err := s.g.Refresh(ctx, grout.RefreshOptions{Scan: true}, nil)
+		if ctx.Err() == nil {
+			icon.SetText("")
+		}
 		logRefresh("background refresh", res, err)
-	}()
+		return err
+	})
+}
+
+func (s *screens) stopBackgroundRefresh() {
+	s.background.stop()
+	s.refreshIcon.SetText("")
 }
 
 func logRefresh(what string, res *grout.RefreshResult, err error) {
