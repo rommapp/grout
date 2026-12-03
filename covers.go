@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"image/png"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -24,7 +23,6 @@ const (
 	coverExt        = ".png"
 	coverTempPrefix = ".tmp-"
 	coverTempMaxAge = time.Hour
-	maxCoverBytes   = 32 << 20
 )
 
 type CoverSyncResult struct {
@@ -43,7 +41,7 @@ func (g *Grout) coverPath(gameID int) string {
 
 func fileExists(p string) bool {
 	st, err := os.Stat(p)
-	return err == nil && st.Mode().IsRegular()
+	return err == nil && st.Mode().IsRegular() && st.Size() > 0
 }
 
 func (g *Grout) coverClient(cfg *config.Config) (*romm.Client, error) {
@@ -118,8 +116,12 @@ func (g *Grout) SyncCovers(ctx context.Context, progress func(library.Progress))
 			res.Skipped++
 		default:
 			if err := g.storeCover(ctx, client, ref, dest); err != nil {
+				err = classify(ctx, err, CodeInternal)
 				if ctx.Err() != nil {
 					return res, newError(CodeCancelled, ctx.Err())
+				}
+				if stopsSync(err) {
+					return res, err
 				}
 				g.log.Warn("cover unavailable", "game", ref.GameID, "err", err)
 				res.Failed++
@@ -135,19 +137,7 @@ func (g *Grout) SyncCovers(ctx context.Context, progress func(library.Progress))
 }
 
 func (g *Grout) storeCover(ctx context.Context, client *romm.Client, ref library.CoverRef, dest string) error {
-	body, err := client.DownloadURL(ctx, client.AssetURL(ref.Source()))
-	if err != nil {
-		return err
-	}
-	defer body.Close()
-	data, err := io.ReadAll(io.LimitReader(body, maxCoverBytes+1))
-	if err != nil {
-		return err
-	}
-	if len(data) > maxCoverBytes {
-		return fetch.ErrArtTooLarge
-	}
-	encoded, err := fetch.ToPNG(data, g.artMax)
+	encoded, err := fetch.DownloadPNG(ctx, client, client.AssetURL(ref.Source()), g.artMax)
 	if err != nil {
 		return err
 	}
@@ -168,6 +158,9 @@ func writeFileAtomic(dest string, data []byte) error {
 	}
 	tmp := f.Name()
 	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -221,4 +214,15 @@ func validCover(p string) bool {
 	defer f.Close()
 	_, err = png.DecodeConfig(f)
 	return err == nil
+}
+
+func stopsSync(err error) bool {
+	switch CodeOf(err) {
+	case CodeUnauthorized:
+		return true
+	case CodeServerUnreachable:
+		var status *romm.StatusError
+		return !errors.As(err, &status)
+	}
+	return false
 }

@@ -165,6 +165,22 @@ func Art(ctx context.Context, in ArtInput, progress func(Progress)) ArtResult {
 	return res
 }
 
+func DownloadPNG(ctx context.Context, client *romm.Client, url string, max Size) ([]byte, error) {
+	body, err := client.DownloadURL(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+	data, err := io.ReadAll(io.LimitReader(&ctxReader{ctx: ctx, r: body}, maxArtBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxArtBytes {
+		return nil, ErrArtTooLarge
+	}
+	return ToPNG(data, max)
+}
+
 func isRaw(kind firmware.ArtKind) bool {
 	return kind == firmware.ArtVideo || kind == firmware.ArtManual
 }
@@ -173,33 +189,23 @@ func fetchArt(ctx context.Context, in ArtInput, job artJob, cache map[string][]b
 	var src io.Reader
 	if cached, ok := cache[job.url]; ok && !isRaw(job.kind) {
 		src = bytes.NewReader(cached)
-	} else {
+	} else if isRaw(job.kind) {
 		body, err := in.Client.DownloadURL(ctx, job.url)
 		if err != nil {
 			return err
 		}
 		defer body.Close()
-		reader := &ctxReader{ctx: ctx, r: body}
-		if isRaw(job.kind) {
-			if body.Size > maxRawBytes {
-				return ErrArtTooLarge
-			}
-			src = &capReader{r: reader, left: maxRawBytes}
-		} else {
-			data, err := io.ReadAll(io.LimitReader(reader, maxArtBytes+1))
-			if err != nil {
-				return err
-			}
-			if len(data) > maxArtBytes {
-				return ErrArtTooLarge
-			}
-			encoded, err := ToPNG(data, in.MaxSize)
-			if err != nil {
-				return err
-			}
-			cache[job.url] = encoded
-			src = bytes.NewReader(encoded)
+		if body.Size > maxRawBytes {
+			return ErrArtTooLarge
 		}
+		src = &capReader{r: &ctxReader{ctx: ctx, r: body}, left: maxRawBytes}
+	} else {
+		encoded, err := DownloadPNG(ctx, in.Client, job.url, in.MaxSize)
+		if err != nil {
+			return err
+		}
+		cache[job.url] = encoded
+		src = bytes.NewReader(encoded)
 	}
 	f, staged, err := StageFile(in.Host, job.dest)
 	if err != nil {

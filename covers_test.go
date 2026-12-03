@@ -188,6 +188,52 @@ func TestSyncCoversProgressAndCancel(t *testing.T) {
 	}
 }
 
+func TestGameCoverRefetchesEmptyFile(t *testing.T) {
+	srv := coverServer(t, 2)
+	g := refreshed(t, srv)
+	if err := os.MkdirAll(g.coverDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(g.coverPath(1), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := g.GameCover(context.Background(), 1)
+	if err != nil || !validCover(p) {
+		t.Fatalf("cover = %q, %v", p, err)
+	}
+	if n := len(srv.CallsTo(coverPathOf(1))); n != 1 {
+		t.Fatalf("requests = %d", n)
+	}
+}
+
+func TestSyncCoversStopsWhenServerGone(t *testing.T) {
+	srv := coverServer(t, 3)
+	g := refreshed(t, srv)
+	res, err := g.SyncCovers(context.Background(), func(library.Progress) {
+		srv.Close()
+	})
+	wantCode(t, err, CodeServerUnreachable)
+	if res.Fetched != 1 || res.Failed != 0 {
+		t.Fatalf("res = %+v", res)
+	}
+	if n := len(srv.CallsTo(coverPathOf(3))); n != 0 {
+		t.Fatalf("requests for game 3 = %d", n)
+	}
+}
+
+func TestSyncCoversKeepsGoingAfterOneBadCover(t *testing.T) {
+	srv := coverServer(t, 3)
+	srv.SetPathStatus(coverPathOf(1), 500)
+	g := refreshed(t, srv)
+	res, err := g.SyncCovers(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Fetched != 2 || res.Failed != 1 {
+		t.Fatalf("res = %+v", res)
+	}
+}
+
 func TestRefreshDropsStaleCovers(t *testing.T) {
 	srv := coverServer(t, 2)
 	g := refreshed(t, srv)
