@@ -36,7 +36,7 @@ func TestGameDetailFields(t *testing.T) {
 	if d.ID != 7 || d.PlatformID != 1 || d.PlatformName != "Game Boy" || d.Name != "Tetris" || d.Summary != "A game" {
 		t.Fatalf("identity = %+v", d)
 	}
-	if got := d.ReleaseDate.UTC().Format("2006-01-02"); got != "2001-02-03" {
+	if got := d.ReleaseDate.Format("2006-01-02"); got != "2001-02-03" {
 		t.Fatalf("release = %s", got)
 	}
 	if d.AverageRating != 81.5 || d.SizeBytes != 1048576 || d.Kind != KindSingle || d.FileCount != 1 {
@@ -55,15 +55,19 @@ func TestGameDetailFields(t *testing.T) {
 	}
 }
 
-func TestReleaseTime(t *testing.T) {
-	if got := releaseTime(981158400).UTC().Format("2006-01-02"); got != "2001-02-03" {
-		t.Fatalf("seconds = %s", got)
-	}
-	if got := releaseTime(981158400000).UTC().Format("2006-01-02"); got != "2001-02-03" {
-		t.Fatalf("millis = %s", got)
+func TestReleaseTimeIsUTC(t *testing.T) {
+	if got := releaseTime(981158400000); got.Location() != time.UTC {
+		t.Fatalf("location = %v", got.Location())
 	}
 	if !releaseTime(0).IsZero() {
 		t.Fatal("zero release not zero")
+	}
+}
+
+func TestReleaseTimeEarlyDate(t *testing.T) {
+	ms := time.Date(1972, 11, 29, 0, 0, 0, 0, time.UTC).UnixMilli()
+	if got := releaseTime(ms).Format("2006-01-02"); got != "1972-11-29" {
+		t.Fatalf("early = %s", got)
 	}
 }
 

@@ -9,7 +9,6 @@ import (
 
 const (
 	readyStream = "library"
-	millisFloor = 100_000_000_000
 )
 
 type GameDetail struct {
@@ -34,10 +33,7 @@ func releaseTime(v int64) time.Time {
 	if v == 0 {
 		return time.Time{}
 	}
-	if v >= millisFloor || v <= -millisFloor {
-		return time.UnixMilli(v)
-	}
-	return time.Unix(v, 0)
+	return time.UnixMilli(v).UTC()
 }
 
 func (l *Library) GameDetail(ctx context.Context, gameID int) (GameDetail, bool, error) {
