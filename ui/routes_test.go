@@ -344,6 +344,40 @@ func TestLeavingPlatformResetsQuery(t *testing.T) {
 	}
 }
 
+func gamesInputAfterCancel(t *testing.T, via Screen, open OutcomeKind) {
+	t.Helper()
+	tbl, stack := newTable(), router.NewStack()
+	opened := Outcome{Kind: OutcomeOpenPlatform, Query: library.Query{PlatformID: 7}, Title: "SNES"}
+	_, first := tbl.transition(ScreenPlatforms, opened, stack)
+	step(t, tbl, stack, ScreenGames, open, via)
+	next, in := tbl.transition(via, Outcome{Kind: OutcomeCancelled}, stack)
+	if next != ScreenGames || !reflect.DeepEqual(in, first) {
+		t.Errorf("next = %d input = %+v, want %+v", next, in, first)
+	}
+	got := outcomeOf(in)
+	if got.Query.PlatformID != 7 || got.Title != "SNES" {
+		t.Errorf("input = %+v", got)
+	}
+}
+
+func TestSearchCancelKeepsGamesInput(t *testing.T) {
+	gamesInputAfterCancel(t, ScreenSearch, OutcomeSearch)
+}
+
+func TestFiltersCancelKeepsGamesInput(t *testing.T) {
+	gamesInputAfterCancel(t, ScreenFilters, OutcomeFilters)
+}
+
+func TestSearchAppliedStillForwards(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	tbl.transition(ScreenPlatforms, Outcome{Kind: OutcomeOpenPlatform, Query: library.Query{PlatformID: 7}}, stack)
+	step(t, tbl, stack, ScreenGames, OutcomeSearch, ScreenSearch)
+	_, in := tbl.transition(ScreenSearch, Outcome{Kind: OutcomeApplied, Query: library.Query{PlatformID: 7, Search: "z"}}, stack)
+	if outcomeOf(in).Query.Search != "z" {
+		t.Errorf("input = %+v", outcomeOf(in))
+	}
+}
+
 func TestSignInGoesThroughSplash(t *testing.T) {
 	stack := router.NewStack()
 	stack.Push(ScreenSignIn, nil, nil)
