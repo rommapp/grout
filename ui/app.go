@@ -25,6 +25,7 @@ type screens struct {
 	platformsCursor           listCursor
 	collections               collectionsView
 	collectionPlatformsCursor listCursor
+	gamesPosition             int
 }
 
 func Run(ctx context.Context, g *grout.Grout) error {
@@ -58,6 +59,10 @@ func (s *screens) funcs() map[Screen]router.ScreenFunc {
 		ScreenRefreshing:          s.refreshing,
 		ScreenCollections:         s.collectionList,
 		ScreenCollectionPlatforms: s.collectionPlatforms,
+		ScreenGames:               s.games,
+		ScreenSearch:              s.search,
+		ScreenFilters:             s.filters,
+		ScreenDetails:             s.details,
 	}
 }
 
