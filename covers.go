@@ -206,6 +206,12 @@ func (g *Grout) pruneCovers(ctx context.Context) {
 	}
 }
 
+func (g *Grout) clearCovers() {
+	if err := os.RemoveAll(g.coverDir()); err != nil {
+		g.log.Warn("cover cleanup failed", "err", err)
+	}
+}
+
 func validCover(p string) bool {
 	f, err := os.Open(p)
 	if err != nil {

@@ -279,3 +279,28 @@ func TestStartupStatesListsEveryState(t *testing.T) {
 		}
 	}
 }
+
+func TestStartupSchemeUpgradeKeepsCovers(t *testing.T) {
+	secure := fakeromm.NewTLS(t)
+	secure.SetHeartbeat("5.1.0", true)
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, secure.URL()+r.URL.RequestURI(), http.StatusMovedPermanently)
+	}))
+	t.Cleanup(plain.Close)
+	g := openTest(t)
+	h := signedInHost(plain.URL)
+	h.InsecureSkipVerify = true
+	if err := g.SetHost(h); err != nil {
+		t.Fatal(err)
+	}
+	writeCovers(t, g, 1, 2)
+	if _, err := g.Startup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if g.Settings().Hosts[0].URL() != secure.URL() {
+		t.Fatalf("host = %q", g.Settings().Hosts[0].URL())
+	}
+	if files := coverFiles(t, g); len(files) != 2 {
+		t.Fatalf("covers after upgrade = %v", files)
+	}
+}

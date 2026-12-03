@@ -259,3 +259,49 @@ func TestRefreshDropsStaleCovers(t *testing.T) {
 		t.Fatalf("files = %v", files)
 	}
 }
+
+func writeCovers(t *testing.T, g *Grout, ids ...int) {
+	t.Helper()
+	if err := os.MkdirAll(g.coverDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if err := os.WriteFile(g.coverPath(id), pngData(t), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestSetHostNewURLClearsCovers(t *testing.T) {
+	srvA := coverServer(t, 2)
+	g := refreshed(t, srvA)
+	writeCovers(t, g, 1, 2)
+	srvB := coverServer(t, 2)
+	if err := g.SetHost(config.Host{RootURI: srvB.URL(), Token: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	if files := coverFiles(t, g); len(files) != 0 {
+		t.Fatalf("covers after move = %v", files)
+	}
+	if _, err := g.Refresh(context.Background(), RefreshOptions{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.GameCover(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(srvB.CallsTo(coverPathOf(1))); n != 1 {
+		t.Fatalf("requests to new server = %d", n)
+	}
+}
+
+func TestSetHostSameURLKeepsCovers(t *testing.T) {
+	srv := coverServer(t, 2)
+	g := refreshed(t, srv)
+	writeCovers(t, g, 1, 2)
+	if err := g.SetHost(config.Host{RootURI: srv.URL(), Token: "t2"}); err != nil {
+		t.Fatal(err)
+	}
+	if files := coverFiles(t, g); len(files) != 2 {
+		t.Fatalf("covers after same url = %v", files)
+	}
+}

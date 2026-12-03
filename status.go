@@ -81,6 +81,7 @@ func (g *Grout) SetHost(h config.Host) error {
 		g.pairMu.Lock()
 		g.pending = nil
 		g.pairMu.Unlock()
+		g.clearCovers()
 	}
 	return err
 }
