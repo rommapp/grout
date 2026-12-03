@@ -47,7 +47,7 @@ Every `download` event carries `bytes_done` and `bytes_total`. `bios` events car
 | `not_configured` | No RomM host is set. |
 | `bad_definition` | The firmware id is unknown, or the host definition failed validation. The message lists every problem. |
 | `server_unreachable` | RomM could not be reached, or it answered with something that is not RomM. |
-| `unauthorized` | RomM rejected the credentials. |
+| `unauthorized` | RomM rejected the credentials (HTTP 401). |
 | `server_too_old` | The RomM server does not support save channel snapshots. |
 | `busy` | A refresh, scan or download is running and the call cannot run alongside it, the same game or platform BIOS is already downloading, or an `auth.pair_wait` is already running on this handle. |
 | `data_dir_locked` | Another handle or process has this data directory open. |
@@ -59,6 +59,9 @@ Every `download` event carries `bytes_done` and `bytes_total`. `bios` events car
 | `rate_limited` | RomM is limiting requests from this device. Wait a minute and try again. |
 | `bad_archive` | A downloaded archive is corrupt or unsafe (an entry pointing outside its folder, duplicate names, or more than 64 GiB or 100000 entries). Nothing was placed. |
 | `missing_on_server` | RomM has the game in its database but not on its disk. Nothing was placed. `fetch.bios` skips a BIOS file in that state and reports it `unchecked`. |
+| `forbidden` | RomM accepted the credentials, but they lack a permission this call needs. |
+
+Any call that can return `unauthorized` can return `forbidden`.
 
 ## Value sets
 
