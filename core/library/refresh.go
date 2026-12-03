@@ -57,6 +57,9 @@ func (l *Library) Refresh(ctx context.Context, opts RefreshOptions, progress fun
 	if err := r.collections(); err != nil {
 		return r.res, err
 	}
+	if err := r.markReady(); err != nil {
+		return r.res, err
+	}
 	return r.res, nil
 }
 
