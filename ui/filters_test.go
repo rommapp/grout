@@ -64,3 +64,17 @@ func TestCancelFiltersClearsAppliedFilters(t *testing.T) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }
+
+func TestLoadFailedLeaveKeepsFilters(t *testing.T) {
+	in := Outcome{
+		Kind:   OutcomeFilters,
+		Query:  library.Query{Filters: map[library.Dim][]string{library.DimGenre: {"RPG"}}, HideDownloaded: true},
+		Title:  "t",
+		GameID: 7,
+	}
+	got := leaveFilters(in)
+	want := Outcome{Kind: OutcomeCancelled, Query: in.Query, Title: in.Title, GameID: in.GameID}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("leaveFilters = %+v, want %+v", got, want)
+	}
+}

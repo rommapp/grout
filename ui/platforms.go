@@ -9,6 +9,7 @@ import (
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/library"
+	"github.com/rommapp/grout/core/romm"
 )
 
 type collectionsRow struct{}
@@ -175,6 +176,9 @@ func (s *screens) loadFailed(err error, leave choice) (OutcomeKind, error) {
 }
 
 func loadErrorMessage(err error, host string) string {
+	if grout.CodeOf(err) == grout.CodeForbidden {
+		return causeMessage(romm.CauseForbidden, host)
+	}
 	if grout.CodeOf(err) != grout.CodeServerUnreachable {
 		return unexpectedMessage()
 	}

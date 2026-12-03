@@ -63,7 +63,7 @@ func (s *screens) filters(input any) (any, error) {
 			return nil, err
 		}
 		if kind != OutcomeRetry {
-			return cancelled, nil
+			return leaveFilters(in), nil
 		}
 	}
 	s.wireNarrowing(in.Query, items)
@@ -89,6 +89,10 @@ func (s *screens) filters(input any) (any, error) {
 	}
 	q := chosenQuery(in.Query, chosenValues(result.Items), hideChosen(result.Items))
 	return Outcome{Kind: OutcomeApplied, Query: q, Title: in.Title}, nil
+}
+
+func leaveFilters(in Outcome) Outcome {
+	return Outcome{Kind: OutcomeCancelled, Query: in.Query, Title: in.Title, GameID: in.GameID}
 }
 
 func cancelFilters(in Outcome, hideDefault bool) Outcome {

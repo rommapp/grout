@@ -215,11 +215,10 @@ func reachSignIn(t *testing.T, tbl *table, stack *router.Stack) {
 	step(t, tbl, stack, ScreenSplash, OutcomeSignedOut, ScreenSignIn)
 }
 
-func TestFirstLaunchCancelWalksBack(t *testing.T) {
+func TestFirstLaunchCancelExits(t *testing.T) {
 	tbl, stack := newTable(), router.NewStack()
 	reachSignIn(t, tbl, stack)
-	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
-	step(t, tbl, stack, ScreenServerForm, OutcomeCancelled, router.ScreenExit)
+	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, router.ScreenExit)
 }
 
 func TestCancelAfterFailedPairingLeavesSignIn(t *testing.T) {
@@ -227,7 +226,7 @@ func TestCancelAfterFailedPairingLeavesSignIn(t *testing.T) {
 	reachSignIn(t, tbl, stack)
 	step(t, tbl, stack, ScreenSignIn, OutcomePair, ScreenPairing)
 	step(t, tbl, stack, ScreenPairing, OutcomeFailed, ScreenSignIn)
-	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
+	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, router.ScreenExit)
 }
 
 func TestCancelAfterCodeEntryLeavesSignIn(t *testing.T) {
@@ -235,7 +234,7 @@ func TestCancelAfterCodeEntryLeavesSignIn(t *testing.T) {
 	reachSignIn(t, tbl, stack)
 	step(t, tbl, stack, ScreenSignIn, OutcomeCode, ScreenCodeEntry)
 	step(t, tbl, stack, ScreenCodeEntry, OutcomeCancelled, ScreenSignIn)
-	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
+	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, router.ScreenExit)
 }
 
 func TestCodeRetryDoesNotGrowStack(t *testing.T) {
@@ -394,4 +393,13 @@ func TestSignInGoesThroughSplash(t *testing.T) {
 	if next != ScreenSplash || !stack.IsEmpty() {
 		t.Errorf("next = %d len = %d", next, stack.Len())
 	}
+}
+
+func TestServerFormSavedClearsStack(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	step(t, tbl, stack, ScreenSplash, OutcomeNoServer, ScreenServerForm)
+	step(t, tbl, stack, ScreenServerForm, OutcomeSaved, ScreenSplash)
+	step(t, tbl, stack, ScreenSplash, OutcomeSignedOut, ScreenSignIn)
+	step(t, tbl, stack, ScreenSignIn, OutcomeChangeServer, ScreenServerForm)
+	step(t, tbl, stack, ScreenServerForm, OutcomeCancelled, ScreenSignIn)
 }

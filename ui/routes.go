@@ -31,7 +31,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeQuit:              exit,
 		},
 		ScreenServerForm: {
-			OutcomeSaved:     to(ScreenSplash),
+			OutcomeSaved:     splash,
 			OutcomeCancelled: back,
 		},
 		ScreenSignIn: {

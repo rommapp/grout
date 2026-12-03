@@ -7,6 +7,7 @@ import (
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	"github.com/rommapp/grout"
+	"github.com/rommapp/grout/core/romm"
 )
 
 func (s *screens) codeEntry(input any) (any, error) {
@@ -52,7 +53,14 @@ func (s *screens) exchangeFailed(err error, name string) (any, error) {
 		showMessage(localize("login_error_rate_limited", "Too many attempts!\nPlease wait a moment and try again."))
 	default:
 		gaba.GetLogger().Error("pairing code sign-in failed", "error", err)
-		showMessage(unexpectedMessage())
+		showMessage(exchangeFailureMessage(err, s.hostURL()))
 	}
 	return Outcome{Kind: OutcomeRetry, DeviceName: name}, nil
+}
+
+func exchangeFailureMessage(err error, host string) string {
+	if grout.CodeOf(err) == grout.CodeForbidden {
+		return causeMessage(romm.CauseForbidden, host)
+	}
+	return unexpectedMessage()
 }

@@ -79,3 +79,11 @@ func TestLoadErrorMessage(t *testing.T) {
 		t.Errorf("unreachable error message = %q, want %q", got, want)
 	}
 }
+
+func TestLoadErrorMessageForbidden(t *testing.T) {
+	err := &grout.Error{Code: grout.CodeForbidden, Err: errors.New("forbidden")}
+	want := "Access forbidden!\nCheck your server permissions."
+	if got := loadErrorMessage(err, "https://romm.example"); got != want {
+		t.Errorf("forbidden message = %q, want %q", got, want)
+	}
+}
