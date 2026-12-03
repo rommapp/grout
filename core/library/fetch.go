@@ -29,6 +29,7 @@ type GameFile struct {
 	FileName string `json:"file_name"`
 	Size     int64  `json:"size_bytes"`
 	Category string `json:"category"`
+	OnCard   bool   `json:"on_card"`
 }
 
 type FetchInfo struct {
@@ -98,8 +99,11 @@ func (l *Library) gameKind(ctx context.Context, gameID int) (GameKind, error) {
 }
 
 func (l *Library) playableFiles(ctx context.Context, gameID int) ([]GameFile, error) {
-	rows, err := l.Store.DB.QueryContext(ctx, `SELECT file_id, file_name, size_bytes, category FROM game_files
-		WHERE game_id = ? AND playable = 1 ORDER BY file_name, file_id`, gameID)
+	rows, err := l.Store.DB.QueryContext(ctx, `SELECT gf.file_id, gf.file_name, gf.size_bytes, gf.category,
+		EXISTS (SELECT 1 FROM downloads d WHERE d.game_id = gf.game_id AND d.file_id = gf.file_id)
+		OR EXISTS (SELECT 1 FROM local_files lf WHERE lf.game_id = gf.game_id AND lf.basename = gf.file_name COLLATE NOCASE)
+		FROM game_files gf
+		WHERE gf.game_id = ? AND gf.playable = 1 ORDER BY gf.file_name, gf.file_id`, gameID)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +111,7 @@ func (l *Library) playableFiles(ctx context.Context, gameID int) ([]GameFile, er
 	var out []GameFile
 	for rows.Next() {
 		var f GameFile
-		if err := rows.Scan(&f.ID, &f.FileName, &f.Size, &f.Category); err != nil {
+		if err := rows.Scan(&f.ID, &f.FileName, &f.Size, &f.Category, &f.OnCard); err != nil {
 			return nil, err
 		}
 		out = append(out, f)

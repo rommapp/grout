@@ -355,3 +355,53 @@ func TestLaunchFileMultiPrefersM3UThenFolder(t *testing.T) {
 		t.Fatalf("folder launch = %q ok = %v err = %v", got, ok, err)
 	}
 }
+
+func nestedCardGame() romm.Rom {
+	g := gameRom(1, 1, "Big", "", nil, nil)
+	g.HasNestedSingleFile = true
+	g.Files = []romm.RomFile{
+		{ID: 11, FileName: "Alpha.GBA", FileSizeBytes: 10},
+		{ID: 12, FileName: "beta.gba", FileSizeBytes: 20},
+	}
+	return g
+}
+
+func onCardByID(t *testing.T, l *Library) map[int]bool {
+	t.Helper()
+	files, err := l.GameFiles(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[int]bool{}
+	for _, f := range files {
+		out[f.ID] = f.OnCard
+	}
+	return out
+}
+
+func TestGameFilesOnCardFromRecord(t *testing.T) {
+	l, _ := scanLibrary(t, fstest.MapFS{}, nestedCardGame())
+	if err := l.RecordFetch(context.Background(), Download{GameID: 1, PlatformID: 1, FileID: 12, LaunchPath: gbaDir + "/Big/beta.gba"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := onCardByID(t, l); !reflect.DeepEqual(got, map[int]bool{11: false, 12: true}) {
+		t.Fatalf("on card = %v", got)
+	}
+}
+
+func TestGameFilesOnCardFromScan(t *testing.T) {
+	l, _ := scanLibrary(t, fstest.MapFS{}, nestedCardGame())
+	if _, err := l.Store.DB.Exec(`INSERT INTO local_files (path, platform_id, rel, basename, game_id) VALUES (?, 1, 'alpha.gba', 'alpha.gba', 1)`, gbaDir+"/alpha.gba"); err != nil {
+		t.Fatal(err)
+	}
+	if got := onCardByID(t, l); !reflect.DeepEqual(got, map[int]bool{11: true, 12: false}) {
+		t.Fatalf("on card = %v", got)
+	}
+}
+
+func TestGameFilesNoneOnCard(t *testing.T) {
+	l, _ := scanLibrary(t, fstest.MapFS{}, nestedCardGame())
+	if got := onCardByID(t, l); !reflect.DeepEqual(got, map[int]bool{11: false, 12: false}) {
+		t.Fatalf("on card = %v", got)
+	}
+}

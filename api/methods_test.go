@@ -361,7 +361,7 @@ func TestEveryMethodRoundTrip(t *testing.T) {
 		args  string
 		check func(t *testing.T, raw json.RawMessage)
 	}{`{"game_id":1}`, func(t *testing.T, raw json.RawMessage) {
-		wantEachKeys(t, "game file", raw, 1, "id", "file_name", "size_bytes", "category")
+		wantEachKeys(t, "game file", raw, 1, "id", "file_name", "size_bytes", "category", "on_card")
 	}}
 	cases["gamelist.refresh"] = struct {
 		args  string
@@ -961,7 +961,7 @@ func TestLibraryGameFilesMethod(t *testing.T) {
 	if len(files) != 1 {
 		t.Fatalf("files = %s", raw)
 	}
-	wantKeys(t, "game file", files[0], "id", "file_name", "size_bytes", "category")
+	wantKeys(t, "game file", files[0], "id", "file_name", "size_bytes", "category", "on_card")
 	if string(field(t, files[0], "file_name")) != `"game1.gba"` {
 		t.Fatalf("file = %s", files[0])
 	}
