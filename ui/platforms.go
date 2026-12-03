@@ -7,6 +7,7 @@ import (
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	buttons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/rommapp/grout"
+	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/library"
 )
 
@@ -46,13 +47,31 @@ func (s *screens) platforms(any) (any, error) {
 			}
 			return Outcome{Kind: kind}, nil
 		}
-		return s.drawPlatforms(rows)
+		stored, err := s.g.Collections(s.ctx)
+		if err != nil {
+			if s.stopped() {
+				return nil, err
+			}
+			kind, err := s.loadFailed(err, choice{label: localize("button_quit", "Quit"), kind: OutcomeQuit})
+			if err != nil {
+				return nil, err
+			}
+			if kind == OutcomeRetry {
+				continue
+			}
+			return Outcome{Kind: kind}, nil
+		}
+		return s.drawPlatforms(rows, len(stored))
 	}
 }
 
-func (s *screens) drawPlatforms(rows []library.Platform) (any, error) {
-	cfg := s.g.Settings()
-	showCollections := cfg.ShowRegularCollections || cfg.ShowSmartCollections || cfg.ShowVirtualCollections
+func showCollectionsRow(cfg config.Config, stored int) bool {
+	shown := cfg.ShowRegularCollections || cfg.ShowSmartCollections || cfg.ShowVirtualCollections
+	return shown && stored > 0
+}
+
+func (s *screens) drawPlatforms(rows []library.Platform, storedCollections int) (any, error) {
+	showCollections := showCollectionsRow(s.g.Settings(), storedCollections)
 	if len(rows) == 0 && !showCollections {
 		return noPlatforms()
 	}
