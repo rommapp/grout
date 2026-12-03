@@ -428,3 +428,19 @@ func TestDetailsRoutes(t *testing.T) {
 		t.Errorf("signed out next = %d len = %d", next, stack.Len())
 	}
 }
+
+func TestGamesRoutes(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	q := library.Query{PlatformID: 3}
+	tbl.transition(ScreenPlatforms, Outcome{Kind: OutcomeOpenPlatform, Query: q}, stack)
+	next, in := tbl.transition(ScreenGames, Outcome{Kind: OutcomeBios, Query: q, Title: "PlayStation", GameID: 42}, stack)
+	got := outcomeOf(in)
+	if next != ScreenBios || got.GameID != 42 || got.Title != "PlayStation" || got.Query.PlatformID != 3 {
+		t.Errorf("bios next = %d input = %+v", next, got)
+	}
+	step(t, tbl, stack, ScreenBios, OutcomeBack, ScreenGames)
+	next, _ = tbl.transition(ScreenGames, Outcome{Kind: OutcomeSignedOut}, stack)
+	if next != ScreenSplash || !stack.IsEmpty() {
+		t.Errorf("signed out next = %d len = %d", next, stack.Len())
+	}
+}

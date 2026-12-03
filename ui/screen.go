@@ -79,6 +79,7 @@ const (
 	OutcomeNeedsMapping      OutcomeKind = "needs_mapping"
 	OutcomeSkipped           OutcomeKind = "skipped"
 	OutcomeOptions           OutcomeKind = "options"
+	OutcomeBios              OutcomeKind = "bios"
 )
 
 type Outcome struct {

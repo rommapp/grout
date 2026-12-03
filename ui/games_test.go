@@ -7,6 +7,7 @@ import (
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/rommapp/grout/core/config"
+	"github.com/rommapp/grout/core/firmware"
 	"github.com/rommapp/grout/core/library"
 )
 
@@ -147,5 +148,81 @@ func TestAfterEmpty(t *testing.T) {
 				t.Fatalf("got %+v, want %+v", got, c.want)
 			}
 		})
+	}
+}
+
+func TestShowBios(t *testing.T) {
+	key := library.CollectionKey{RemoteID: "5"}
+	cases := []struct {
+		q     library.Query
+		count int
+		want  bool
+	}{
+		{library.Query{PlatformID: 4}, 2, true},
+		{library.Query{PlatformID: 4}, 0, false},
+		{library.Query{PlatformID: 4, Collection: &key}, 2, false},
+		{library.Query{PlatformID: 4, Collection: &key}, 0, false},
+	}
+	for _, c := range cases {
+		p := library.Platform{ID: 4, FirmwareCount: c.count}
+		if got := showBios(c.q, p); got != c.want {
+			t.Errorf("showBios(%+v, %d) = %v, want %v", c.q, c.count, got, c.want)
+		}
+	}
+}
+
+func TestGamesFooter(t *testing.T) {
+	right := gaba.FooterGroupRight
+	with := gamesFooter(true, "Menu")
+	want := []gaba.FooterHelpItem{
+		{ButtonName: "B", HelpText: "Back"},
+		{ButtonName: "Menu", HelpText: "BIOS"},
+		{ButtonName: "Y", HelpText: "Filters", Group: right},
+		{ButtonName: "X", HelpText: "Search", Group: right},
+	}
+	if !reflect.DeepEqual(with, want) {
+		t.Errorf("gamesFooter(true) = %+v, want %+v", with, want)
+	}
+	without := gamesFooter(false, "Menu")
+	if !reflect.DeepEqual(without, []gaba.FooterHelpItem{want[0], want[2], want[3]}) {
+		t.Errorf("gamesFooter(false) = %+v", without)
+	}
+	if got := gamesFooter(true, "L2"); got[1].ButtonName != "L2" {
+		t.Errorf("gamesFooter(L2) menu = %q", got[1].ButtonName)
+	}
+}
+
+func TestMenuButtonName(t *testing.T) {
+	cases := []struct {
+		id   string
+		want string
+	}{
+		{"onion", "L2"},
+		{"nextui", "Menu"},
+		{"knulli", "Menu"},
+	}
+	for _, c := range cases {
+		fw := &firmware.Firmware{Def: &firmware.Definition{ID: c.id}}
+		if got := menuButtonName(fw); got != c.want {
+			t.Errorf("menuButtonName(%s) = %q, want %q", c.id, got, c.want)
+		}
+	}
+}
+
+func TestSelectedGamesKeepsListOrder(t *testing.T) {
+	var items []gaba.MenuItem
+	for i, name := range []string{"Alpha", "Bravo", "Charlie", "Delta"} {
+		items = append(items, gaba.MenuItem{Text: name, Metadata: library.Game{ID: i + 1, Name: name}})
+	}
+	sel := &gaba.ListResult{Items: items, Selected: []int{3, 0, 2}}
+	var ids []int
+	for _, g := range selectedGames(sel) {
+		ids = append(ids, g.ID)
+	}
+	if !reflect.DeepEqual(ids, []int{1, 3, 4}) {
+		t.Errorf("selectedGames ids = %v, want [1 3 4]", ids)
+	}
+	if sel.Selected[0] != 3 {
+		t.Errorf("selectedGames reordered the result: %v", sel.Selected)
 	}
 }

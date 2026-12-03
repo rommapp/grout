@@ -96,11 +96,13 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeBack:         back,
 		},
 		ScreenGames: {
-			OutcomeOpenGame: to(ScreenDetails),
-			OutcomeSearch:   to(ScreenSearch),
-			OutcomeFilters:  to(ScreenFilters),
-			OutcomeRetry:    to(ScreenGames),
-			OutcomeBack:     back,
+			OutcomeOpenGame:  to(ScreenDetails),
+			OutcomeSearch:    to(ScreenSearch),
+			OutcomeFilters:   to(ScreenFilters),
+			OutcomeRetry:     to(ScreenGames),
+			OutcomeBios:      to(ScreenBios),
+			OutcomeSignedOut: splash,
+			OutcomeBack:      back,
 		},
 		ScreenSearch: {
 			OutcomeApplied:   to(ScreenGames),

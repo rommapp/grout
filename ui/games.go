@@ -2,11 +2,13 @@ package ui
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/rommapp/grout/core/config"
+	"github.com/rommapp/grout/core/firmware"
 	"github.com/rommapp/grout/core/library"
 )
 
@@ -51,13 +53,16 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 	options.UseSmallTitle = true
 	options.ActionButton = icons.VirtualButtonX
 	options.SecondaryActionButton = icons.VirtualButtonY
+	options.MultiSelectButton = icons.VirtualButtonSelect
+	options.SelectAllButton = icons.VirtualButtonR1
+	options.DeselectAllButton = icons.VirtualButtonL1
 	options.OnL1 = func(from int) int { return previousLetter(items, from) }
 	options.OnR1 = func(from int) int { return nextLetter(items, from) }
-	options.FooterHelpItems = []gaba.FooterHelpItem{
-		footerBack(),
-		{ButtonName: "Y", HelpText: localize("button_filters", "Filters"), Group: gaba.FooterGroupRight},
-		{ButtonName: "X", HelpText: localize("button_search", "Search"), Group: gaba.FooterGroupRight},
+	bios := s.biosShown(in.Query)
+	if bios {
+		options.TertiaryActionButton = icons.VirtualButtonMenu
 	}
+	options.FooterHelpItems = gamesFooter(bios, menuButtonName(s.g.Firmware()))
 	options.StatusBar = s.statusBar()
 	cursor := listCursor{}
 	if in.GameID != 0 {
@@ -81,14 +86,86 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 		return Outcome{Kind: OutcomeSearch, Query: in.Query, Title: in.Title, GameID: highlighted(sel)}, nil
 	case gaba.ListActionSecondaryTriggered:
 		return Outcome{Kind: OutcomeFilters, Query: in.Query, Title: in.Title, GameID: highlighted(sel)}, nil
+	case gaba.ListActionTertiaryTriggered:
+		return Outcome{Kind: OutcomeBios, Query: in.Query, Title: in.Title, GameID: highlighted(sel)}, nil
 	case gaba.ListActionSelected:
-		if len(sel.Selected) == 0 {
+		picked := selectedGames(sel)
+		switch len(picked) {
+		case 0:
 			return Outcome{Kind: OutcomeBack}, nil
+		case 1:
+			return Outcome{Kind: OutcomeOpenGame, Query: in.Query, Title: in.Title, GameID: picked[0].ID}, nil
 		}
-		g, _ := sel.Items[sel.Selected[0]].Metadata.(library.Game)
-		return Outcome{Kind: OutcomeOpenGame, Query: in.Query, Title: in.Title, GameID: g.ID}, nil
+		return s.downloadGames(picked, Outcome{Kind: OutcomeRetry, Query: in.Query, Title: in.Title, GameID: highlighted(sel)}), nil
 	}
 	return Outcome{Kind: OutcomeBack}, nil
+}
+
+func (s *screens) downloadGames(games []library.Game, redraw Outcome) Outcome {
+	jobs := make([]downloadJob, len(games))
+	for i, g := range games {
+		jobs[i] = gameJob(s.g, g.ID, 0, g.Name)
+	}
+	report, err := s.runDownloads(jobs)
+	if err != nil {
+		gaba.GetLogger().Error("the download window closed", "games", len(games), "error", err)
+		return redraw
+	}
+	if s.afterDownloads(report) == OutcomeSignedOut {
+		return Outcome{Kind: OutcomeSignedOut}
+	}
+	return redraw
+}
+
+func (s *screens) biosShown(q library.Query) bool {
+	if q.Collection != nil {
+		return false
+	}
+	platforms, err := s.g.Platforms(s.ctx, false)
+	if err != nil {
+		gaba.GetLogger().Error("unable to load the platforms", "platform", q.PlatformID, "error", err)
+		return false
+	}
+	for _, p := range platforms {
+		if p.ID == q.PlatformID {
+			return showBios(q, p)
+		}
+	}
+	return false
+}
+
+func showBios(q library.Query, p library.Platform) bool {
+	return q.Collection == nil && p.FirmwareCount > 0
+}
+
+func gamesFooter(showBios bool, menuName string) []gaba.FooterHelpItem {
+	items := []gaba.FooterHelpItem{footerBack()}
+	if showBios {
+		items = append(items, footerItem(menuName, "button_bios", "BIOS"))
+	}
+	return append(items,
+		gaba.FooterHelpItem{ButtonName: "Y", HelpText: localize("button_filters", "Filters"), Group: gaba.FooterGroupRight},
+		gaba.FooterHelpItem{ButtonName: "X", HelpText: localize("button_search", "Search"), Group: gaba.FooterGroupRight},
+	)
+}
+
+func menuButtonName(fw *firmware.Firmware) string {
+	if fw != nil && fw.Def != nil && fw.Def.ID == "onion" {
+		return "L2"
+	}
+	return localize("button_menu", "Menu")
+}
+
+func selectedGames(sel *gaba.ListResult) []library.Game {
+	indices := slices.Clone(sel.Selected)
+	slices.Sort(indices)
+	games := make([]library.Game, 0, len(indices))
+	for _, i := range indices {
+		if g, ok := sel.Items[i].Metadata.(library.Game); ok {
+			games = append(games, g)
+		}
+	}
+	return games
 }
 
 func afterEmpty(in Outcome, hideDefault bool) Outcome {
