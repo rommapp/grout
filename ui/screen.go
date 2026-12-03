@@ -80,6 +80,7 @@ const (
 	OutcomeSkipped           OutcomeKind = "skipped"
 	OutcomeOptions           OutcomeKind = "options"
 	OutcomeBios              OutcomeKind = "bios"
+	OutcomeShowQR            OutcomeKind = "show_qr"
 )
 
 type Outcome struct {
