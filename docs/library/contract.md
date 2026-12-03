@@ -352,7 +352,7 @@ Errors: `bad_request`, `storage`.
 
 Arguments: `{ "game_id" }`.
 
-Result: `[{ "id", "file_name", "size_bytes", "category" }]`, the game's playable files sorted by name. Offer these as versions when a game has more than one, and pass the chosen `id` to `fetch.game`.
+Result: `[{ "id", "file_name", "size_bytes", "category", "on_card" }]`, the game's playable files sorted by name. `on_card` is true for the file recorded as downloaded and for a file whose name matches a scanned local file. Offer these as versions when a game has more than one, and pass the chosen `id` to `fetch.game`.
 
 Errors: `bad_request` for a missing or unknown game; `cancelled`; `storage`.
 
