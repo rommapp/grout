@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
@@ -14,8 +13,6 @@ import (
 	"github.com/rommapp/grout/core/firmware"
 	"github.com/rommapp/grout/resources"
 )
-
-const inputMappingFile = "input_mapping.json"
 
 type screens struct {
 	ctx                       context.Context
@@ -33,7 +30,7 @@ func Run(ctx context.Context, g *grout.Grout) error {
 	if err := initI18n(); err != nil {
 		return err
 	}
-	mapping := setupInputMapping(g.Firmware())
+	mapping := setupInputMapping(g, g.Firmware())
 	gaba.Init(gabaOptions(g.Firmware(), g.Settings().SwapFaceButtons))
 	defer gaba.Close()
 	s := &screens{ctx: ctx, g: g, refreshIcon: gaba.NewDynamicStatusBarIcon(""), menu: menuKeyFor(mapping)}
@@ -79,17 +76,15 @@ func initI18n() error {
 	return i18n.InitI18NFromBytes(files)
 }
 
-func setupInputMapping(fw *firmware.Firmware) []byte {
-	if cwd, err := os.Getwd(); err == nil {
-		path := filepath.Join(cwd, inputMappingFile)
-		if _, err := os.Stat(path); err == nil {
-			os.Setenv("INPUT_MAPPING_PATH", path)
-			local, err := os.ReadFile(path)
-			if err != nil {
-				gaba.GetLogger().Error("unable to read the local input mapping", "error", err)
-			}
-			return local
+func setupInputMapping(g *grout.Grout, fw *firmware.Firmware) []byte {
+	if g.HasInputMapping() {
+		path := g.InputMappingPath()
+		os.Setenv("INPUT_MAPPING_PATH", path)
+		local, err := os.ReadFile(path)
+		if err != nil {
+			gaba.GetLogger().Error("unable to read the local input mapping", "error", err)
 		}
+		return local
 	}
 	mapping, err := fw.InputMapping()
 	if err != nil {
