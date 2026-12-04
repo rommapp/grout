@@ -308,6 +308,97 @@ func TestSetHostNewURLClearsCovers(t *testing.T) {
 	}
 }
 
+func TestCoverPathsNeverFetches(t *testing.T) {
+	srv := coverServer(t, 3)
+	srv.Mutate(func() { srv.Roms[2].PathCoverSmall = "" })
+	g := refreshed(t, srv)
+	writeCovers(t, g, 1)
+	got, err := g.CoverPaths(context.Background(), []int{1, 2, 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[1] != g.coverPath(1) || got[2] != g.coverPath(2) {
+		t.Fatalf("paths = %v", got)
+	}
+	if _, ok := got[3]; ok {
+		t.Fatal("game without a cover source listed")
+	}
+	if n := len(srv.CallsTo(coverPathOf(1))) + len(srv.CallsTo(coverPathOf(2))); n != 0 {
+		t.Fatalf("requests = %d", n)
+	}
+}
+
+func TestCoverPathsArtKindNone(t *testing.T) {
+	g := refreshed(t, coverServer(t, 2))
+	g.cfgMu.Lock()
+	g.cfg.ArtKind = config.ArtKindNone
+	g.cfgMu.Unlock()
+	got, err := g.CoverPaths(context.Background(), []int{1, 2})
+	if err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("paths = %v, %v", got, err)
+	}
+}
+
+func TestFetchCoversOnlyMissing(t *testing.T) {
+	srv := coverServer(t, 2)
+	g := refreshed(t, srv)
+	writeCovers(t, g, 1)
+	res, err := g.FetchCovers(context.Background(), []int{1, 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Fetched != 1 || res.Skipped != 1 || res.Failed != 0 {
+		t.Fatalf("res = %+v", res)
+	}
+	if n := len(srv.CallsTo(coverPathOf(1))); n != 0 {
+		t.Fatalf("requests for game 1 = %d", n)
+	}
+	if n := len(srv.CallsTo(coverPathOf(2))); n != 1 {
+		t.Fatalf("requests for game 2 = %d", n)
+	}
+}
+
+func TestFetchCoversStopsOnCancel(t *testing.T) {
+	srv := coverServer(t, 3)
+	g := refreshed(t, srv)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	srv.SetPathHook(coverPathOf(1), cancel)
+	_, err := g.FetchCovers(ctx, []int{1, 2, 3})
+	wantCode(t, err, CodeCancelled)
+	if n := len(srv.CallsTo(coverPathOf(2))) + len(srv.CallsTo(coverPathOf(3))); n != 0 {
+		t.Fatalf("later requests = %d", n)
+	}
+}
+
+func TestClearCoversRemovesThem(t *testing.T) {
+	g := refreshed(t, coverServer(t, 2))
+	writeCovers(t, g, 1, 2)
+	if err := g.ClearCovers(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if files := coverFiles(t, g); len(files) != 0 {
+		t.Fatalf("files = %v", files)
+	}
+}
+
+func TestClearCoversBusy(t *testing.T) {
+	srv := coverServer(t, 2)
+	g := refreshed(t, srv)
+	writeCovers(t, g, 1, 2)
+	gt := block(t, srv)
+	done := refreshAsync(g, context.Background())
+	<-gt.entered
+	wantCode(t, g.ClearCovers(context.Background()), CodeBusy)
+	if files := coverFiles(t, g); len(files) != 2 {
+		t.Fatalf("files = %v", files)
+	}
+	gt.unblock()
+	if out := <-done; out.err != nil {
+		t.Fatal(out.err)
+	}
+}
+
 func TestSetHostSameURLKeepsCovers(t *testing.T) {
 	srv := coverServer(t, 2)
 	g := refreshed(t, srv)

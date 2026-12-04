@@ -4,7 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
+	"strings"
 )
+
+const coverRefsChunk = 500
 
 type CoverRef struct {
 	GameID int
@@ -51,4 +55,39 @@ func (l *Library) CoverRefs(ctx context.Context) ([]CoverRef, error) {
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+func (l *Library) CoverRefsFor(ctx context.Context, gameIDs []int) ([]CoverRef, error) {
+	ids := slices.Clone(gameIDs)
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	var out []CoverRef
+	for len(ids) > 0 {
+		n := min(len(ids), coverRefsChunk)
+		chunk := ids[:n]
+		ids = ids[n:]
+		args := make([]any, n)
+		for i, id := range chunk {
+			args[i] = id
+		}
+		q := `SELECT id, cover_small, cover_large, cover_url FROM games WHERE id IN (?` + strings.Repeat(",?", n-1) + `) ORDER BY id`
+		rows, err := l.Store.DB.QueryContext(ctx, q, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var r CoverRef
+			if err := rows.Scan(&r.GameID, &r.Small, &r.Large, &r.URL); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out = append(out, r)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }

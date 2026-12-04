@@ -105,7 +105,68 @@ func (g *Grout) SyncCovers(ctx context.Context, progress func(library.Progress))
 	if err != nil {
 		return res, err
 	}
-	report := g.progress(progress)
+	return g.fetchRefs(ctx, client, refs, g.progress(progress))
+}
+
+func (g *Grout) CoverPaths(ctx context.Context, gameIDs []int) (map[int]string, error) {
+	ctx, end, err := g.begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer end()
+	out := make(map[int]string)
+	cfg, _ := g.settings()
+	if cfg.ArtKind == config.ArtKindNone {
+		return out, nil
+	}
+	refs, err := g.snapshot().CoverRefsFor(ctx, gameIDs)
+	if err != nil {
+		return nil, classify(ctx, err, CodeStorage)
+	}
+	for _, ref := range refs {
+		if ref.Source() != "" {
+			out[ref.GameID] = g.coverPath(ref.GameID)
+		}
+	}
+	return out, nil
+}
+
+func (g *Grout) FetchCovers(ctx context.Context, gameIDs []int) (CoverSyncResult, error) {
+	ctx, end, err := g.begin(ctx)
+	if err != nil {
+		return CoverSyncResult{}, err
+	}
+	defer end()
+	var res CoverSyncResult
+	cfg, _ := g.settings()
+	if cfg.ArtKind == config.ArtKindNone {
+		return res, nil
+	}
+	refs, err := g.snapshot().CoverRefsFor(ctx, gameIDs)
+	if err != nil {
+		return res, classify(ctx, err, CodeStorage)
+	}
+	client, err := g.coverClient(cfg)
+	if err != nil {
+		return res, err
+	}
+	return g.fetchRefs(ctx, client, refs, nil)
+}
+
+func (g *Grout) ClearCovers(ctx context.Context) error {
+	_, end, err := g.beginWrite(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
+	if err := g.clearCovers(); err != nil {
+		return newError(CodeStorage, err)
+	}
+	return nil
+}
+
+func (g *Grout) fetchRefs(ctx context.Context, client *romm.Client, refs []library.CoverRef, report func(library.Progress)) (CoverSyncResult, error) {
+	var res CoverSyncResult
 	for i, ref := range refs {
 		if ctx.Err() != nil {
 			return res, newError(CodeCancelled, ctx.Err())
@@ -206,10 +267,8 @@ func (g *Grout) pruneCovers(ctx context.Context) {
 	}
 }
 
-func (g *Grout) clearCovers() {
-	if err := os.RemoveAll(g.coverDir()); err != nil {
-		g.log.Warn("cover cleanup failed", "err", err)
-	}
+func (g *Grout) clearCovers() error {
+	return os.RemoveAll(g.coverDir())
 }
 
 func validCover(p string) bool {

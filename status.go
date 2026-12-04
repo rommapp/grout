@@ -80,7 +80,9 @@ func (g *Grout) SetHost(h config.Host) error {
 		g.pairMu.Lock()
 		g.pending = nil
 		g.pairMu.Unlock()
-		g.clearCovers()
+		if err := g.clearCovers(); err != nil {
+			g.log.Warn("cover cleanup failed", "err", err)
+		}
 	}
 	return err
 }
