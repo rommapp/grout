@@ -66,6 +66,7 @@ func TestRoutes(t *testing.T) {
 		{ScreenCollectionsSettings, OutcomeBack, exit},
 		{ScreenTools, OutcomeBack, exit},
 		{ScreenAdvanced, OutcomeBack, exit},
+		{ScreenAdvanced, OutcomeExit, exit},
 		{ScreenInfo, OutcomeSignOut, ScreenSignOutConfirm},
 		{ScreenInfo, OutcomeBack, exit},
 		{ScreenSettings, OutcomeOpenGeneral, ScreenGeneralSettings},

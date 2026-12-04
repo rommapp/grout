@@ -99,7 +99,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 		ScreenGeneralSettings:     {OutcomeBack: back},
 		ScreenCollectionsSettings: {OutcomeBack: back},
 		ScreenTools:               {OutcomeBack: back, OutcomeSignedOut: splash},
-		ScreenAdvanced:            {OutcomeBack: back},
+		ScreenAdvanced:            {OutcomeBack: back, OutcomeExit: exit},
 		ScreenInfo: {
 			OutcomeSignOut: to(ScreenSignOutConfirm),
 			OutcomeBack:    back,

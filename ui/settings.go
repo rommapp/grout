@@ -66,5 +66,3 @@ func (s *screens) settings(any) (any, error) {
 	}
 	return Outcome{Kind: OutcomeBack}, nil
 }
-
-func (s *screens) advanced(any) (any, error) { return Outcome{Kind: OutcomeBack}, nil }

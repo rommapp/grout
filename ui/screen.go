@@ -95,6 +95,7 @@ const (
 	OutcomeOpenTools               OutcomeKind = "open_tools"
 	OutcomeOpenAdvanced            OutcomeKind = "open_advanced"
 	OutcomeOpenInfo                OutcomeKind = "open_info"
+	OutcomeExit                    OutcomeKind = "exit"
 )
 
 type Outcome struct {
