@@ -24,12 +24,7 @@ func (s *screens) info(any) (any, error) {
 	if s.stopped() {
 		return nil, s.ctx.Err()
 	}
-	rommVersion := ""
-	if res.err != nil {
-		gaba.GetLogger().Error("unable to read the server version", "error", res.err)
-	} else {
-		rommVersion = res.value.ServerVersion
-	}
+	rommVersion := infoServerVersion(res.value, res.err)
 	var host config.Host
 	if hosts := s.g.Settings().Hosts; len(hosts) > 0 {
 		host = hosts[0]
@@ -59,6 +54,13 @@ func (s *screens) info(any) (any, error) {
 		return Outcome{Kind: OutcomeSignOut}, nil
 	}
 	return Outcome{Kind: OutcomeBack}, nil
+}
+
+func infoServerVersion(st grout.Status, err error) string {
+	if err != nil {
+		gaba.GetLogger().Error("unable to read the server version", "error", err)
+	}
+	return st.ServerVersion
 }
 
 func infoFooter() []gaba.FooterHelpItem {

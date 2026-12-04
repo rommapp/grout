@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"errors"
 	"testing"
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/version"
 )
@@ -65,5 +67,25 @@ func TestInfoFooter(t *testing.T) {
 	got := infoFooter()
 	if len(got) != 2 || got[0].ButtonName != "B" || got[0].HelpText != "Back" || got[1].ButtonName != "X" || got[1].HelpText != "Sign out" {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestInfoServerVersion(t *testing.T) {
+	tooOld := &grout.Error{Code: grout.CodeServerTooOld, Err: errors.New("too old")}
+	unreachable := &grout.Error{Code: grout.CodeServerUnreachable, Err: errors.New("down")}
+	cases := []struct {
+		name string
+		st   grout.Status
+		err  error
+		want string
+	}{
+		{"ok", grout.Status{ServerVersion: "4.9.0"}, nil, "4.9.0"},
+		{"too old", grout.Status{ServerVersion: "4.8.0"}, tooOld, "4.8.0"},
+		{"unreachable", grout.Status{}, unreachable, ""},
+	}
+	for _, c := range cases {
+		if got := infoServerVersion(c.st, c.err); got != c.want {
+			t.Errorf("%s = %q, want %q", c.name, got, c.want)
+		}
 	}
 }

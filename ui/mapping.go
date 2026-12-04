@@ -263,37 +263,47 @@ func (s *screens) settingsFailure(err error) Outcome {
 	return Outcome{Kind: OutcomeBack}
 }
 
-func (s *screens) saveAndRefresh(all []grout.MappingChoice) (Outcome, error) {
+func (s *screens) mappingSaveFailure(err error) (Outcome, bool) {
+	if kind := s.signedOutOn(err); kind != "" {
+		return Outcome{Kind: kind}, true
+	}
+	gaba.GetLogger().Error("mapping save failed", "error", err)
+	showSaveFailure(flowErrorMessage(err, s.hostURL()))
+	return Outcome{}, false
+}
+
+func (s *screens) saveAndRefresh(all []grout.MappingChoice) (Outcome, bool, error) {
 	picks := mappingPicks(all)
 	s.pauseBackgroundRefresh()
-	saved := process(s.ctx, "", gaba.ProcessMessageOptions{ShowThemeBackground: true}, func(ctx context.Context) (struct{}, error) {
+	saved := process(s.ctx, localize("settings_saving", "Saving..."), gaba.ProcessMessageOptions{ShowThemeBackground: true}, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, s.g.SaveMappings(ctx, picks)
 	})
 	switch {
 	case !saved.done:
-		return Outcome{Kind: OutcomeBack}, nil
+		return Outcome{Kind: OutcomeBack}, true, nil
 	case saved.err != nil:
 		if s.stopped() {
-			return Outcome{}, saved.err
+			return Outcome{}, true, saved.err
 		}
-		return s.settingsFailure(saved.err), nil
+		out, leave := s.mappingSaveFailure(saved.err)
+		return out, leave, nil
 	}
 	res := s.refreshWithProgress(grout.RefreshOptions{Scan: true})
 	switch {
 	case !res.done:
-		return Outcome{Kind: OutcomeBack}, nil
+		return Outcome{Kind: OutcomeBack}, true, nil
 	case res.err != nil:
 		if s.stopped() {
-			return Outcome{}, res.err
+			return Outcome{}, true, res.err
 		}
 		logRefresh("mapping refresh", res.value, res.err)
 		if s.cancelledCall(res.err) {
-			return Outcome{Kind: OutcomeBack}, nil
+			return Outcome{Kind: OutcomeBack}, true, nil
 		}
-		return s.settingsFailure(res.err), nil
+		return s.settingsFailure(res.err), true, nil
 	}
 	logRefresh("mapping refresh", res.value, nil)
-	return Outcome{Kind: OutcomeBack}, nil
+	return Outcome{Kind: OutcomeBack}, true, nil
 }
 
 func (s *screens) drawMapping(all []grout.MappingChoice, fromSettings bool) (any, error) {
@@ -329,7 +339,15 @@ func (s *screens) drawMapping(all []grout.MappingChoice, fromSettings bool) (any
 			start = max(0, selected-(result.Selected-result.VisibleStartIndex))
 		case gaba.ListActionConfirmed:
 			if fromSettings {
-				return s.saveAndRefresh(all)
+				out, leave, err := s.saveAndRefresh(all)
+				if err != nil {
+					return nil, err
+				}
+				if leave {
+					return out, nil
+				}
+				selected, start = max(result.Selected, 0), result.VisibleStartIndex
+				continue
 			}
 			kind, leave, err := s.saveMappings(all)
 			if err != nil {

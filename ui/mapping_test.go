@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -291,4 +292,17 @@ func TestMappingFromSettingsRoutes(t *testing.T) {
 	}
 	step(t, tbl, router.NewStack(), ScreenMapping, OutcomeSaved, ScreenRefreshing)
 	step(t, tbl, router.NewStack(), ScreenMapping, OutcomeSkipped, ScreenPlatforms)
+}
+
+func TestMappingSaveFailure(t *testing.T) {
+	s := testScreens(t)
+	shown := stubSaveMessage(t)
+	out, leave := s.mappingSaveFailure(&grout.Error{Code: grout.CodeForbidden, Err: errors.New("403")})
+	if leave || out.Kind != "" || len(*shown) != 1 {
+		t.Errorf("403 = %+v leave %v shown %v", out, leave, *shown)
+	}
+	out, leave = s.mappingSaveFailure(&grout.Error{Code: grout.CodeUnauthorized, Err: errors.New("401")})
+	if !leave || out.Kind != OutcomeSignedOut || len(*shown) != 1 {
+		t.Errorf("401 = %+v leave %v shown %v", out, leave, *shown)
+	}
 }
