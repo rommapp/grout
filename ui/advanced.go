@@ -316,12 +316,7 @@ func (s *screens) rebuildCache() OutcomeKind {
 		return ""
 	}
 	s.pauseBackgroundRefresh()
-	progress := uatomic.NewFloat64(0)
-	res := process(s.ctx, localize("cache_building", "Building cache..."), gaba.ProcessMessageOptions{
-		ShowThemeBackground: true,
-		ShowProgressBar:     true,
-		Progress:            progress,
-	}, func(ctx context.Context) (struct{}, error) {
+	res := buildingCache(s, func(ctx context.Context, progress *uatomic.Float64) (struct{}, error) {
 		if scope != cacheScopeMetadata {
 			if err := s.g.ClearCovers(ctx); err != nil {
 				return struct{}{}, err

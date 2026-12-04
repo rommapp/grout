@@ -9,8 +9,6 @@ import (
 	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/config"
-	"github.com/rommapp/grout/core/library"
-	"go.uber.org/atomic"
 )
 
 type mappingStatus string
@@ -280,18 +278,7 @@ func (s *screens) saveAndRefresh(all []grout.MappingChoice) (Outcome, error) {
 		}
 		return s.settingsFailure(saved.err), nil
 	}
-	progress := atomic.NewFloat64(0)
-	res := process(s.ctx, localize("cache_building", "Building cache..."), gaba.ProcessMessageOptions{
-		ShowThemeBackground: true,
-		ShowProgressBar:     true,
-		Progress:            progress,
-	}, func(ctx context.Context) (*grout.RefreshResult, error) {
-		return s.g.Refresh(ctx, grout.RefreshOptions{Scan: true}, func(p library.Progress) {
-			if f, ok := refreshProgress(p); ok {
-				progress.Store(f)
-			}
-		})
-	})
+	res := s.refreshWithProgress(grout.RefreshOptions{Scan: true})
 	switch {
 	case !res.done:
 		return Outcome{Kind: OutcomeBack}, nil

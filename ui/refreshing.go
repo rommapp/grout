@@ -11,18 +11,7 @@ import (
 )
 
 func (s *screens) refreshing(any) (any, error) {
-	progress := atomic.NewFloat64(0)
-	res := process(s.ctx, localize("cache_building", "Building cache..."), gaba.ProcessMessageOptions{
-		ShowThemeBackground: true,
-		ShowProgressBar:     true,
-		Progress:            progress,
-	}, func(ctx context.Context) (*grout.RefreshResult, error) {
-		return s.g.Refresh(ctx, grout.RefreshOptions{Scan: true}, func(p library.Progress) {
-			if f, ok := refreshProgress(p); ok {
-				progress.Store(f)
-			}
-		})
-	})
+	res := s.refreshWithProgress(grout.RefreshOptions{Scan: true})
 	switch {
 	case !res.done && res.cancelled:
 		return Outcome{Kind: OutcomeCancelled}, nil
@@ -40,6 +29,25 @@ func (s *screens) refreshing(any) (any, error) {
 	logRefresh("first refresh", res.value, nil)
 	s.background.skip()
 	return Outcome{Kind: OutcomeRefreshed}, nil
+}
+
+func buildingCache[T any](s *screens, call func(context.Context, *atomic.Float64) (T, error)) processed[T] {
+	progress := atomic.NewFloat64(0)
+	return process(s.ctx, localize("cache_building", "Building cache..."), gaba.ProcessMessageOptions{
+		ShowThemeBackground: true,
+		ShowProgressBar:     true,
+		Progress:            progress,
+	}, func(ctx context.Context) (T, error) { return call(ctx, progress) })
+}
+
+func (s *screens) refreshWithProgress(opts grout.RefreshOptions) processed[*grout.RefreshResult] {
+	return buildingCache(s, func(ctx context.Context, progress *atomic.Float64) (*grout.RefreshResult, error) {
+		return s.g.Refresh(ctx, opts, func(p library.Progress) {
+			if f, ok := refreshProgress(p); ok {
+				progress.Store(f)
+			}
+		})
+	})
 }
 
 func refreshStages() []library.Stage {
