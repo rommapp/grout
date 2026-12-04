@@ -165,16 +165,12 @@ func (s *screens) runAdvanced(rows []settingRow) (any, error) {
 		rows:       rows,
 		beforeSave: s.pauseForRomStorage,
 	}
-	signedOut := false
-	out, err := s.loopTable(table, func(res tableResult) {
+	return s.loopTable(table, func(res tableResult) OutcomeKind {
 		if res.before.MuOSRomStorage != res.after.MuOSRomStorage {
-			signedOut = scanRomStorage(s) == OutcomeSignedOut
+			return scanRomStorage(s)
 		}
+		return ""
 	}, s.openAdvanced)
-	if err == nil && signedOut {
-		return Outcome{Kind: OutcomeSignedOut}, nil
-	}
-	return out, err
 }
 
 func (s *screens) openAdvanced(key settingKey) OutcomeKind {

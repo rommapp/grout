@@ -40,8 +40,9 @@ func (s *screens) tools(any) (any, error) {
 		footer: settingsFooter(),
 		rows:   toolsRows(s.g.Firmware()),
 	}
-	return s.loopTable(table, func(res tableResult) {
+	return s.loopTable(table, func(res tableResult) OutcomeKind {
 		applyKidModeSave(res.before, res.after, &s.kidMode)
+		return ""
 	}, s.runTool)
 }
 

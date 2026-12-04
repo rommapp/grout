@@ -229,7 +229,7 @@ func (s *screens) runTable(t settingsTable, draft settingsDraft, cursor tableCur
 	}
 }
 
-func (s *screens) loopTable(t settingsTable, onSaved func(tableResult), onOpen func(settingKey) OutcomeKind) (any, error) {
+func (s *screens) loopTable(t settingsTable, onSaved func(tableResult) OutcomeKind, onOpen func(settingKey) OutcomeKind) (any, error) {
 	var draft settingsDraft
 	var cursor tableCursor
 	for {
@@ -240,7 +240,9 @@ func (s *screens) loopTable(t settingsTable, onSaved func(tableResult), onOpen f
 		switch res.action {
 		case tableSaved:
 			if onSaved != nil {
-				onSaved(res)
+				if kind := onSaved(res); kind != "" {
+					return Outcome{Kind: kind}, nil
+				}
 			}
 			return Outcome{Kind: OutcomeBack}, nil
 		case tableOpen:

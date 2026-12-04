@@ -280,7 +280,7 @@ func TestLoopTableSavedAndBack(t *testing.T) {
 		func([]gaba.ItemWithOptions) (*gaba.OptionsListResult, error) { return nil, gaba.ErrCancelled },
 	)
 	saved := 0
-	onSaved := func(tableResult) { saved++ }
+	onSaved := func(tableResult) OutcomeKind { saved++; return "" }
 	onOpen := func(settingKey) OutcomeKind {
 		t.Fatal("no row should open")
 		return ""
