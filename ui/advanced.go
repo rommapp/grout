@@ -165,19 +165,24 @@ func (s *screens) runAdvanced(rows []settingRow) (any, error) {
 		rows:       rows,
 		beforeSave: s.pauseForRomStorage,
 	}
-	return s.loopTable(table, func(res tableResult) {
+	signedOut := false
+	out, err := s.loopTable(table, func(res tableResult) {
 		if res.before.MuOSRomStorage != res.after.MuOSRomStorage {
-			scanRomStorage(s)
+			signedOut = scanRomStorage(s) == OutcomeSignedOut
 		}
 	}, s.openAdvanced)
+	if err == nil && signedOut {
+		return Outcome{Kind: OutcomeSignedOut}, nil
+	}
+	return out, err
 }
 
 func (s *screens) openAdvanced(key settingKey) OutcomeKind {
 	switch key {
 	case settingKeyPreloadArtwork:
-		s.preloadArtwork()
+		return s.preloadArtwork()
 	case settingKeyRebuildCache:
-		s.rebuildCache()
+		return s.rebuildCache()
 	case settingKeyServerAddress:
 		return s.changeServerAddressFlow()
 	case settingKeyInputMapping:
@@ -201,7 +206,7 @@ func progressFraction(p library.Progress) (float64, bool) {
 	return float64(min(max(p.Done, 0), p.Total)) / float64(p.Total), true
 }
 
-func (s *screens) rescanRoms() {
+func (s *screens) rescanRoms() OutcomeKind {
 	s.pauseBackgroundRefresh()
 	progress := uatomic.NewFloat64(0)
 	res := process(s.ctx, localize("tools_scanning", "Scanning..."), gaba.ProcessMessageOptions{
@@ -216,12 +221,16 @@ func (s *screens) rescanRoms() {
 		})
 	})
 	if !res.done || s.stopped() {
-		return
+		return ""
 	}
 	if res.err != nil {
 		gaba.GetLogger().Error("rom storage scan failed", "error", res.err)
+		if kind := s.signedOutOn(res.err); kind != "" {
+			return kind
+		}
 		showAdvancedMessage(flowErrorMessage(res.err, s.hostURL()), footerContinue())
 	}
+	return ""
 }
 
 func askScope[T any](message string, options []gaba.SelectionOption) (T, bool) {
@@ -244,13 +253,13 @@ func preloadMessage(r grout.CoverSyncResult) string {
 		map[string]any{"Fetched": r.Fetched, "Skipped": r.Skipped, "Failed": r.Failed})
 }
 
-func (s *screens) preloadArtwork() {
+func (s *screens) preloadArtwork() OutcomeKind {
 	scope, ok := askScope[preloadScope](localize("artwork_sync_preload_choice", "Do you want to preload all or missing artwork ?"), []gaba.SelectionOption{
 		{DisplayName: localize("artwork_sync_preload_missing", "Missing Only"), Value: preloadMissing},
 		{DisplayName: localize("artwork_sync_preload_all", "All"), Value: preloadAll},
 	})
 	if !ok {
-		return
+		return ""
 	}
 	s.pauseBackgroundRefresh()
 	progress := uatomic.NewFloat64(0)
@@ -272,19 +281,23 @@ func (s *screens) preloadArtwork() {
 		})
 	})
 	if !res.done || s.stopped() || s.cancelledCall(res.err) {
-		return
+		return ""
 	}
-	s.finishPreload(res.value, res.err)
+	return s.finishPreload(res.value, res.err)
 }
 
-func (s *screens) finishPreload(r grout.CoverSyncResult, err error) {
+func (s *screens) finishPreload(r grout.CoverSyncResult, err error) OutcomeKind {
 	if err != nil {
 		gaba.GetLogger().Error("artwork preload failed", "error", err)
+		if kind := s.signedOutOn(err); kind != "" {
+			return kind
+		}
 		showAdvancedMessage(flowErrorMessage(err, s.hostURL()), footerContinue())
-		return
+		return ""
 	}
 	gaba.GetLogger().Info("artwork preload complete", "fetched", r.Fetched, "skipped", r.Skipped, "failed", r.Failed)
 	showAdvancedMessage(preloadMessage(r), footerContinue())
+	return ""
 }
 
 func rebuildDoneMessage(scope cacheScope) string {
@@ -297,14 +310,14 @@ func rebuildDoneMessage(scope cacheScope) string {
 	return localize("cache_rebuilt_metadata", "Metadata rebuilt.")
 }
 
-func (s *screens) rebuildCache() {
+func (s *screens) rebuildCache() OutcomeKind {
 	scope, ok := askScope[cacheScope](localize("cache_clear_prompt", "What would you like to clear?"), []gaba.SelectionOption{
 		{DisplayName: localize("cache_clear_metadata", "Metadata"), Value: cacheScopeMetadata},
 		{DisplayName: localize("cache_clear_artwork", "Artwork"), Value: cacheScopeArtwork},
 		{DisplayName: localize("cache_clear_both", "All"), Value: cacheScopeAll},
 	})
 	if !ok {
-		return
+		return ""
 	}
 	s.pauseBackgroundRefresh()
 	progress := uatomic.NewFloat64(0)
@@ -330,24 +343,36 @@ func (s *screens) rebuildCache() {
 		return struct{}{}, err
 	})
 	if !res.done || s.stopped() {
-		return
+		return ""
 	}
 	if res.err == nil && scope != cacheScopeArtwork {
 		s.background.skip()
 	}
-	s.finishRebuild(scope, res.err)
+	return s.finishRebuild(scope, res.err)
 }
 
-func (s *screens) finishRebuild(scope cacheScope, err error) {
+func (s *screens) finishRebuild(scope cacheScope, err error) OutcomeKind {
 	if err != nil {
 		gaba.GetLogger().Error("cache rebuild failed", "error", err)
+		if kind := s.signedOutOn(err); kind != "" {
+			return kind
+		}
 		showAdvancedMessage(localize("cache_rebuild_failed", "Cache rebuild failed")+"\n"+flowErrorMessage(err, s.hostURL()), footerContinue())
-		return
+		return ""
 	}
 	showAdvancedMessage(rebuildDoneMessage(scope), footerContinue())
+	return ""
 }
 
-func (s *screens) changeServerAddressFlow() OutcomeKind { return "" }
+func (s *screens) changeServerAddressFlow() OutcomeKind {
+	kind, err := s.changeServerAddress()
+	if err != nil {
+		gaba.GetLogger().Error("server address change failed", "error", err)
+		showAdvancedMessage(unexpectedMessage(), footerContinue())
+		return ""
+	}
+	return kind
+}
 
 func (s *screens) inputMappingFlow() OutcomeKind {
 	mapping := captureInput(gaba.InputCaptureOptions{

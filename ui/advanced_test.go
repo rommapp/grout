@@ -205,7 +205,7 @@ func TestAdvancedSavePausesRefresh(t *testing.T) {
 			t.Cleanup(func() { updateSettings = previousSave })
 
 			previousScan := scanRomStorage
-			scanRomStorage = func(*screens) { log.add("scan") }
+			scanRomStorage = func(*screens) OutcomeKind { log.add("scan"); return "" }
 			t.Cleanup(func() { scanRomStorage = previousScan })
 
 			stubDrawTable(t, func(items []gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
