@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync/atomic"
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
@@ -25,6 +26,7 @@ type screens struct {
 	collectionPlatformsCursor listCursor
 	gamesPosition             int
 	menu                      menuKey
+	kidMode                   atomic.Bool
 }
 
 func Run(ctx context.Context, g *grout.Grout) error {
@@ -35,6 +37,8 @@ func Run(ctx context.Context, g *grout.Grout) error {
 	gaba.Init(gabaOptions(g.Firmware(), g.Settings().SwapFaceButtons))
 	defer gaba.Close()
 	s := &screens{ctx: ctx, g: g, refreshIcon: gaba.NewDynamicStatusBarIcon(""), menu: menuKeyFor(mapping)}
+	s.kidMode.Store(g.Settings().KidMode)
+	s.registerKidModeUnlock()
 	r := router.New().OnTransition(newTable().transition)
 	for screen, fn := range s.funcs() {
 		r.Register(screen, fn)

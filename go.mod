@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/BrandonKowalski/certifiable v1.3.0
-	github.com/BrandonKowalski/gabagool/v2 v2.27.1
+	github.com/BrandonKowalski/gabagool/v2 v2.29.0
 	github.com/BurntSushi/toml v1.6.0
 	github.com/beevik/etree v1.8.1
 	github.com/bodgit/sevenzip v1.6.5

@@ -49,20 +49,9 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 	for i, g := range games {
 		items[i] = gaba.MenuItem{Text: entryText(g, mode), Metadata: g}
 	}
-	options := gaba.DefaultListOptions(listTitle(in.Title, in.Query, hideByDefault(cfg)), items)
-	options.UseSmallTitle = true
-	options.ActionButton = icons.VirtualButtonX
-	options.SecondaryActionButton = icons.VirtualButtonY
-	options.MultiSelectButton = icons.VirtualButtonSelect
-	options.SelectAllButton = icons.VirtualButtonR1
-	options.DeselectAllButton = icons.VirtualButtonL1
-	options.OnL1 = func(from int) int { return previousLetter(items, from) }
-	options.OnR1 = func(from int) int { return nextLetter(items, from) }
-	bios := s.menu.reachable && s.biosShown(in.Query)
-	if bios {
-		options.TertiaryActionButton = icons.VirtualButtonMenu
-	}
-	options.FooterHelpItems = gamesFooter(bios, s.menu.name)
+	kid := s.kidMode.Load()
+	bios := !kid && s.menu.reachable && s.biosShown(in.Query)
+	options := gamesListOptions(kid, listTitle(in.Title, in.Query, hideByDefault(cfg)), items, bios, s.menu.name)
 	options.StatusBar = s.statusBar()
 	cursor := listCursor{}
 	if in.GameID != 0 {
@@ -100,6 +89,26 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 		return s.downloadGames(picked, Outcome{Kind: OutcomeRetry, Query: in.Query, Title: in.Title, GameID: picked[0].ID}), nil
 	}
 	return Outcome{Kind: OutcomeBack}, nil
+}
+
+func gamesListOptions(kid bool, title string, items []gaba.MenuItem, bios bool, menuName string) gaba.ListOptions {
+	options := gaba.DefaultListOptions(title, items)
+	options.UseSmallTitle = true
+	options.ActionButton = icons.VirtualButtonX
+	options.SecondaryActionButton = icons.VirtualButtonY
+	options.OnL1 = func(from int) int { return previousLetter(items, from) }
+	options.OnR1 = func(from int) int { return nextLetter(items, from) }
+	bios = bios && !kid
+	if !kid {
+		options.MultiSelectButton = icons.VirtualButtonSelect
+		options.SelectAllButton = icons.VirtualButtonR1
+		options.DeselectAllButton = icons.VirtualButtonL1
+	}
+	if bios {
+		options.TertiaryActionButton = icons.VirtualButtonMenu
+	}
+	options.FooterHelpItems = gamesFooter(bios, menuName)
+	return options
 }
 
 func (s *screens) downloadGames(games []library.Game, redraw Outcome) Outcome {

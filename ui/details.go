@@ -55,8 +55,11 @@ func (s *screens) details(input any) (any, error) {
 	options.ShowThemeBackground = false
 	options.ShowScrollbar = true
 	options.ConfirmButton = icons.VirtualButtonA
-	options.ActionButton = icons.VirtualButtonY
-	options.AllowAction = true
+	kid := s.kidMode.Load()
+	if !kid {
+		options.ActionButton = icons.VirtualButtonY
+		options.AllowAction = true
+	}
 	confirm := "A"
 	legend := atomic.NewString(downloadLegend(onCard))
 	if picks {
@@ -65,11 +68,7 @@ func (s *screens) details(input any) (any, error) {
 		legend.Store(downloadLegend(picker.files[picker.index].OnCard))
 		options.Sections = withPicker(options.Sections, picker.section(legend), cover != "")
 	}
-	footer := []gaba.FooterHelpItem{
-		footerBack(),
-		footerItem("Y", "button_options", "Options"),
-		{ButtonName: confirm, HelpText: legend.Load(), HelpTextDynamic: legend},
-	}
+	footer := detailsFooter(kid, confirm, legend)
 	for {
 		res, err := gaba.DetailScreen(d.Name, options, footer)
 		if errors.Is(err, gaba.ErrCancelled) {
@@ -85,6 +84,14 @@ func (s *screens) details(input any) (any, error) {
 			return s.downloadGame(d, pickedFile(res.DropdownSelections), back), nil
 		}
 	}
+}
+
+func detailsFooter(kid bool, confirm string, legend *atomic.String) []gaba.FooterHelpItem {
+	footer := []gaba.FooterHelpItem{footerBack()}
+	if !kid {
+		footer = append(footer, footerItem("Y", "button_options", "Options"))
+	}
+	return append(footer, gaba.FooterHelpItem{ButtonName: confirm, HelpText: legend.Load(), HelpTextDynamic: legend})
 }
 
 func (s *screens) loadPicker(d library.GameDetail) (versionPicker, bool) {

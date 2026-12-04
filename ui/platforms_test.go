@@ -39,7 +39,7 @@ func TestPlatformOrderFromRows(t *testing.T) {
 }
 
 func TestPlatformsFooter(t *testing.T) {
-	got := platformsFooter()
+	got := platformsFooter(false)
 	if len(got) != 2 {
 		t.Fatalf("got %+v", got)
 	}

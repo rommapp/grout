@@ -34,7 +34,7 @@ func TestSettingsFooter(t *testing.T) {
 }
 
 func TestNoPlatformsFooter(t *testing.T) {
-	got := noPlatformsFooter()
+	got := noPlatformsFooter(false)
 	if len(got) != 2 || got[0].ButtonName != "B" || got[0].HelpText != "Quit" || got[1].ButtonName != "X" || got[1].HelpText != "Settings" {
 		t.Fatalf("got %+v", got)
 	}
