@@ -53,6 +53,8 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 	bios := !kid && s.menu.reachable && s.biosShown(in.Query)
 	options := gamesListOptions(kid, listTitle(in.Title, in.Query, hideByDefault(cfg)), items, bios, s.menu.name)
 	options.StatusBar = s.statusBar()
+	s.prepareBoxArt(cfg, games, items, &options)
+	defer s.covers.stop()
 	cursor := listCursor{}
 	if in.GameID != 0 {
 		cursor = listCursor{index: cursorIndex(games, in.GameID), position: s.gamesPosition}

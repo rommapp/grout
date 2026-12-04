@@ -20,6 +20,7 @@ type screens struct {
 	g                         *grout.Grout
 	refreshIcon               *gaba.DynamicStatusBarIcon
 	background                backgroundRefresh
+	covers                    coverFetch
 	platformsCursor           listCursor
 	settingsCursor            listCursor
 	collections               collectionsView
