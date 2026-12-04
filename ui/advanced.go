@@ -165,28 +165,11 @@ func (s *screens) runAdvanced(rows []settingRow) (any, error) {
 		rows:       rows,
 		beforeSave: s.pauseForRomStorage,
 	}
-	var draft settingsDraft
-	var cursor tableCursor
-	for {
-		res, err := s.runTable(table, draft, cursor)
-		if err != nil {
-			return nil, err
+	return s.loopTable(table, func(res tableResult) {
+		if res.before.MuOSRomStorage != res.after.MuOSRomStorage {
+			scanRomStorage(s)
 		}
-		switch res.action {
-		case tableSaved:
-			if res.before.MuOSRomStorage != res.after.MuOSRomStorage {
-				scanRomStorage(s)
-			}
-			return Outcome{Kind: OutcomeBack}, nil
-		case tableOpen:
-			if s.openAdvanced(res.key) == OutcomeExit {
-				return Outcome{Kind: OutcomeExit}, nil
-			}
-			draft, cursor = res.draft, res.cursor
-		default:
-			return Outcome{Kind: OutcomeBack}, nil
-		}
-	}
+	}, s.openAdvanced)
 }
 
 func (s *screens) openAdvanced(key settingKey) OutcomeKind {
@@ -237,7 +220,7 @@ func (s *screens) rescanRoms() {
 	}
 	if res.err != nil {
 		gaba.GetLogger().Error("rom storage scan failed", "error", res.err)
-		showAdvancedMessage(loadErrorMessage(res.err, s.hostURL()), footerContinue())
+		showAdvancedMessage(flowErrorMessage(res.err, s.hostURL()), footerContinue())
 	}
 }
 
@@ -297,7 +280,7 @@ func (s *screens) preloadArtwork() {
 func (s *screens) finishPreload(r grout.CoverSyncResult, err error) {
 	if err != nil {
 		gaba.GetLogger().Error("artwork preload failed", "error", err)
-		showAdvancedMessage(loadErrorMessage(err, s.hostURL()), footerContinue())
+		showAdvancedMessage(flowErrorMessage(err, s.hostURL()), footerContinue())
 		return
 	}
 	gaba.GetLogger().Info("artwork preload complete", "fetched", r.Fetched, "skipped", r.Skipped, "failed", r.Failed)
@@ -358,7 +341,7 @@ func (s *screens) rebuildCache() {
 func (s *screens) finishRebuild(scope cacheScope, err error) {
 	if err != nil {
 		gaba.GetLogger().Error("cache rebuild failed", "error", err)
-		showAdvancedMessage(localize("cache_rebuild_failed", "Cache rebuild failed")+"\n"+loadErrorMessage(err, s.hostURL()), footerContinue())
+		showAdvancedMessage(localize("cache_rebuild_failed", "Cache rebuild failed")+"\n"+flowErrorMessage(err, s.hostURL()), footerContinue())
 		return
 	}
 	showAdvancedMessage(rebuildDoneMessage(scope), footerContinue())

@@ -229,11 +229,47 @@ func (s *screens) runTable(t settingsTable, draft settingsDraft, cursor tableCur
 	}
 }
 
+func (s *screens) loopTable(t settingsTable, onSaved func(tableResult), onOpen func(settingKey) OutcomeKind) (any, error) {
+	var draft settingsDraft
+	var cursor tableCursor
+	for {
+		res, err := s.runTable(t, draft, cursor)
+		if err != nil {
+			return nil, err
+		}
+		switch res.action {
+		case tableSaved:
+			if onSaved != nil {
+				onSaved(res)
+			}
+			return Outcome{Kind: OutcomeBack}, nil
+		case tableOpen:
+			if kind := onOpen(res.key); kind != "" {
+				return Outcome{Kind: kind}, nil
+			}
+			draft, cursor = res.draft, res.cursor
+		default:
+			return Outcome{Kind: OutcomeBack}, nil
+		}
+	}
+}
+
+func busyMessage() string {
+	return localize("settings_save_busy", "Grout is busy, try again.")
+}
+
 func settingsSaveMessage(err error) string {
 	if grout.CodeOf(err) == grout.CodeBusy {
-		return localize("settings_save_busy", "Grout is busy, try again.")
+		return busyMessage()
 	}
 	return unexpectedMessage()
+}
+
+func flowErrorMessage(err error, host string) string {
+	if grout.CodeOf(err) == grout.CodeBusy {
+		return busyMessage()
+	}
+	return loadErrorMessage(err, host)
 }
 
 func footerSave() gaba.FooterHelpItem { return footerItem(icons.Start, "button_save", "Save") }

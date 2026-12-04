@@ -271,6 +271,13 @@ func TestRebuildCacheMessages(t *testing.T) {
 	if len(*shown) != 1 || (*shown)[0].text != want || !isContinue((*shown)[0].footer) {
 		t.Errorf("failure shown %+v, want %q", *shown, want)
 	}
+
+	s = testScreens(t)
+	shown = stubConfirm(t)
+	s.finishPreload(grout.CoverSyncResult{}, &grout.Error{Code: grout.CodeBusy, Err: errors.New("busy")})
+	if len(*shown) != 1 || (*shown)[0].text != "Grout is busy, try again." {
+		t.Errorf("busy preload shown %+v", *shown)
+	}
 }
 
 func TestPreloadMessage(t *testing.T) {

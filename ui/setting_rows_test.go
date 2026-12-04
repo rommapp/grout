@@ -238,6 +238,81 @@ func TestTableBackDiscards(t *testing.T) {
 	}
 }
 
+func TestLoopTableOpensFlowThenRedrawsOrLeaves(t *testing.T) {
+	s := testScreens(t)
+	stubUpdateSettings(t)
+	open := func(items []gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
+		pick(items, settingKeyBoxArt, 1)
+		return &gaba.OptionsListResult{Items: items, Selected: 1, VisibleStartIndex: 1, Action: gaba.ListActionSelected}, nil
+	}
+	calls := stubDrawTable(t, open, open)
+	var opened []settingKey
+	flows := []OutcomeKind{"", OutcomeExit}
+	out, err := s.loopTable(testTable(), nil, func(key settingKey) OutcomeKind {
+		opened = append(opened, key)
+		return flows[len(opened)-1]
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o, _ := out.(Outcome); o.Kind != OutcomeExit {
+		t.Errorf("outcome = %+v, want exit", out)
+	}
+	if len(opened) != 2 || opened[0] != settingKeyRebuildCache {
+		t.Errorf("opened = %v", opened)
+	}
+	second := (*calls)[1]
+	if got := selectedOf(second.items, settingKeyBoxArt); got != 1 {
+		t.Errorf("redraw box art = %d, want 1", got)
+	}
+	if second.settings.InitialSelectedIndex != 1 || second.settings.VisibleStartIndex != 1 {
+		t.Errorf("redraw cursor = %d/%d, want 1/1", second.settings.InitialSelectedIndex, second.settings.VisibleStartIndex)
+	}
+}
+
+func TestLoopTableSavedAndBack(t *testing.T) {
+	s := testScreens(t)
+	stubUpdateSettings(t)
+	stubDrawTable(t,
+		func(items []gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
+			return &gaba.OptionsListResult{Items: items, Action: gaba.ListActionConfirmed}, nil
+		},
+		func([]gaba.ItemWithOptions) (*gaba.OptionsListResult, error) { return nil, gaba.ErrCancelled },
+	)
+	saved := 0
+	onSaved := func(tableResult) { saved++ }
+	onOpen := func(settingKey) OutcomeKind {
+		t.Fatal("no row should open")
+		return ""
+	}
+	for range 2 {
+		out, err := s.loopTable(testTable(), onSaved, onOpen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if o, _ := out.(Outcome); o.Kind != OutcomeBack {
+			t.Errorf("outcome = %+v, want back", out)
+		}
+	}
+	if saved != 1 {
+		t.Errorf("saved = %d, want 1", saved)
+	}
+}
+
+func TestFlowErrorMessage(t *testing.T) {
+	busy := &grout.Error{Code: grout.CodeBusy, Err: errors.New("busy")}
+	if got := flowErrorMessage(busy, "h"); got != "Grout is busy, try again." {
+		t.Errorf("busy = %q", got)
+	}
+	forbidden := &grout.Error{Code: grout.CodeForbidden, Err: errors.New("403")}
+	if got, want := flowErrorMessage(forbidden, "h"), loadErrorMessage(forbidden, "h"); got != want {
+		t.Errorf("forbidden = %q, want %q", got, want)
+	}
+	if got := flowErrorMessage(errors.New("boom"), "h"); got != unexpectedMessage() {
+		t.Errorf("other = %q", got)
+	}
+}
+
 func TestTableStartWritesOnePatch(t *testing.T) {
 	s := testScreens(t)
 	saves := stubUpdateSettings(t)

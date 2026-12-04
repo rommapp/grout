@@ -40,26 +40,9 @@ func (s *screens) tools(any) (any, error) {
 		footer: settingsFooter(),
 		rows:   toolsRows(s.g.Firmware()),
 	}
-	var draft settingsDraft
-	var cursor tableCursor
-	for {
-		res, err := s.runTable(table, draft, cursor)
-		if err != nil {
-			return nil, err
-		}
-		switch res.action {
-		case tableSaved:
-			applyKidModeSave(res.before, res.after, &s.kidMode)
-			return Outcome{Kind: OutcomeBack}, nil
-		case tableOpen:
-			if s.runTool(res.key) == OutcomeSignedOut {
-				return Outcome{Kind: OutcomeSignedOut}, nil
-			}
-			draft, cursor = res.draft, res.cursor
-		default:
-			return Outcome{Kind: OutcomeBack}, nil
-		}
-	}
+	return s.loopTable(table, func(res tableResult) {
+		applyKidModeSave(res.before, res.after, &s.kidMode)
+	}, s.runTool)
 }
 
 func (s *screens) runTool(key settingKey) OutcomeKind {
@@ -119,7 +102,7 @@ func (s *screens) scanDownloaded() ([]pickedPlatform, bool) {
 	}
 	if res.err != nil {
 		gaba.GetLogger().Error("tools scan failed", "error", res.err)
-		showMessage(loadErrorMessage(res.err, s.hostURL()))
+		showMessage(flowErrorMessage(res.err, s.hostURL()))
 		return nil, false
 	}
 	if len(res.value) == 0 {
@@ -304,7 +287,7 @@ func (s *screens) updateMetadata() OutcomeKind {
 	}
 	if res.err != nil {
 		gaba.GetLogger().Error("metadata update failed", "error", res.err)
-		showMessage(loadErrorMessage(res.err, s.hostURL()))
+		showMessage(flowErrorMessage(res.err, s.hostURL()))
 		return ""
 	}
 	gaba.GetLogger().Info("metadata update complete", "updated", res.value.updated, "failed", res.value.failed)
