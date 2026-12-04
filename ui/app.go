@@ -20,6 +20,7 @@ type screens struct {
 	refreshIcon               *gaba.DynamicStatusBarIcon
 	background                backgroundRefresh
 	platformsCursor           listCursor
+	settingsCursor            listCursor
 	collections               collectionsView
 	collectionPlatformsCursor listCursor
 	gamesPosition             int
@@ -65,6 +66,12 @@ func (s *screens) funcs() map[Screen]router.ScreenFunc {
 		ScreenGameOptions:         s.gameOptions,
 		ScreenGameQR:              s.gameQR,
 		ScreenBios:                s.bios,
+		ScreenSettings:            s.settings,
+		ScreenGeneralSettings:     s.generalSettings,
+		ScreenCollectionsSettings: s.collectionsSettings,
+		ScreenTools:               s.tools,
+		ScreenAdvanced:            s.advanced,
+		ScreenInfo:                s.info,
 	}
 }
 

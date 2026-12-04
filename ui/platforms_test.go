@@ -38,12 +38,12 @@ func TestPlatformOrderFromRows(t *testing.T) {
 	}
 }
 
-func TestPlatformsFooterHasNoQuit(t *testing.T) {
+func TestPlatformsFooter(t *testing.T) {
 	got := platformsFooter()
 	if len(got) != 2 {
 		t.Fatalf("got %+v", got)
 	}
-	if got[0].ButtonName != "X" || got[0].HelpText != "Sign out" {
+	if got[0].ButtonName != "X" || got[0].HelpText != "Settings" {
 		t.Fatalf("first %+v", got[0])
 	}
 	if got[1].ButtonName != "A" || got[1].HelpText != "Select" {

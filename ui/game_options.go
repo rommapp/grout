@@ -62,32 +62,39 @@ func (s *screens) gameQR(input any) (any, error) {
 		gaba.GetLogger().Error("unable to load the game", "game", in.GameID, "error", err)
 		return back, nil
 	}
-	png, err := qrPNG(page, gameQRSize)
-	if err != nil {
-		gaba.GetLogger().Error("unable to draw the game QR code", "game", in.GameID, "error", err)
-		return back, nil
-	}
-	file, err := os.CreateTemp("", "grout-game-qr-*.png")
+	file, err := stageQR("grout-game-qr-*.png", page, gameQRSize)
 	if err != nil {
 		gaba.GetLogger().Error("unable to stage the game QR code", "game", in.GameID, "error", err)
 		return back, nil
 	}
-	defer os.Remove(file.Name())
-	_, err = file.Write(png)
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		gaba.GetLogger().Error("unable to stage the game QR code", "game", in.GameID, "error", err)
-		return back, nil
-	}
+	defer os.Remove(file)
 	options := gaba.DefaultInfoScreenOptions()
 	options.ShowThemeBackground = false
 	options.Sections = []gaba.Section{
-		gaba.NewImageSection(localize("game_qr_title", "RomM Game Page"), file.Name(), gameQRSize, gameQRSize, icons.TextAlignCenter),
+		gaba.NewImageSection(localize("game_qr_title", "RomM Game Page"), file, gameQRSize, gameQRSize, icons.TextAlignCenter),
 	}
 	if _, err := gaba.DetailScreen(d.Name, options, []gaba.FooterHelpItem{footerBack()}); err != nil && !errors.Is(err, gaba.ErrCancelled) {
 		return nil, err
 	}
 	return back, nil
+}
+
+func stageQR(pattern, text string, size int) (string, error) {
+	png, err := qrPNG(text, size)
+	if err != nil {
+		return "", err
+	}
+	file, err := os.CreateTemp("", pattern)
+	if err != nil {
+		return "", err
+	}
+	_, err = file.Write(png)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		os.Remove(file.Name())
+		return "", err
+	}
+	return file.Name(), nil
 }

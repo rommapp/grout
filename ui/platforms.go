@@ -112,7 +112,7 @@ func (s *screens) drawPlatforms(rows []library.Platform, storedCollections int) 
 	}
 	switch sel.Action {
 	case gaba.ListActionTriggered:
-		return Outcome{Kind: OutcomeSignOut}, nil
+		return Outcome{Kind: OutcomeOpenSettings}, nil
 	case gaba.ListActionSelected:
 		if len(sel.Selected) == 0 {
 			return Outcome{Kind: OutcomeQuit}, nil
@@ -130,23 +130,27 @@ func (s *screens) drawPlatforms(rows []library.Platform, storedCollections int) 
 }
 
 func platformsFooter() []gaba.FooterHelpItem {
-	return []gaba.FooterHelpItem{footerItem("X", "button_sign_out", "Sign out"), footerSelect()}
+	return []gaba.FooterHelpItem{footerItem("X", "button_settings", "Settings"), footerSelect()}
 }
 
 func noPlatforms() (any, error) {
 	message := localize("platform_selection_none", "None of your mapped platforms have games in RomM.") + "\n" +
 		localize("platform_selection_none_hint", "Check your directory mappings in Settings.")
-	_, err := gaba.ConfirmationMessage(message, []gaba.FooterHelpItem{
-		footerItem("B", "button_quit", "Quit"),
-		footerItem("X", "button_sign_out", "Sign out"),
-	}, gaba.MessageOptions{ConfirmButton: buttons.VirtualButtonX})
+	_, err := gaba.ConfirmationMessage(message, noPlatformsFooter(), gaba.MessageOptions{ConfirmButton: buttons.VirtualButtonX})
 	if errors.Is(err, gaba.ErrCancelled) {
 		return Outcome{Kind: OutcomeQuit}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return Outcome{Kind: OutcomeSignOut}, nil
+	return Outcome{Kind: OutcomeOpenSettings}, nil
+}
+
+func noPlatformsFooter() []gaba.FooterHelpItem {
+	return []gaba.FooterHelpItem{
+		footerItem("B", "button_quit", "Quit"),
+		footerItem("X", "button_settings", "Settings"),
+	}
 }
 
 func shownPlatforms(items []gaba.MenuItem) []library.Platform {

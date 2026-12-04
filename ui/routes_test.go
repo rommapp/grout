@@ -57,10 +57,23 @@ func TestRoutes(t *testing.T) {
 		{ScreenPlatforms, OutcomeOpenPlatform, ScreenGames},
 		{ScreenPlatforms, OutcomeOpenCollections, ScreenCollections},
 		{ScreenPlatforms, OutcomeRetry, ScreenPlatforms},
-		{ScreenPlatforms, OutcomeSignOut, ScreenSignOutConfirm},
+		{ScreenPlatforms, OutcomeOpenSettings, ScreenSettings},
 		{ScreenPlatforms, OutcomeQuit, exit},
 		{ScreenSignOutConfirm, OutcomeConfirmed, ScreenSignIn},
-		{ScreenSignOutConfirm, OutcomeCancelled, ScreenPlatforms},
+		{ScreenSignOutConfirm, OutcomeCancelled, exit},
+		{ScreenSettings, OutcomeBack, exit},
+		{ScreenGeneralSettings, OutcomeBack, exit},
+		{ScreenCollectionsSettings, OutcomeBack, exit},
+		{ScreenTools, OutcomeBack, exit},
+		{ScreenAdvanced, OutcomeBack, exit},
+		{ScreenInfo, OutcomeSignOut, ScreenSignOutConfirm},
+		{ScreenInfo, OutcomeBack, exit},
+		{ScreenSettings, OutcomeOpenGeneral, ScreenGeneralSettings},
+		{ScreenSettings, OutcomeOpenCollectionsSettings, ScreenCollectionsSettings},
+		{ScreenSettings, OutcomeOpenMappings, ScreenMapping},
+		{ScreenSettings, OutcomeOpenTools, ScreenTools},
+		{ScreenSettings, OutcomeOpenAdvanced, ScreenAdvanced},
+		{ScreenSettings, OutcomeOpenInfo, ScreenInfo},
 		{ScreenCollections, OutcomeOpenCollection, ScreenCollectionPlatforms},
 		{ScreenCollections, OutcomeBack, exit},
 		{ScreenCollectionPlatforms, OutcomeOpenPlatform, ScreenGames},
@@ -281,11 +294,39 @@ func TestBackRestoresInput(t *testing.T) {
 	}
 }
 
-func TestSignOutCancelReturnsHome(t *testing.T) {
+func TestSettingsRoutes(t *testing.T) {
+	opens := []struct {
+		kind OutcomeKind
+		to   Screen
+	}{
+		{OutcomeOpenGeneral, ScreenGeneralSettings},
+		{OutcomeOpenCollectionsSettings, ScreenCollectionsSettings},
+		{OutcomeOpenTools, ScreenTools},
+		{OutcomeOpenAdvanced, ScreenAdvanced},
+		{OutcomeOpenInfo, ScreenInfo},
+	}
+	for _, o := range opens {
+		tbl, stack := newTable(), router.NewStack()
+		step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
+		step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSettings, ScreenSettings)
+		tbl.last[ScreenSettings] = Outcome{Kind: OutcomeOpenSettings, Title: "kept"}
+		step(t, tbl, stack, ScreenSettings, o.kind, o.to)
+		got := step(t, tbl, stack, o.to, OutcomeBack, ScreenSettings)
+		if out, _ := got.(Outcome); out.Title != "kept" {
+			t.Errorf("%s: settings input = %+v, want it kept", o.kind, got)
+		}
+	}
+}
+
+func TestSignOutFromInfo(t *testing.T) {
 	tbl, stack := newTable(), router.NewStack()
 	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
-	step(t, tbl, stack, ScreenPlatforms, OutcomeSignOut, ScreenSignOutConfirm)
-	step(t, tbl, stack, ScreenSignOutConfirm, OutcomeCancelled, ScreenPlatforms)
+	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSettings, ScreenSettings)
+	step(t, tbl, stack, ScreenSettings, OutcomeOpenInfo, ScreenInfo)
+	step(t, tbl, stack, ScreenInfo, OutcomeSignOut, ScreenSignOutConfirm)
+	step(t, tbl, stack, ScreenSignOutConfirm, OutcomeCancelled, ScreenInfo)
+	step(t, tbl, stack, ScreenInfo, OutcomeSignOut, ScreenSignOutConfirm)
+	step(t, tbl, stack, ScreenSignOutConfirm, OutcomeConfirmed, ScreenSignIn)
 	if stack.Len() != 0 {
 		t.Errorf("stack len = %d, want 0", stack.Len())
 	}

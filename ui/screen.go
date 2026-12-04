@@ -31,6 +31,12 @@ const (
 	ScreenGameOptions
 	ScreenGameQR
 	ScreenBios
+	ScreenSettings
+	ScreenGeneralSettings
+	ScreenCollectionsSettings
+	ScreenTools
+	ScreenAdvanced
+	ScreenInfo
 )
 
 const screenBack Screen = -2
@@ -42,45 +48,53 @@ func Screens() []Screen {
 		ScreenPlatforms, ScreenSignOutConfirm, ScreenRefreshing, ScreenCollections,
 		ScreenCollectionPlatforms, ScreenGames, ScreenSearch, ScreenFilters, ScreenDetails,
 		ScreenMapping, ScreenGameOptions, ScreenGameQR, ScreenBios,
+		ScreenSettings, ScreenGeneralSettings, ScreenCollectionsSettings, ScreenTools, ScreenAdvanced, ScreenInfo,
 	}
 }
 
 type OutcomeKind string
 
 const (
-	OutcomeNoServer          OutcomeKind = "no_server"
-	OutcomeSignedOut         OutcomeKind = "signed_out"
-	OutcomeUnreachable       OutcomeKind = "unreachable"
-	OutcomeTooOld            OutcomeKind = "too_old"
-	OutcomeReady             OutcomeKind = "ready"
-	OutcomeSaved             OutcomeKind = "saved"
-	OutcomeCancelled         OutcomeKind = "cancelled"
-	OutcomePair              OutcomeKind = "pair"
-	OutcomeCode              OutcomeKind = "code"
-	OutcomeChangeServer      OutcomeKind = "change_server"
-	OutcomeSignedIn          OutcomeKind = "signed_in"
-	OutcomeNeedsRegistration OutcomeKind = "needs_registration"
-	OutcomeFailed            OutcomeKind = "failed"
-	OutcomeRegistered        OutcomeKind = "registered"
-	OutcomeRetry             OutcomeKind = "retry"
-	OutcomeQuit              OutcomeKind = "quit"
-	OutcomeSignOut           OutcomeKind = "sign_out"
-	OutcomeConfirmed         OutcomeKind = "confirmed"
-	OutcomeNeedsRefresh      OutcomeKind = "needs_refresh"
-	OutcomeRefreshed         OutcomeKind = "refreshed"
-	OutcomeOpenPlatform      OutcomeKind = "open_platform"
-	OutcomeOpenCollections   OutcomeKind = "open_collections"
-	OutcomeOpenCollection    OutcomeKind = "open_collection"
-	OutcomeOpenGame          OutcomeKind = "open_game"
-	OutcomeSearch            OutcomeKind = "search"
-	OutcomeFilters           OutcomeKind = "filters"
-	OutcomeApplied           OutcomeKind = "applied"
-	OutcomeBack              OutcomeKind = "back"
-	OutcomeNeedsMapping      OutcomeKind = "needs_mapping"
-	OutcomeSkipped           OutcomeKind = "skipped"
-	OutcomeOptions           OutcomeKind = "options"
-	OutcomeBios              OutcomeKind = "bios"
-	OutcomeShowQR            OutcomeKind = "show_qr"
+	OutcomeNoServer                OutcomeKind = "no_server"
+	OutcomeSignedOut               OutcomeKind = "signed_out"
+	OutcomeUnreachable             OutcomeKind = "unreachable"
+	OutcomeTooOld                  OutcomeKind = "too_old"
+	OutcomeReady                   OutcomeKind = "ready"
+	OutcomeSaved                   OutcomeKind = "saved"
+	OutcomeCancelled               OutcomeKind = "cancelled"
+	OutcomePair                    OutcomeKind = "pair"
+	OutcomeCode                    OutcomeKind = "code"
+	OutcomeChangeServer            OutcomeKind = "change_server"
+	OutcomeSignedIn                OutcomeKind = "signed_in"
+	OutcomeNeedsRegistration       OutcomeKind = "needs_registration"
+	OutcomeFailed                  OutcomeKind = "failed"
+	OutcomeRegistered              OutcomeKind = "registered"
+	OutcomeRetry                   OutcomeKind = "retry"
+	OutcomeQuit                    OutcomeKind = "quit"
+	OutcomeSignOut                 OutcomeKind = "sign_out"
+	OutcomeConfirmed               OutcomeKind = "confirmed"
+	OutcomeNeedsRefresh            OutcomeKind = "needs_refresh"
+	OutcomeRefreshed               OutcomeKind = "refreshed"
+	OutcomeOpenPlatform            OutcomeKind = "open_platform"
+	OutcomeOpenCollections         OutcomeKind = "open_collections"
+	OutcomeOpenCollection          OutcomeKind = "open_collection"
+	OutcomeOpenGame                OutcomeKind = "open_game"
+	OutcomeSearch                  OutcomeKind = "search"
+	OutcomeFilters                 OutcomeKind = "filters"
+	OutcomeApplied                 OutcomeKind = "applied"
+	OutcomeBack                    OutcomeKind = "back"
+	OutcomeNeedsMapping            OutcomeKind = "needs_mapping"
+	OutcomeSkipped                 OutcomeKind = "skipped"
+	OutcomeOptions                 OutcomeKind = "options"
+	OutcomeBios                    OutcomeKind = "bios"
+	OutcomeShowQR                  OutcomeKind = "show_qr"
+	OutcomeOpenSettings            OutcomeKind = "open_settings"
+	OutcomeOpenGeneral             OutcomeKind = "open_general"
+	OutcomeOpenCollectionsSettings OutcomeKind = "open_collections_settings"
+	OutcomeOpenMappings            OutcomeKind = "open_mappings"
+	OutcomeOpenTools               OutcomeKind = "open_tools"
+	OutcomeOpenAdvanced            OutcomeKind = "open_advanced"
+	OutcomeOpenInfo                OutcomeKind = "open_info"
 )
 
 type Outcome struct {
