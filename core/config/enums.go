@@ -29,6 +29,10 @@ const (
 	CollectionViewUnified  CollectionView = "unified"
 )
 
+func CollectionViews() []CollectionView {
+	return []CollectionView{CollectionViewPlatform, CollectionViewUnified}
+}
+
 type LogLevel string
 
 const (
@@ -49,6 +53,10 @@ const (
 	RomStorageSD2  RomStorage = "sdcard"
 	RomStorageUSB  RomStorage = "usb"
 )
+
+func RomStorages() []RomStorage {
+	return []RomStorage{RomStorageAuto, RomStorageSD1, RomStorageSD2, RomStorageUSB}
+}
 
 type ArtKind string
 

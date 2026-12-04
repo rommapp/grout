@@ -31,6 +31,12 @@ type SettingsPatch struct {
 	DownloadSplashArt            *config.ArtKind
 	AdditionalDownloads          *AdditionalDownloadsPatch
 	GamelistOmitsRegion          *bool
+
+	ShowBoxArt      *bool
+	SwapFaceButtons *bool
+	KidMode         *bool
+	CollectionView  *config.CollectionView
+	MuOSRomStorage  *config.RomStorage
 }
 
 type AdditionalDownloadsPatch struct {
@@ -94,6 +100,12 @@ func (p SettingsPatch) validate() error {
 	if p.DownloadSplashArt != nil && !slices.Contains(config.SplashArtKinds(), *p.DownloadSplashArt) {
 		return badSetting("unknown splash art kind %q", *p.DownloadSplashArt)
 	}
+	if p.CollectionView != nil && !slices.Contains(config.CollectionViews(), *p.CollectionView) {
+		return badSetting("unknown collection view %q", *p.CollectionView)
+	}
+	if p.MuOSRomStorage != nil && !slices.Contains(config.RomStorages(), *p.MuOSRomStorage) {
+		return badSetting("unknown rom storage %q", *p.MuOSRomStorage)
+	}
 	if err := p.AdditionalDownloads.validate(); err != nil {
 		return err
 	}
@@ -145,6 +157,11 @@ func (p SettingsPatch) apply(c *config.Config) {
 	setIf(&c.DownloadSplashArt, p.DownloadSplashArt)
 	p.AdditionalDownloads.apply(&c.AdditionalDownloads)
 	setIf(&c.GamelistOmitsRegion, p.GamelistOmitsRegion)
+	setIf(&c.ShowBoxArt, p.ShowBoxArt)
+	setIf(&c.SwapFaceButtons, p.SwapFaceButtons)
+	setIf(&c.KidMode, p.KidMode)
+	setIf(&c.CollectionView, p.CollectionView)
+	setIf(&c.MuOSRomStorage, p.MuOSRomStorage)
 }
 
 func (g *Grout) UpdateSettings(p SettingsPatch) (config.Config, error) {

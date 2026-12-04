@@ -16,3 +16,9 @@ func TestArtKindLists(t *testing.T) {
 		t.Fatalf("marquee = %v", got)
 	}
 }
+
+func TestRomStoragesOrder(t *testing.T) {
+	if got, want := RomStorages(), []RomStorage{RomStorageAuto, RomStorageSD1, RomStorageSD2, RomStorageUSB}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("rom storages = %v", got)
+	}
+}

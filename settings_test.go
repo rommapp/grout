@@ -284,3 +284,48 @@ func TestUpdateSettingsGamelistOmitsRegion(t *testing.T) {
 		t.Fatal("unrelated patch reset the setting")
 	}
 }
+
+func TestUpdateSettingsNewFieldsRoundTrip(t *testing.T) {
+	o := testOptions(t, t.TempDir())
+	g, err := Open(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := g.UpdateSettings(SettingsPatch{
+		ShowBoxArt:      ptr(true),
+		SwapFaceButtons: ptr(true),
+		KidMode:         ptr(true),
+		CollectionView:  ptr(config.CollectionViewUnified),
+		MuOSRomStorage:  ptr(config.RomStorageSD2),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(c config.Config) {
+		t.Helper()
+		if !c.ShowBoxArt || !c.SwapFaceButtons || !c.KidMode || c.CollectionView != config.CollectionViewUnified || c.MuOSRomStorage != config.RomStorageSD2 {
+			t.Fatalf("settings = %+v", c)
+		}
+	}
+	check(got)
+	if err := g.Close(); err != nil {
+		t.Fatal(err)
+	}
+	check(open(t, o).Settings())
+}
+
+func TestUpdateSettingsRejectsUnknownCollectionView(t *testing.T) {
+	g := openTest(t)
+	before := g.Settings()
+	_, err := g.UpdateSettings(SettingsPatch{CollectionView: ptr(config.CollectionView("grid"))})
+	wantCode(t, err, CodeBadRequest)
+	if after := g.Settings(); !reflect.DeepEqual(after, before) {
+		t.Fatalf("settings changed: %+v", after)
+	}
+}
+
+func TestUpdateSettingsRejectsUnknownRomStorage(t *testing.T) {
+	g := openTest(t)
+	_, err := g.UpdateSettings(SettingsPatch{MuOSRomStorage: ptr(config.RomStorage("nvme"))})
+	wantCode(t, err, CodeBadRequest)
+}
