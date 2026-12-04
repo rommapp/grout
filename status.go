@@ -60,9 +60,8 @@ func (g *Grout) SetHost(h config.Host) error {
 		return err
 	}
 	defer end()
-	u, err := url.Parse(h.RootURI)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return newError(CodeBadRequest, fmt.Errorf("host url %q must be an http or https url", h.RootURI))
+	if err := validateHostURL(h); err != nil {
+		return err
 	}
 	h.TokenExpiresAt = auth.NormalizeExpiry(h.TokenExpiresAt)
 	moved := false
@@ -84,6 +83,75 @@ func (g *Grout) SetHost(h config.Host) error {
 		g.clearCovers()
 	}
 	return err
+}
+
+func validateHostURL(h config.Host) error {
+	u, err := url.Parse(h.RootURI)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return newError(CodeBadRequest, fmt.Errorf("host url %q must be an http or https url", h.RootURI))
+	}
+	return nil
+}
+
+type HostCheck struct {
+	SignInAccepted bool
+	ServerVersion  string
+}
+
+func (g *Grout) CheckHost(ctx context.Context, h config.Host) (HostCheck, error) {
+	ctx, end, err := g.begin(ctx)
+	if err != nil {
+		return HostCheck{}, err
+	}
+	defer end()
+	if err := validateHostURL(h); err != nil {
+		return HostCheck{}, err
+	}
+	cfg, _ := g.settings()
+	if len(cfg.Hosts) > 0 {
+		h = mergeHost(cfg.Hosts[0], h, false)
+	}
+	client := hostClient(cfg, h)
+	hb, err := client.Heartbeat(ctx)
+	if err != nil {
+		return HostCheck{}, classify(ctx, err, CodeServerUnreachable)
+	}
+	res := HostCheck{ServerVersion: hb.System.Version}
+	if err := hb.RequireSnapshots(); err != nil {
+		return res, newError(CodeServerTooOld, err)
+	}
+	if h.Token == "" {
+		return res, nil
+	}
+	_, err = client.Me(ctx)
+	switch {
+	case err == nil:
+		res.SignInAccepted = true
+	case romm.IsUnauthorized(err) && ctx.Err() == nil:
+	default:
+		return res, classify(ctx, err, CodeServerUnreachable)
+	}
+	return res, nil
+}
+
+func (g *Grout) MoveHost(h config.Host) error {
+	_, end, err := g.begin(context.Background())
+	if err != nil {
+		return err
+	}
+	defer end()
+	if err := validateHostURL(h); err != nil {
+		return err
+	}
+	h.TokenExpiresAt = auth.NormalizeExpiry(h.TokenExpiresAt)
+	return g.update(func(c *config.Config) error {
+		if len(c.Hosts) == 0 {
+			c.Hosts = []config.Host{h}
+		} else {
+			c.Hosts[0] = mergeHost(c.Hosts[0], h, false)
+		}
+		return nil
+	})
 }
 
 func mergeHost(old, h config.Host, moved bool) config.Host {

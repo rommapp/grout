@@ -2,9 +2,12 @@ package grout
 
 import (
 	"context"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/rommapp/grout/core/config"
+	"github.com/rommapp/grout/core/romm"
 	"github.com/rommapp/grout/test/fakeromm"
 )
 
@@ -161,4 +164,118 @@ func TestSetHostNewURLWithNewTokenKeepsIt(t *testing.T) {
 	if got := g.Settings().Hosts[0]; got != next {
 		t.Fatalf("host = %+v, want %+v", got, next)
 	}
+}
+
+func altURL(u string) string {
+	if strings.Contains(u, "127.0.0.1") {
+		return strings.Replace(u, "127.0.0.1", "localhost", 1)
+	}
+	return strings.Replace(u, "localhost", "127.0.0.1", 1)
+}
+
+func TestCheckHostAcceptsSignIn(t *testing.T) {
+	srv := gbaServer(t)
+	srv.SetHeartbeat("5.1.0", true)
+	g := connected(t, srv)
+	before := g.Settings()
+	got, err := g.CheckHost(context.Background(), config.Host{RootURI: altURL(srv.URL())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.SignInAccepted || got.ServerVersion != "5.1.0" {
+		t.Fatalf("check = %+v", got)
+	}
+	if after := g.Settings(); after.Hosts[0] != before.Hosts[0] {
+		t.Fatalf("host = %+v, want %+v", after.Hosts[0], before.Hosts[0])
+	}
+}
+
+func TestCheckHostRejectedSignIn(t *testing.T) {
+	srv := gbaServer(t)
+	g := connected(t, srv)
+	srv.SetPathStatus("/api/users/me", http.StatusUnauthorized)
+	got, err := g.CheckHost(context.Background(), config.Host{RootURI: srv.URL()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SignInAccepted {
+		t.Fatalf("check = %+v", got)
+	}
+	if g.Settings().Hosts[0].Token != "t" {
+		t.Fatalf("host = %+v", g.Settings().Hosts[0])
+	}
+}
+
+func TestCheckHostForbidden(t *testing.T) {
+	srv := gbaServer(t)
+	g := connected(t, srv)
+	srv.SetPathStatus("/api/users/me", http.StatusForbidden)
+	_, err := g.CheckHost(context.Background(), config.Host{RootURI: srv.URL()})
+	wantCode(t, err, CodeForbidden)
+	if g.Settings().Hosts[0].Token != "t" {
+		t.Fatalf("host = %+v", g.Settings().Hosts[0])
+	}
+}
+
+func TestCheckHostUnreachable(t *testing.T) {
+	srv := gbaServer(t)
+	g := connected(t, srv)
+	dead := fakeromm.New(t)
+	url := dead.URL()
+	dead.Close()
+	_, err := g.CheckHost(context.Background(), config.Host{RootURI: url})
+	wantCode(t, err, CodeServerUnreachable)
+	if got := CauseOf(err); got != romm.CauseRefused {
+		t.Fatalf("cause = %q", got)
+	}
+}
+
+func TestCheckHostTooOld(t *testing.T) {
+	srv := gbaServer(t)
+	srv.SetHeartbeat("4.9.2", false)
+	g := connected(t, srv)
+	got, err := g.CheckHost(context.Background(), config.Host{RootURI: srv.URL()})
+	wantCode(t, err, CodeServerTooOld)
+	if got.ServerVersion != "4.9.2" {
+		t.Fatalf("check = %+v", got)
+	}
+}
+
+func TestCheckHostNoSignIn(t *testing.T) {
+	srv := gbaServer(t)
+	g := openTest(t)
+	got, err := g.CheckHost(context.Background(), config.Host{RootURI: srv.URL()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SignInAccepted {
+		t.Fatalf("check = %+v", got)
+	}
+	if n := len(srv.CallsTo("/api/users/me")); n != 0 {
+		t.Fatalf("me calls = %d", n)
+	}
+}
+
+func TestMoveHostKeepsSignIn(t *testing.T) {
+	g := openTest(t)
+	want := signedInHost("http://romm.local:8080")
+	if err := g.SetHost(want); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.MoveHost(config.Host{DisplayName: "home", RootURI: "http://romm.local:9090"}); err != nil {
+		t.Fatal(err)
+	}
+	want.RootURI = "http://romm.local:9090"
+	if got := g.Settings().Hosts[0]; got != want {
+		t.Fatalf("host = %+v, want %+v", got, want)
+	}
+}
+
+func TestMoveHostRejectsBadURL(t *testing.T) {
+	g := openTest(t)
+	if err := g.SetHost(signedInHost("http://romm.local")); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, g.MoveHost(config.Host{RootURI: "ftp://romm.local"}), CodeBadRequest)
+	wantCode(t, g.MoveHost(config.Host{RootURI: ""}), CodeBadRequest)
 }
