@@ -67,7 +67,5 @@ func (s *screens) settings(any) (any, error) {
 	return Outcome{Kind: OutcomeBack}, nil
 }
 
-func (s *screens) generalSettings(any) (any, error)     { return Outcome{Kind: OutcomeBack}, nil }
-func (s *screens) collectionsSettings(any) (any, error) { return Outcome{Kind: OutcomeBack}, nil }
-func (s *screens) tools(any) (any, error)               { return Outcome{Kind: OutcomeBack}, nil }
-func (s *screens) advanced(any) (any, error)            { return Outcome{Kind: OutcomeBack}, nil }
+func (s *screens) tools(any) (any, error)    { return Outcome{Kind: OutcomeBack}, nil }
+func (s *screens) advanced(any) (any, error) { return Outcome{Kind: OutcomeBack}, nil }
