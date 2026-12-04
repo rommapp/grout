@@ -5,8 +5,10 @@ import (
 	"testing"
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/router"
 	"github.com/rommapp/grout"
+	"github.com/rommapp/grout/core/config"
 )
 
 func TestLaunchOutcome(t *testing.T) {
@@ -245,4 +247,48 @@ func TestMappingFilterRoundTrip(t *testing.T) {
 	if got := mappingFilterFrom(mappingFilterItems(mappingFilter{})); got != (mappingFilter{Status: mappingStatusAll}) {
 		t.Errorf("zero = %+v", got)
 	}
+}
+
+func TestWithoutAutoPicks(t *testing.T) {
+	all := sampleChoices()
+	all[1].Selected = 1
+	mapped := map[string]config.DirectoryMapping{"gba": {RelativePath: "GBA"}}
+	got := withoutAutoPicks(all, mapped)
+	if got[0].Selected != 1 {
+		t.Errorf("mapped gba selected = %d, want 1", got[0].Selected)
+	}
+	if got[1].Selected != 0 || got[1].Options[got[1].Selected].Kind != grout.MappingSkip {
+		t.Errorf("unmapped snes selected = %d, want skip", got[1].Selected)
+	}
+	if all[1].Selected != 1 {
+		t.Errorf("input mutated")
+	}
+}
+
+func TestMappingFooterFromSettings(t *testing.T) {
+	first := mappingFooter(false)
+	if len(first) != 4 || first[0].ButtonName != icons.LeftRight {
+		t.Errorf("first run footer = %+v", first)
+	}
+	got := mappingFooter(true)
+	if len(got) != 5 || got[0].ButtonName != "B" || got[0].HelpText != "Cancel" {
+		t.Fatalf("settings footer = %+v", got)
+	}
+	if !reflect.DeepEqual(got[1:], first) {
+		t.Errorf("settings footer tail = %+v, want %+v", got[1:], first)
+	}
+}
+
+func TestMappingFromSettingsRoutes(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	tbl.transition(ScreenPlatforms, Outcome{Kind: OutcomeOpenSettings}, stack)
+	step(t, tbl, stack, ScreenSettings, OutcomeOpenMappings, ScreenMapping)
+	step(t, tbl, stack, ScreenMapping, OutcomeBack, ScreenSettings)
+	tbl.transition(ScreenSettings, Outcome{Kind: OutcomeOpenMappings}, stack)
+	next, _ := tbl.transition(ScreenMapping, Outcome{Kind: OutcomeSignedOut}, stack)
+	if next != ScreenSplash || !stack.IsEmpty() {
+		t.Errorf("signed out next = %d len = %d", next, stack.Len())
+	}
+	step(t, tbl, router.NewStack(), ScreenMapping, OutcomeSaved, ScreenRefreshing)
+	step(t, tbl, router.NewStack(), ScreenMapping, OutcomeSkipped, ScreenPlatforms)
 }

@@ -146,9 +146,11 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeSignedOut: splash,
 		},
 		ScreenMapping: {
-			OutcomeSaved:   {next: ScreenRefreshing, clear: true},
-			OutcomeSkipped: platforms,
-			OutcomeQuit:    exit,
+			OutcomeSaved:     {next: ScreenRefreshing, clear: true},
+			OutcomeSkipped:   platforms,
+			OutcomeQuit:      exit,
+			OutcomeBack:      back,
+			OutcomeSignedOut: splash,
 		},
 	}
 }

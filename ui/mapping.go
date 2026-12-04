@@ -8,6 +8,9 @@ import (
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/rommapp/grout"
+	"github.com/rommapp/grout/core/config"
+	"github.com/rommapp/grout/core/library"
+	"go.uber.org/atomic"
 )
 
 type mappingStatus string
@@ -188,12 +191,33 @@ func mappingFilterFrom(items []gaba.ItemWithOptions) mappingFilter {
 	return f
 }
 
-func (s *screens) mapping(any) (any, error) {
+func withoutAutoPicks(all []grout.MappingChoice, mapped map[string]config.DirectoryMapping) []grout.MappingChoice {
+	out := make([]grout.MappingChoice, len(all))
+	copy(out, all)
+	for i := range out {
+		if _, ok := mapped[out[i].FSSlug]; ok {
+			continue
+		}
+		for j, o := range out[i].Options {
+			if o.Kind == grout.MappingSkip {
+				out[i].Selected = j
+				break
+			}
+		}
+	}
+	return out
+}
+
+func (s *screens) mapping(input any) (any, error) {
+	fromSettings := outcomeOf(input).Kind == OutcomeOpenMappings
 	var m grout.Mapping
 	for {
 		res := process(s.ctx, localizeWith("games_list_loading", "Loading {{.Name}}...", map[string]any{"Name": "RomM"}),
 			gaba.ProcessMessageOptions{ShowThemeBackground: true}, s.g.MappingChoices)
 		if !res.done {
+			if fromSettings && !s.stopped() {
+				return Outcome{Kind: OutcomeBack}, nil
+			}
 			return Outcome{Kind: OutcomeQuit}, nil
 		}
 		if res.err == nil {
@@ -202,6 +226,9 @@ func (s *screens) mapping(any) (any, error) {
 		}
 		if s.stopped() {
 			return nil, res.err
+		}
+		if fromSettings {
+			return s.settingsFailure(res.err), nil
 		}
 		kind, err := s.loadFailed(res.err, choice{label: localize("common_skip", "Skip"), kind: OutcomeSkipped})
 		if err != nil {
@@ -218,12 +245,71 @@ func (s *screens) mapping(any) (any, error) {
 		if err != nil && !errors.Is(err, gaba.ErrCancelled) {
 			return nil, err
 		}
+		if fromSettings {
+			return Outcome{Kind: OutcomeBack}, nil
+		}
 		return Outcome{Kind: OutcomeSkipped}, nil
 	}
-	return s.drawMapping(m.Platforms)
+	platforms := m.Platforms
+	if fromSettings {
+		platforms = withoutAutoPicks(platforms, s.g.Settings().DirectoryMappings)
+	}
+	return s.drawMapping(platforms, fromSettings)
 }
 
-func (s *screens) drawMapping(all []grout.MappingChoice) (any, error) {
+func (s *screens) settingsFailure(err error) Outcome {
+	if grout.CodeOf(err) == grout.CodeUnauthorized {
+		return Outcome{Kind: OutcomeSignedOut}
+	}
+	showMessage(flowErrorMessage(err, s.hostURL()))
+	return Outcome{Kind: OutcomeBack}
+}
+
+func (s *screens) saveAndRefresh(all []grout.MappingChoice) (Outcome, error) {
+	picks := mappingPicks(all)
+	s.pauseBackgroundRefresh()
+	saved := process(s.ctx, "", gaba.ProcessMessageOptions{ShowThemeBackground: true}, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, s.g.SaveMappings(ctx, picks)
+	})
+	switch {
+	case !saved.done:
+		return Outcome{Kind: OutcomeBack}, nil
+	case saved.err != nil:
+		if s.stopped() {
+			return Outcome{}, saved.err
+		}
+		return s.settingsFailure(saved.err), nil
+	}
+	progress := atomic.NewFloat64(0)
+	res := process(s.ctx, localize("cache_building", "Building cache..."), gaba.ProcessMessageOptions{
+		ShowThemeBackground: true,
+		ShowProgressBar:     true,
+		Progress:            progress,
+	}, func(ctx context.Context) (*grout.RefreshResult, error) {
+		return s.g.Refresh(ctx, grout.RefreshOptions{Scan: true}, func(p library.Progress) {
+			if f, ok := refreshProgress(p); ok {
+				progress.Store(f)
+			}
+		})
+	})
+	switch {
+	case !res.done:
+		return Outcome{Kind: OutcomeBack}, nil
+	case res.err != nil:
+		if s.stopped() {
+			return Outcome{}, res.err
+		}
+		logRefresh("mapping refresh", res.value, res.err)
+		if s.cancelledCall(res.err) {
+			return Outcome{Kind: OutcomeBack}, nil
+		}
+		return s.settingsFailure(res.err), nil
+	}
+	logRefresh("mapping refresh", res.value, nil)
+	return Outcome{Kind: OutcomeBack}, nil
+}
+
+func (s *screens) drawMapping(all []grout.MappingChoice, fromSettings bool) (any, error) {
 	filter := mappingFilter{Status: mappingStatusAll}
 	selected, start := 0, 0
 	for {
@@ -232,13 +318,16 @@ func (s *screens) drawMapping(all []grout.MappingChoice) (any, error) {
 		result, err := gaba.OptionsList(localize("platform_mapping_title", "Rom Directory Mapping"), gaba.OptionListSettings{
 			InitialSelectedIndex:  selected,
 			VisibleStartIndex:     start,
-			FooterHelpItems:       mappingFooter(),
-			DisableBackButton:     true,
+			FooterHelpItems:       mappingFooter(fromSettings),
+			DisableBackButton:     !fromSettings,
 			StatusBar:             s.statusBar(),
 			ListPickerButton:      icons.VirtualButtonA,
 			SecondaryActionButton: icons.VirtualButtonY,
 		}, items)
 		if err != nil {
+			if fromSettings && errors.Is(err, gaba.ErrCancelled) {
+				return Outcome{Kind: OutcomeBack}, nil
+			}
 			return nil, err
 		}
 		applyMappingItems(all, result.Items)
@@ -252,6 +341,9 @@ func (s *screens) drawMapping(all []grout.MappingChoice) (any, error) {
 			selected = mappingCursor(visibleMappings(all, filter), focused)
 			start = max(0, selected-(result.Selected-result.VisibleStartIndex))
 		case gaba.ListActionConfirmed:
+			if fromSettings {
+				return s.saveAndRefresh(all)
+			}
 			kind, leave, err := s.saveMappings(all)
 			if err != nil {
 				return nil, err
@@ -294,13 +386,17 @@ func (s *screens) saveMappings(all []grout.MappingChoice) (OutcomeKind, bool, er
 	}
 }
 
-func mappingFooter() []gaba.FooterHelpItem {
-	return []gaba.FooterHelpItem{
+func mappingFooter(fromSettings bool) []gaba.FooterHelpItem {
+	items := []gaba.FooterHelpItem{
 		footerCycle(),
 		footerSelect(),
 		footerItem("Y", "button_filters", "Filters"),
 		footerItem(icons.Start, "button_save", "Save"),
 	}
+	if fromSettings {
+		return append([]gaba.FooterHelpItem{footerCancel()}, items...)
+	}
+	return items
 }
 
 func (s *screens) mappingFilterMenu(current mappingFilter) mappingFilter {
