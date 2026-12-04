@@ -67,7 +67,7 @@ func (s *screens) runTool(key settingKey) OutcomeKind {
 	case settingKeyDownloadMissingArt:
 		return s.downloadMissingArt()
 	case settingKeyUpdateMetadata:
-		s.updateMetadata()
+		return s.updateMetadata()
 	}
 	return ""
 }
@@ -209,7 +209,7 @@ func (s *screens) downloadMissingArt() OutcomeKind {
 	if !ok {
 		return ""
 	}
-	picked, ok := s.pick(found, localize("button_start_download", "Start Download"))
+	picked, ok := s.pick(found, localize("button_download", "Download"))
 	if !ok {
 		return ""
 	}
@@ -256,14 +256,36 @@ func metadataResultMessage(t metadataTally) string {
 		map[string]any{"Updated": t.updated})
 }
 
-func (s *screens) updateMetadata() {
+var gamelistRefresh = (*grout.Grout).GamelistRefresh
+
+func refreshGamelists(ctx context.Context, g *grout.Grout, picked []pickedPlatform, progress func(float64)) (metadataTally, error) {
+	var t metadataTally
+	for i, p := range picked {
+		out, err := gamelistRefresh(g, ctx, p.platform.ID)
+		if err != nil {
+			if ctx.Err() != nil || grout.CodeOf(err) == grout.CodeUnauthorized {
+				return t, err
+			}
+			gaba.GetLogger().Error("metadata update failed", "platform", p.platform.Name, "error", err)
+			t.errored = true
+			t.failed += len(p.games)
+		} else {
+			t.updated += max(out.Games-len(out.Failed), 0)
+			t.failed += len(out.Failed)
+		}
+		progress(float64(i+1) / float64(len(picked)))
+	}
+	return t, nil
+}
+
+func (s *screens) updateMetadata() OutcomeKind {
 	found, ok := s.scanDownloaded()
 	if !ok {
-		return
+		return ""
 	}
-	picked, ok := s.pick(found, localize("button_start_update", "Start Update"))
+	picked, ok := s.pick(found, localize("button_update", "Update"))
 	if !ok {
-		return
+		return ""
 	}
 	s.pauseBackgroundRefresh()
 	progress := uatomic.NewFloat64(0)
@@ -272,32 +294,20 @@ func (s *screens) updateMetadata() {
 		ShowProgressBar:     true,
 		Progress:            progress,
 	}, func(ctx context.Context) (metadataTally, error) {
-		var t metadataTally
-		for i, p := range picked {
-			out, err := s.g.GamelistRefresh(ctx, p.platform.ID)
-			if err != nil {
-				if ctx.Err() != nil {
-					return t, err
-				}
-				gaba.GetLogger().Error("metadata update failed", "platform", p.platform.Name, "error", err)
-				t.errored = true
-				t.failed += len(p.games)
-			} else {
-				t.updated += max(out.Games-len(out.Failed), 0)
-				t.failed += len(out.Failed)
-			}
-			progress.Store(float64(i+1) / float64(len(picked)))
-		}
-		return t, nil
+		return refreshGamelists(ctx, s.g, picked, progress.Store)
 	})
 	if !res.done || s.stopped() {
-		return
+		return ""
+	}
+	if grout.CodeOf(res.err) == grout.CodeUnauthorized {
+		return OutcomeSignedOut
 	}
 	if res.err != nil {
 		gaba.GetLogger().Error("metadata update failed", "error", res.err)
 		showMessage(loadErrorMessage(res.err, s.hostURL()))
-		return
+		return ""
 	}
 	gaba.GetLogger().Info("metadata update complete", "updated", res.value.updated, "failed", res.value.failed)
 	showMessage(metadataResultMessage(res.value))
+	return ""
 }

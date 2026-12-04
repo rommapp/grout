@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"context"
 	"errors"
+	"slices"
 	"sync/atomic"
 	"testing"
 
@@ -9,7 +11,63 @@ import (
 	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/fetch"
 	"github.com/rommapp/grout/core/firmware"
+	"github.com/rommapp/grout/core/gamelist"
+	"github.com/rommapp/grout/core/library"
 )
+
+func stubGamelistRefresh(t *testing.T, fn func(int) (grout.GamelistRefreshResult, error)) *[]int {
+	t.Helper()
+	var calls []int
+	previous := gamelistRefresh
+	gamelistRefresh = func(_ *grout.Grout, _ context.Context, id int) (grout.GamelistRefreshResult, error) {
+		calls = append(calls, id)
+		return fn(id)
+	}
+	t.Cleanup(func() { gamelistRefresh = previous })
+	return &calls
+}
+
+func TestRefreshGamelistsStopsOnUnauthorized(t *testing.T) {
+	calls := stubGamelistRefresh(t, func(id int) (grout.GamelistRefreshResult, error) {
+		if id == 2 {
+			return grout.GamelistRefreshResult{}, &grout.Error{Code: grout.CodeUnauthorized, Err: errors.New("401")}
+		}
+		return grout.GamelistRefreshResult{Games: 3}, nil
+	})
+	picked := []pickedPlatform{{platform: library.Platform{ID: 1}}, {platform: library.Platform{ID: 2}}, {platform: library.Platform{ID: 3}}}
+	_, err := refreshGamelists(context.Background(), nil, picked, func(float64) {})
+	if grout.CodeOf(err) != grout.CodeUnauthorized {
+		t.Errorf("err = %v, want unauthorized", err)
+	}
+	if !slices.Equal(*calls, []int{1, 2}) {
+		t.Errorf("calls = %v, want [1 2]", *calls)
+	}
+}
+
+func TestRefreshGamelistsCarriesOnPastOtherErrors(t *testing.T) {
+	stubGamelistRefresh(t, func(id int) (grout.GamelistRefreshResult, error) {
+		if id == 2 {
+			return grout.GamelistRefreshResult{}, &grout.Error{Code: grout.CodeForbidden, Err: errors.New("403")}
+		}
+		return grout.GamelistRefreshResult{Games: 3, Result: gamelist.Result{Failed: []gamelist.Failure{{GameID: 9}}}}, nil
+	})
+	picked := []pickedPlatform{
+		{platform: library.Platform{ID: 1}},
+		{platform: library.Platform{ID: 2}, games: make([]library.Game, 4)},
+		{platform: library.Platform{ID: 3}},
+	}
+	var last float64
+	got, err := refreshGamelists(context.Background(), nil, picked, func(f float64) { last = f })
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if want := (metadataTally{updated: 4, failed: 6, errored: true}); got != want {
+		t.Errorf("tally = %+v, want %+v", got, want)
+	}
+	if last != 1 {
+		t.Errorf("progress = %v", last)
+	}
+}
 
 func TestToolsRows(t *testing.T) {
 	cases := []struct {
