@@ -9,6 +9,7 @@ import (
 	"github.com/rommapp/grout/core/library"
 )
 
+var showList = gaba.List
 var coverPaths = (*grout.Grout).CoverPaths
 var fetchCovers = (*grout.Grout).FetchCovers
 

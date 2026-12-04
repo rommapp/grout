@@ -61,7 +61,8 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 	}
 	cursor.apply(&options)
 
-	sel, err := gaba.List(options)
+	sel, err := showList(options)
+	s.covers.stop()
 	if errors.Is(err, gaba.ErrCancelled) {
 		if q, ok := clearLast(in.Query, hideByDefault(cfg)); ok {
 			return Outcome{Kind: OutcomeRetry, Query: q, Title: in.Title}, nil

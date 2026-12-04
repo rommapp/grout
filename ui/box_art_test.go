@@ -113,6 +113,42 @@ func TestCoverFetchStopsWhenListCloses(t *testing.T) {
 	c.stop()
 }
 
+func TestCoverFetchStopsBeforeDownloads(t *testing.T) {
+	s := testScreens(t)
+	on, kind := true, config.ArtKindBox2D
+	if _, err := s.g.UpdateSettings(grout.SettingsPatch{ShowBoxArt: &on, ArtKind: &kind}); err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{})
+	var returned atomic.Bool
+	stubCovers(t,
+		func(ids []int) (map[int]string, error) { return map[int]string{}, nil },
+		func(ctx context.Context, ids []int) (grout.CoverSyncResult, error) {
+			close(started)
+			<-ctx.Done()
+			returned.Store(true)
+			return grout.CoverSyncResult{}, ctx.Err()
+		})
+	previousList := showList
+	showList = func(o gaba.ListOptions) (*gaba.ListResult, error) {
+		<-started
+		return &gaba.ListResult{Items: o.Items, Selected: []int{0, 1}, Action: gaba.ListActionSelected}, nil
+	}
+	t.Cleanup(func() { showList = previousList })
+	previousFailures := showFailures
+	showFailures = func(string) {}
+	t.Cleanup(func() { showFailures = previousFailures })
+	var stoppedAtDownload atomic.Bool
+	stubDownloadManager(t, nil, func() { stoppedAtDownload.Store(returned.Load()) })
+	games, _ := boxArtGames()
+	if _, err := s.drawGames(Outcome{}, games); err != nil {
+		t.Fatal(err)
+	}
+	if !stoppedAtDownload.Load() {
+		t.Error("the cover fetch was still running when the downloads started")
+	}
+}
+
 func TestCoverFetchSkippedWithoutArt(t *testing.T) {
 	var calls, fetched atomic.Int32
 	stubCovers(t,
