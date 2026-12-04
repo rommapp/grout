@@ -32,6 +32,103 @@ func TestEntryText(t *testing.T) {
 	}
 }
 
+func TestUnifiedText(t *testing.T) {
+	slugs := map[int]string{3: "gba", 5: "snes"}
+	mark := config.DownloadedGamesModeMark
+	cases := []struct {
+		game library.Game
+		want string
+	}{
+		{library.Game{PlatformID: 3, Name: "Metroid", Kind: library.KindSingle}, "[gba] Metroid"},
+		{library.Game{PlatformID: 3, Name: "Metroid", Kind: library.KindSingle, State: library.Downloaded}, "[gba] " + icons.Download + " Metroid"},
+		{library.Game{PlatformID: 5, Name: "FF6", Kind: library.KindNested}, "[snes] " + multipleFilesIcon + " FF6"},
+		{library.Game{PlatformID: 9, Name: "Lost", Kind: library.KindSingle}, "Lost"},
+	}
+	for _, c := range cases {
+		if got := unifiedText(c.game, slugs, mark); got != c.want {
+			t.Errorf("unifiedText(%+v) = %q, want %q", c.game, got, c.want)
+		}
+	}
+}
+
+func TestClearLastUnified(t *testing.T) {
+	key := library.CollectionKey{RemoteID: "5"}
+	genre := map[library.Dim][]string{library.DimGenre: {"RPG"}}
+	q := library.Query{Collection: &key, PlatformID: 3, Search: "zel", Filters: genre, HideDownloaded: true}
+	want := []library.Query{
+		{Collection: &key, PlatformID: 3, Filters: genre, HideDownloaded: true},
+		{Collection: &key},
+	}
+	for i, w := range want {
+		var ok bool
+		q, ok = clearLast(q, false, true)
+		if !ok || !reflect.DeepEqual(q, w) {
+			t.Fatalf("press %d: clearLast = %+v, %v, want %+v", i+1, q, ok, w)
+		}
+	}
+	if _, ok := clearLast(q, false, true); ok {
+		t.Error("third press cleared something, want leave")
+	}
+	if got, ok := clearLast(library.Query{Collection: &key, PlatformID: 3}, false, true); !ok || got.PlatformID != 0 {
+		t.Errorf("platform only: clearLast = %+v, %v", got, ok)
+	}
+	plain := library.Query{Collection: &key, PlatformID: 3, Filters: genre}
+	got, ok := clearLast(plain, false, false)
+	if !ok || got.PlatformID != 3 {
+		t.Errorf("non-unified filters: clearLast = %+v, %v", got, ok)
+	}
+	if got, ok = clearLast(got, false, false); ok || got.PlatformID != 3 {
+		t.Errorf("non-unified leave: clearLast = %+v, %v", got, ok)
+	}
+}
+
+func TestUnifiedNoBios(t *testing.T) {
+	key := library.CollectionKey{RemoteID: "5"}
+	q := library.Query{Collection: &key}
+	if showBios(q, library.Platform{ID: 0, FirmwareCount: 3}) {
+		t.Error("showBios = true for a unified query")
+	}
+	s := testScreens(t)
+	if s.biosShown(q) {
+		t.Error("biosShown = true for a unified query")
+	}
+}
+
+func TestUnifiedListKeepsFlag(t *testing.T) {
+	s := testScreens(t)
+	key := library.CollectionKey{RemoteID: "5"}
+	in := Outcome{Kind: OutcomeOpenPlatform, Query: library.Query{Collection: &key, PlatformID: 3}, Title: "Favourites", Unified: true}
+	games := []library.Game{{ID: 1, PlatformID: 3, Name: "Metroid"}}
+	actions := []struct {
+		action gaba.ListAction
+		want   OutcomeKind
+	}{
+		{gaba.ListActionTriggered, OutcomeSearch},
+		{gaba.ListActionSecondaryTriggered, OutcomeFilters},
+		{gaba.ListActionSelected, OutcomeOpenGame},
+	}
+	for _, a := range actions {
+		stubShowList(t, func(o gaba.ListOptions) (*gaba.ListResult, error) {
+			return &gaba.ListResult{Items: o.Items, Selected: []int{0}, Action: a.action}, nil
+		})
+		out, err := s.drawGames(in, games)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := outcomeOf(out); got.Kind != a.want || !got.Unified || got.Title != "Favourites" {
+			t.Errorf("%v: outcome = %+v", a.action, got)
+		}
+	}
+	stubShowList(t, func(gaba.ListOptions) (*gaba.ListResult, error) { return nil, gaba.ErrCancelled })
+	out, err := s.drawGames(in, games)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := outcomeOf(out); got.Kind != OutcomeRetry || !got.Unified || got.Query.PlatformID != 0 {
+		t.Errorf("back: outcome = %+v", got)
+	}
+}
+
 func TestEntryTextMarksOnlyInMarkMode(t *testing.T) {
 	done := library.Game{Name: "Doom", Kind: library.KindSingle, State: library.Downloaded}
 	nested := library.Game{Name: "FF7", Kind: library.KindNested, State: library.Downloaded}
@@ -117,7 +214,7 @@ func TestClearLast(t *testing.T) {
 			library.Query{PlatformID: 4, HideDownloaded: true}, true},
 	}
 	for _, c := range cases {
-		got, ok := clearLast(c.in, c.hideDefault)
+		got, ok := clearLast(c.in, c.hideDefault, false)
 		if ok != c.ok || !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: clearLast = %+v, %v, want %+v, %v", c.name, got, ok, c.want, c.ok)
 		}

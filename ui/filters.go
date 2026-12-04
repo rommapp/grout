@@ -2,13 +2,19 @@ package ui
 
 import (
 	"errors"
+	"slices"
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/library"
 )
 
 type downloadedRow struct{}
+
+type platformRow struct{}
+
+var filterPlatforms = (*grout.Grout).CollectionPlatforms
 
 func filterDims() []library.Dim {
 	return []library.Dim{
@@ -51,7 +57,7 @@ func (s *screens) filters(input any) (any, error) {
 	var items []gaba.ItemWithOptions
 	for {
 		var err error
-		items, err = s.filterItems(in.Query)
+		items, err = s.filterItems(in.Query, in.Unified)
 		if err == nil {
 			break
 		}
@@ -87,23 +93,30 @@ func (s *screens) filters(input any) (any, error) {
 	if result.Action != gaba.ListActionConfirmed {
 		return cancelled, nil
 	}
-	q := chosenQuery(in.Query, chosenValues(result.Items), hideChosen(result.Items))
-	return Outcome{Kind: OutcomeApplied, Query: q, Title: in.Title}, nil
+	q := appliedQuery(in.Query, result.Items, hideChosen(result.Items))
+	return Outcome{Kind: OutcomeApplied, Query: q, Title: in.Title, Unified: in.Unified}, nil
 }
 
 func leaveFilters(in Outcome) Outcome {
-	return Outcome{Kind: OutcomeCancelled, Query: in.Query, Title: in.Title, GameID: in.GameID}
+	return Outcome{Kind: OutcomeCancelled, Query: in.Query, Title: in.Title, GameID: in.GameID, Unified: in.Unified}
 }
 
 func cancelFilters(in Outcome, hideDefault bool) Outcome {
-	q := in.Query
-	q.Filters = nil
-	q.HideDownloaded = hideDefault
-	return Outcome{Kind: OutcomeCancelled, Query: q, Title: in.Title, GameID: in.GameID}
+	q := resetFilters(in.Query, hideDefault, in.Unified)
+	return Outcome{Kind: OutcomeCancelled, Query: q, Title: in.Title, GameID: in.GameID, Unified: in.Unified}
 }
 
-func (s *screens) filterItems(q library.Query) ([]gaba.ItemWithOptions, error) {
+func (s *screens) filterItems(q library.Query, unified bool) ([]gaba.ItemWithOptions, error) {
 	items := []gaba.ItemWithOptions{downloadedItem(q.HideDownloaded)}
+	if unified && q.Collection != nil {
+		platforms, err := filterPlatforms(s.g, s.ctx, *q.Collection)
+		if err != nil {
+			return nil, err
+		}
+		if len(platforms) > 0 {
+			items = append(items, platformItem(platforms, q.PlatformID))
+		}
+	}
 	for _, d := range filterDims() {
 		options, err := s.filterOptions(q, d)
 		if err != nil {
@@ -134,20 +147,37 @@ func (s *screens) filterOptions(q library.Query, d library.Dim) ([]gaba.Option, 
 	return options, nil
 }
 
+func platformItem(platforms []library.Platform, chosen int) gaba.ItemWithOptions {
+	options := make([]gaba.Option, 0, len(platforms)+1)
+	options = append(options, gaba.Option{DisplayName: localize("filter_all", "All"), Value: 0})
+	for _, p := range platforms {
+		options = append(options, gaba.Option{DisplayName: p.Name, Value: p.ID})
+	}
+	return gaba.ItemWithOptions{
+		Item:           gaba.MenuItem{Text: localize("filter_platform", "Platform"), Metadata: platformRow{}},
+		Options:        options,
+		SelectedOption: optionIndex(options, chosen),
+	}
+}
+
 func (s *screens) wireNarrowing(base library.Query, items []gaba.ItemWithOptions) {
 	var rows []int
+	platform := -1
 	for i, item := range items {
-		if _, ok := item.Item.Metadata.(library.Dim); ok {
+		switch item.Item.Metadata.(type) {
+		case library.Dim:
 			rows = append(rows, i)
+		case platformRow:
+			platform = i
 		}
 	}
-	if len(rows) <= 1 {
+	if len(rows) == 0 || (len(rows) == 1 && platform < 0) {
 		return
 	}
 	var callbackFor func(int) func(any)
 	callbackFor = func(changed int) func(any) {
 		return func(any) {
-			q := chosenQuery(base, chosenValues(items), false)
+			q := appliedQuery(base, items, false)
 			for _, i := range rows {
 				if i == changed {
 					continue
@@ -162,11 +192,15 @@ func (s *screens) wireNarrowing(base library.Query, items []gaba.ItemWithOptions
 					options[j].OnUpdate = callbackFor(i)
 				}
 				keepSelection(&items[i], options)
-				q = chosenQuery(base, chosenValues(items), false)
+				q = appliedQuery(base, items, false)
 			}
 		}
 	}
-	for _, i := range rows {
+	triggers := slices.Clone(rows)
+	if platform >= 0 {
+		triggers = append(triggers, platform)
+	}
+	for _, i := range triggers {
 		callback := callbackFor(i)
 		for j := range items[i].Options {
 			items[i].Options[j].OnUpdate = callback
@@ -232,6 +266,20 @@ func hideChosen(items []gaba.ItemWithOptions) bool {
 		return ok && !show
 	}
 	return false
+}
+
+func appliedQuery(base library.Query, items []gaba.ItemWithOptions, hide bool) library.Query {
+	q := chosenQuery(base, chosenValues(items), hide)
+	for _, item := range items {
+		if _, ok := item.Item.Metadata.(platformRow); !ok {
+			continue
+		}
+		q.PlatformID = 0
+		if item.SelectedOption >= 0 && item.SelectedOption < len(item.Options) {
+			q.PlatformID, _ = item.Options[item.SelectedOption].Value.(int)
+		}
+	}
+	return q
 }
 
 func chosenQuery(base library.Query, values map[library.Dim]string, hide bool) library.Query {

@@ -77,6 +77,7 @@ func TestRoutes(t *testing.T) {
 		{ScreenSettings, OutcomeOpenInfo, ScreenInfo},
 		{ScreenCollections, OutcomeOpenCollection, ScreenCollectionPlatforms},
 		{ScreenCollections, OutcomeBack, exit},
+		{ScreenCollections, OutcomeOpenPlatform, ScreenGames},
 		{ScreenCollectionPlatforms, OutcomeOpenPlatform, ScreenGames},
 		{ScreenCollectionPlatforms, OutcomeBack, exit},
 		{ScreenGames, OutcomeOpenGame, ScreenDetails},
@@ -485,6 +486,27 @@ func TestGamesRoutes(t *testing.T) {
 	if next != ScreenSplash || !stack.IsEmpty() {
 		t.Errorf("signed out next = %d len = %d", next, stack.Len())
 	}
+}
+
+func TestUnifiedRoutesBackToCollections(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenCollections, ScreenCollections)
+	key := library.CollectionKey{RemoteID: "9"}
+	open := Outcome{Kind: OutcomeOpenPlatform, Query: library.Query{Collection: &key}, Title: "Favourites", Unified: true}
+	next, in := tbl.transition(ScreenCollections, open, stack)
+	if next != ScreenGames || !outcomeOf(in).Unified {
+		t.Fatalf("open next = %d input = %+v", next, outcomeOf(in))
+	}
+	next, in = tbl.transition(ScreenGames, Outcome{Kind: OutcomeSearch, Query: open.Query, Title: "Favourites", Unified: true}, stack)
+	if next != ScreenSearch || !outcomeOf(in).Unified {
+		t.Fatalf("search next = %d input = %+v", next, outcomeOf(in))
+	}
+	next, in = tbl.transition(ScreenSearch, Outcome{Kind: OutcomeApplied, Query: open.Query, Title: "Favourites", Unified: true}, stack)
+	if next != ScreenGames || !outcomeOf(in).Unified {
+		t.Fatalf("applied next = %d input = %+v", next, outcomeOf(in))
+	}
+	step(t, tbl, stack, ScreenGames, OutcomeBack, ScreenCollections)
+	step(t, tbl, stack, ScreenCollections, OutcomeBack, ScreenPlatforms)
 }
 
 func TestToolsRoutes(t *testing.T) {

@@ -36,23 +36,29 @@ func TestFormatters(t *testing.T) {
 	if got := fileSize(512); got != "512 B" {
 		t.Errorf("small fileSize = %q", got)
 	}
-	if got := listTitle("SNES", library.Query{Search: "x", Filters: map[library.Dim][]string{library.DimGenre: {"RPG"}}}, false); got != `[Search: "x"] SNES` {
+	if got := listTitle("SNES", library.Query{Search: "x", Filters: map[library.Dim][]string{library.DimGenre: {"RPG"}}}, false, false); got != `[Search: "x"] SNES` {
 		t.Errorf("search title = %q", got)
 	}
 	filtered := library.Query{Filters: map[library.Dim][]string{library.DimGenre: {"RPG"}}}
-	if got := listTitle("SNES", filtered, false); got != "[Filtered] SNES" {
+	if got := listTitle("SNES", filtered, false, false); got != "[Filtered] SNES" {
 		t.Errorf("filter title = %q", got)
 	}
-	if got := listTitle("SNES", library.Query{}, false); got != "SNES" {
+	if got := listTitle("SNES", library.Query{}, false, false); got != "SNES" {
 		t.Errorf("plain title = %q", got)
 	}
-	if got := listTitle("SNES", library.Query{HideDownloaded: true}, false); got != "[Filtered] SNES" {
+	if got := listTitle("SNES", library.Query{HideDownloaded: true}, false, false); got != "[Filtered] SNES" {
 		t.Errorf("hidden over a shown default title = %q", got)
 	}
-	if got := listTitle("SNES", library.Query{HideDownloaded: true}, true); got != "SNES" {
+	if got := listTitle("SNES", library.Query{HideDownloaded: true}, true, false); got != "SNES" {
 		t.Errorf("hidden default title = %q", got)
 	}
-	if got := listTitle("SNES", library.Query{}, true); got != "[Filtered] SNES" {
+	if got := listTitle("SNES", library.Query{}, true, false); got != "[Filtered] SNES" {
 		t.Errorf("shown over a hidden default title = %q", got)
+	}
+	if got := listTitle("Favourites", library.Query{PlatformID: 3}, false, true); got != "[Filtered] Favourites" {
+		t.Errorf("unified platform title = %q", got)
+	}
+	if got := listTitle("SNES", library.Query{PlatformID: 3}, false, false); got != "SNES" {
+		t.Errorf("platform list title = %q", got)
 	}
 }

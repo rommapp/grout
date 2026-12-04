@@ -106,6 +106,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 		},
 		ScreenCollections: {
 			OutcomeOpenCollection: to(ScreenCollectionPlatforms),
+			OutcomeOpenPlatform:   to(ScreenGames),
 			OutcomeBack:           back,
 		},
 		ScreenCollectionPlatforms: {

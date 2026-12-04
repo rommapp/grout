@@ -21,7 +21,7 @@ type row struct {
 
 func (s *screens) details(input any) (any, error) {
 	in := outcomeOf(input)
-	back := Outcome{Kind: OutcomeBack, Query: in.Query, GameID: in.GameID, Title: in.Title}
+	back := Outcome{Kind: OutcomeBack, Query: in.Query, GameID: in.GameID, Title: in.Title, Unified: in.Unified}
 	var d library.GameDetail
 	for {
 		var err error
@@ -79,7 +79,7 @@ func (s *screens) details(input any) (any, error) {
 		}
 		switch res.Action {
 		case gaba.DetailActionTriggered:
-			return Outcome{Kind: OutcomeOptions, Query: in.Query, Title: in.Title, GameID: in.GameID}, nil
+			return Outcome{Kind: OutcomeOptions, Query: in.Query, Title: in.Title, GameID: in.GameID, Unified: in.Unified}, nil
 		case gaba.DetailActionConfirmed:
 			return s.downloadGame(d, pickedFile(res.DropdownSelections), back), nil
 		}

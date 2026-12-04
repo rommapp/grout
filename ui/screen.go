@@ -106,6 +106,7 @@ type Outcome struct {
 	Query      library.Query
 	GameID     int
 	Title      string
+	Unified    bool
 }
 
 func outcomeOf(input any) Outcome {

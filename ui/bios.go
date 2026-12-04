@@ -14,7 +14,7 @@ import (
 
 func (s *screens) bios(input any) (any, error) {
 	in := outcomeOf(input)
-	back := Outcome{Kind: OutcomeBack, Query: in.Query, Title: in.Title, GameID: in.GameID}
+	back := Outcome{Kind: OutcomeBack, Query: in.Query, Title: in.Title, GameID: in.GameID, Unified: in.Unified}
 	res := process(s.ctx, localizeWith("games_list_loading", "Loading {{.Name}}...", map[string]any{"Name": localize("button_bios", "BIOS")}),
 		gaba.ProcessMessageOptions{ShowThemeBackground: true},
 		func(ctx context.Context) ([]fetch.BiosFile, error) {

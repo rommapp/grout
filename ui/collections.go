@@ -8,6 +8,7 @@ import (
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	buttons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/library"
 )
 
@@ -75,7 +76,7 @@ func (s *screens) drawCollections(rows []library.CollectionRow) (any, bool, erro
 	options.StatusBar = s.statusBar()
 	s.collections.cursor.apply(&options)
 
-	sel, err := gaba.List(options)
+	sel, err := showList(options)
 	if errors.Is(err, gaba.ErrCancelled) {
 		if s.collections.search != "" {
 			s.collections = collectionsView{}
@@ -103,6 +104,10 @@ func (s *screens) drawCollections(rows []library.CollectionRow) (any, bool, erro
 		s.collections.cursor = cursorOf(sel)
 		row, _ := sel.Items[sel.Selected[0]].Metadata.(library.CollectionRow)
 		key := row.Key
+		cfg := s.g.Settings()
+		if cfg.CollectionView == config.CollectionViewUnified {
+			return Outcome{Kind: OutcomeOpenPlatform, Query: startQuery(cfg, 0, &key), Title: row.Name, Unified: true}, false, nil
+		}
 		s.collectionPlatformsCursor = listCursor{}
 		return Outcome{Kind: OutcomeOpenCollection, Query: library.Query{Collection: &key}, Title: row.Name}, false, nil
 	}

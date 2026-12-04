@@ -45,13 +45,21 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 		return afterEmpty(in, hideByDefault(cfg)), nil
 	}
 	mode := cfg.DownloadedGames
+	var slugs map[int]string
+	if in.Unified {
+		slugs = s.platformSlugs()
+	}
 	items := make([]gaba.MenuItem, len(games))
 	for i, g := range games {
-		items[i] = gaba.MenuItem{Text: entryText(g, mode), Metadata: g}
+		text := entryText(g, mode)
+		if in.Unified {
+			text = unifiedText(g, slugs, mode)
+		}
+		items[i] = gaba.MenuItem{Text: text, Metadata: g}
 	}
 	kid := s.kidMode.Load()
 	bios := !kid && s.menu.reachable && s.biosShown(in.Query)
-	options := gamesListOptions(kid, listTitle(in.Title, in.Query, hideByDefault(cfg)), items, bios, s.menu.name)
+	options := gamesListOptions(kid, listTitle(in.Title, in.Query, hideByDefault(cfg), in.Unified), items, bios, s.menu.name)
 	options.StatusBar = s.statusBar()
 	s.prepareBoxArt(cfg, games, items, &options)
 	defer s.covers.stop()
@@ -64,8 +72,8 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 	sel, err := showList(options)
 	s.covers.stop()
 	if errors.Is(err, gaba.ErrCancelled) {
-		if q, ok := clearLast(in.Query, hideByDefault(cfg)); ok {
-			return Outcome{Kind: OutcomeRetry, Query: q, Title: in.Title}, nil
+		if q, ok := clearLast(in.Query, hideByDefault(cfg), in.Unified); ok {
+			return Outcome{Kind: OutcomeRetry, Query: q, Title: in.Title, Unified: in.Unified}, nil
 		}
 		return Outcome{Kind: OutcomeBack}, nil
 	}
@@ -73,25 +81,49 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 		return nil, err
 	}
 	s.gamesPosition = sel.VisiblePosition
+	next := func(kind OutcomeKind, gameID int) Outcome {
+		return Outcome{Kind: kind, Query: in.Query, Title: in.Title, GameID: gameID, Unified: in.Unified}
+	}
 	switch sel.Action {
 	case gaba.ListActionTriggered:
-		return Outcome{Kind: OutcomeSearch, Query: in.Query, Title: in.Title, GameID: highlighted(sel)}, nil
+		return next(OutcomeSearch, highlighted(sel)), nil
 	case gaba.ListActionSecondaryTriggered:
-		return Outcome{Kind: OutcomeFilters, Query: in.Query, Title: in.Title, GameID: highlighted(sel)}, nil
+		return next(OutcomeFilters, highlighted(sel)), nil
 	case gaba.ListActionTertiaryTriggered:
-		return Outcome{Kind: OutcomeBios, Query: in.Query, Title: in.Title, GameID: highlighted(sel)}, nil
+		return next(OutcomeBios, highlighted(sel)), nil
 	case gaba.ListActionSelected:
 		picked := selectedGames(sel)
 		switch len(picked) {
 		case 0:
 			return Outcome{Kind: OutcomeBack}, nil
 		case 1:
-			return Outcome{Kind: OutcomeOpenGame, Query: in.Query, Title: in.Title, GameID: picked[0].ID}, nil
+			return next(OutcomeOpenGame, picked[0].ID), nil
 		}
 		s.gamesPosition = firstTickedPosition(sel)
-		return s.downloadGames(picked, Outcome{Kind: OutcomeRetry, Query: in.Query, Title: in.Title, GameID: picked[0].ID}), nil
+		return s.downloadGames(picked, next(OutcomeRetry, picked[0].ID)), nil
 	}
 	return Outcome{Kind: OutcomeBack}, nil
+}
+
+func (s *screens) platformSlugs() map[int]string {
+	platforms, err := s.g.Platforms(s.ctx, false)
+	if err != nil {
+		gaba.GetLogger().Error("unable to load the platform slugs", "error", err)
+		return nil
+	}
+	slugs := make(map[int]string, len(platforms))
+	for _, p := range platforms {
+		slugs[p.ID] = p.FSSlug
+	}
+	return slugs
+}
+
+func unifiedText(g library.Game, slugs map[int]string, mode config.DownloadedGamesMode) string {
+	text := entryText(g, mode)
+	if slug, ok := slugs[g.PlatformID]; ok && slug != "" {
+		return "[" + slug + "] " + text
+	}
+	return text
 }
 
 func gamesListOptions(kid bool, title string, items []gaba.MenuItem, bios bool, menuName string) gaba.ListOptions {
@@ -230,8 +262,8 @@ func selectedGames(sel *gaba.ListResult) []library.Game {
 }
 
 func afterEmpty(in Outcome, hideDefault bool) Outcome {
-	if q, ok := clearLast(in.Query, hideDefault); ok {
-		return Outcome{Kind: OutcomeRetry, Query: q, Title: in.Title}
+	if q, ok := clearLast(in.Query, hideDefault, in.Unified); ok {
+		return Outcome{Kind: OutcomeRetry, Query: q, Title: in.Title, Unified: in.Unified}
 	}
 	return Outcome{Kind: OutcomeBack}
 }
@@ -241,7 +273,7 @@ func emptyGamesMessage(in Outcome) string {
 		return localizeWith("games_list_no_results", `No results found for "{{.Query}}"`,
 			map[string]any{"Query": in.Query.Search})
 	}
-	if in.Query.HideDownloaded && len(in.Query.Filters) == 0 {
+	if in.Query.HideDownloaded && len(in.Query.Filters) == 0 && !(in.Unified && in.Query.PlatformID != 0) {
 		return localizeWith("games_list_all_downloaded", "Every game in {{.Name}} is downloaded",
 			map[string]any{"Name": in.Title})
 	}
@@ -268,17 +300,28 @@ func hideByDefault(cfg config.Config) bool {
 	return cfg.DownloadedGames == config.DownloadedGamesModeFilter
 }
 
-func clearLast(q library.Query, hideDefault bool) (library.Query, bool) {
+func clearLast(q library.Query, hideDefault, unified bool) (library.Query, bool) {
 	if q.Search != "" {
 		q.Search = ""
 		return q, true
 	}
-	if len(q.Filters) > 0 || q.HideDownloaded != hideDefault {
-		q.Filters = nil
-		q.HideDownloaded = hideDefault
-		return q, true
+	if narrowed(q, hideDefault, unified) {
+		return resetFilters(q, hideDefault, unified), true
 	}
 	return q, false
+}
+
+func narrowed(q library.Query, hideDefault, unified bool) bool {
+	return len(q.Filters) > 0 || q.HideDownloaded != hideDefault || (unified && q.PlatformID != 0)
+}
+
+func resetFilters(q library.Query, hideDefault, unified bool) library.Query {
+	q.Filters = nil
+	q.HideDownloaded = hideDefault
+	if unified {
+		q.PlatformID = 0
+	}
+	return q
 }
 
 func entryText(g library.Game, mode config.DownloadedGamesMode) string {

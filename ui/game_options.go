@@ -16,7 +16,7 @@ func gameOptionsFooter() []gaba.FooterHelpItem {
 
 func (s *screens) gameOptions(input any) (any, error) {
 	in := outcomeOf(input)
-	back := Outcome{Kind: OutcomeBack, Query: in.Query, Title: in.Title, GameID: in.GameID}
+	back := Outcome{Kind: OutcomeBack, Query: in.Query, Title: in.Title, GameID: in.GameID, Unified: in.Unified}
 	items := []gaba.ItemWithOptions{{
 		Item:    gaba.MenuItem{Text: localize("game_options_show_qr", "Show QR Code"), Selected: true},
 		Options: []gaba.Option{{Type: gaba.OptionTypeClickable}},
@@ -42,13 +42,13 @@ func (s *screens) gameOptions(input any) (any, error) {
 			showMessage(loadErrorMessage(err, s.hostURL()))
 			continue
 		}
-		return Outcome{Kind: OutcomeShowQR, Query: in.Query, Title: in.Title, GameID: in.GameID}, nil
+		return Outcome{Kind: OutcomeShowQR, Query: in.Query, Title: in.Title, GameID: in.GameID, Unified: in.Unified}, nil
 	}
 }
 
 func (s *screens) gameQR(input any) (any, error) {
 	in := outcomeOf(input)
-	back := Outcome{Kind: OutcomeBack, Query: in.Query, Title: in.Title, GameID: in.GameID}
+	back := Outcome{Kind: OutcomeBack, Query: in.Query, Title: in.Title, GameID: in.GameID, Unified: in.Unified}
 	page, err := s.g.GamePage(in.GameID)
 	if err != nil {
 		gaba.GetLogger().Error("unable to build the game page address", "game", in.GameID, "error", err)
