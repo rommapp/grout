@@ -166,7 +166,7 @@ func (g *Grout) PairStart(ctx context.Context, deviceName string) (PairPending, 
 		ClientDeviceIdentifier: clientDeviceID,
 		Name:                   deviceName,
 		Client:                 g.client.Name,
-		Platform:               g.fw.Def.ID,
+		Platform:               g.Firmware().Def.ID,
 		ClientVersion:          g.client.Version,
 		RequestedScopes:        romm.Scopes,
 	}, g.timing)
@@ -428,7 +428,7 @@ func (g *Grout) RegisterDevice(ctx context.Context, name string) (DeviceInfo, er
 	if id == "" {
 		ref, err := client.RegisterDevice(ctx, romm.DeviceRegistration{
 			Name:          name,
-			Platform:      g.fw.Def.ID,
+			Platform:      g.Firmware().Def.ID,
 			Client:        g.client.Name,
 			ClientVersion: g.client.Version,
 			SyncMode:      romm.SyncModeAPI,

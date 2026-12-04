@@ -43,7 +43,7 @@ func setDevice(t *testing.T, g *Grout, id string) {
 
 func (e *fetchEnv) savePath(t *testing.T, game int) string {
 	t.Helper()
-	real, err := e.w.Real(path.Join(e.g.fw.Saves, "GBA", fmt.Sprintf("game%d.srm", game)))
+	real, err := e.w.Real(path.Join(e.g.Firmware().Saves, "GBA", fmt.Sprintf("game%d.srm", game)))
 	if err != nil {
 		t.Fatal(err)
 	}

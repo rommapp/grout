@@ -104,3 +104,19 @@ func TestRomRootMockFixture(t *testing.T) {
 		}
 	}
 }
+
+func TestHasUnion(t *testing.T) {
+	h := mockHost(t)
+	mkdir(h, "/mnt/mmc/ROMS")
+	if HasUnion(h) {
+		t.Error("union reported without /mnt/union/ROMS")
+	}
+	put(h, "/mnt/union/ROMS", "not a dir")
+	if HasUnion(h) {
+		t.Error("union reported for a file at /mnt/union/ROMS")
+	}
+	mkdir(h, "/mnt/union/ROMS")
+	if !HasUnion(h) {
+		t.Error("union not reported with /mnt/union/ROMS")
+	}
+}

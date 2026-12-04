@@ -190,7 +190,7 @@ func TestFetchArtUpdatesGamelist(t *testing.T) {
 	if !reflect.DeepEqual(res.Gamelist.Written, []string{file}) || len(res.Gamelist.Failed) != 0 {
 		t.Fatalf("gamelist = %+v", res.Gamelist)
 	}
-	want := "<image>./images/" + e.g.fw.ArtFileName(firmware.ArtCover, "game1") + "</image>"
+	want := "<image>./images/" + e.g.Firmware().ArtFileName(firmware.ArtCover, "game1") + "</image>"
 	if body := string(e.read(t, file)); !strings.Contains(body, want) {
 		t.Fatalf("gamelist.xml = %s, want %s", body, want)
 	}
@@ -364,7 +364,7 @@ func TestOpenWritesLauncherEntryWhenAsked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	le, ok := g.fw.LauncherEntry()
+	le, ok := g.Firmware().LauncherEntry()
 	if !ok {
 		t.Fatal("knulli has no launcher entry")
 	}
@@ -424,7 +424,7 @@ func TestOpenLauncherEntryFailureDoesNotFailOpen(t *testing.T) {
 func TestOpenLauncherNotAsked(t *testing.T) {
 	h := rootedHost(t)
 	g := open(t, Options{DataDir: t.TempDir(), FirmwareID: "knulli", Host: h})
-	le, ok := g.fw.LauncherEntry()
+	le, ok := g.Firmware().LauncherEntry()
 	if !ok {
 		t.Fatal("knulli has no launcher entry")
 	}

@@ -2,6 +2,7 @@ package grout
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,6 +12,8 @@ import (
 	"time"
 
 	"github.com/rommapp/grout/core/config"
+	"github.com/rommapp/grout/core/firmware"
+	"github.com/rommapp/grout/core/firmware/host"
 	"github.com/rommapp/grout/core/romm"
 	"github.com/rommapp/grout/test/fakeromm"
 )
@@ -328,4 +331,116 @@ func TestUpdateSettingsRejectsUnknownRomStorage(t *testing.T) {
 	g := openTest(t)
 	_, err := g.UpdateSettings(SettingsPatch{MuOSRomStorage: ptr(config.RomStorage("nvme"))})
 	wantCode(t, err, CodeBadRequest)
+}
+
+func muOSOptions(t *testing.T, storage config.RomStorage) Options {
+	t.Helper()
+	root := t.TempDir()
+	for _, d := range []string{"mnt/mmc/ROMS", "mnt/sdcard/ROMS"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dataDir := t.TempDir()
+	cfg, _, err := config.Load(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MuOSRomStorage = storage
+	if err := config.Save(dataDir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	return Options{DataDir: dataDir, FirmwareID: "muos", Env: map[string]string{"GROUT_ROOT": root}}
+}
+
+func TestUpdateSettingsRomStorageMovesRomFolder(t *testing.T) {
+	g := open(t, muOSOptions(t, config.RomStorageSD1))
+	if got := g.Firmware().Roms; got != "/mnt/mmc/ROMS" {
+		t.Fatalf("roms = %s, want SD1", got)
+	}
+	got, err := g.UpdateSettings(SettingsPatch{MuOSRomStorage: ptr(config.RomStorageSD2)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.MuOSRomStorage != config.RomStorageSD2 {
+		t.Fatalf("saved = %q", got.MuOSRomStorage)
+	}
+	if got := g.Firmware().Roms; got != "/mnt/sdcard/ROMS" {
+		t.Fatalf("roms = %s, want SD2", got)
+	}
+	if got := g.Firmware().Overrides.MuOSRomStorage; got != string(config.RomStorageSD2) {
+		t.Fatalf("override = %q", got)
+	}
+}
+
+func TestUpdateSettingsRomStorageBusy(t *testing.T) {
+	ctx := context.Background()
+	srv := gbaServer(t)
+	g := connected(t, srv)
+	before := g.Settings()
+	fw := g.Firmware()
+	gt := block(t, srv)
+	done := refreshAsync(g, ctx)
+	<-gt.entered
+
+	_, err := g.UpdateSettings(SettingsPatch{MuOSRomStorage: ptr(config.RomStorageSD2)})
+	wantCode(t, err, CodeBusy)
+	if got := g.Settings().MuOSRomStorage; got != before.MuOSRomStorage {
+		t.Fatalf("rom storage saved while busy: %q", got)
+	}
+	if g.Firmware() != fw {
+		t.Fatal("firmware swapped while busy")
+	}
+	if _, err := g.UpdateSettings(SettingsPatch{KidMode: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+
+	gt.unblock()
+	if out := <-done; out.err != nil {
+		t.Fatal(out.err)
+	}
+	if _, err := g.UpdateSettings(SettingsPatch{MuOSRomStorage: ptr(config.RomStorageSD2)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.Settings(); got.MuOSRomStorage != config.RomStorageSD2 || !got.KidMode {
+		t.Fatalf("settings = %+v", got)
+	}
+}
+
+func TestUpdateSettingsRomStorageResolveErrorSavesNothing(t *testing.T) {
+	def := strings.Replace(hostDefinition, `roms = { value = "{card}/Roms" }`, `roms = { hook = "test_roms" }`, 1)
+	g := open(t, Options{
+		DataDir:            t.TempDir(),
+		FirmwareDefinition: []byte(def),
+		Host:               exitHost(),
+		Hooks: firmware.Registry{Path: map[string]firmware.PathHook{
+			"test_roms": func(_ host.Host, vars map[string]string) (string, error) {
+				if vars["muos_rom_storage"] == string(config.RomStorageUSB) {
+					return "", errors.New("no usb")
+				}
+				return vars["card"] + "/Roms", nil
+			},
+		}},
+	})
+	before := g.Settings()
+	fw := g.Firmware()
+	_, err := g.UpdateSettings(SettingsPatch{MuOSRomStorage: ptr(config.RomStorageUSB), KidMode: ptr(true)})
+	wantCode(t, err, CodeBadDefinition)
+	if after := g.Settings(); !reflect.DeepEqual(after, before) {
+		t.Fatalf("settings changed: %+v", after)
+	}
+	if g.Firmware() != fw {
+		t.Fatal("firmware swapped after a resolve error")
+	}
+}
+
+func TestUpdateSettingsSameRomStorageKeepsFirmware(t *testing.T) {
+	g := open(t, muOSOptions(t, config.RomStorageSD1))
+	fw := g.Firmware()
+	if _, err := g.UpdateSettings(SettingsPatch{MuOSRomStorage: ptr(config.RomStorageSD1)}); err != nil {
+		t.Fatal(err)
+	}
+	if g.Firmware() != fw {
+		t.Fatal("firmware replaced for an unchanged rom storage")
+	}
 }

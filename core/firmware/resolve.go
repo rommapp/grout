@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/rommapp/grout/core/firmware/host"
+	"github.com/rommapp/grout/core/firmware/muos"
 )
 
 type Firmware struct {
@@ -21,6 +22,13 @@ type Firmware struct {
 	Bios      string
 	Saves     string
 	reg       Registry
+}
+
+const muosRomRootHook = "muos_rom_root"
+
+func (f *Firmware) RomStorageSelectable() bool {
+	picked, ok := f.Def.Paths.Roms.Pick(f.Version)
+	return ok && picked.Hook == muosRomRootHook && !muos.HasUnion(f.Host)
 }
 
 func Resolve(d *Definition, h host.Host, ov Overrides) (*Firmware, error) {

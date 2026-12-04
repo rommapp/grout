@@ -25,7 +25,8 @@ func (g *Grout) fire(ctx context.Context, l *library.Library, conds ...firmware.
 }
 
 func (g *Grout) writeEntry(ctx context.Context, l *library.Library, p library.Platform, gameID int, romDir, launch string, folder bool) gamelist.Result {
-	if ctx.Err() != nil || g.lists == nil {
+	lists := g.lists.Load()
+	if ctx.Err() != nil || lists == nil {
 		return emptyGamelist()
 	}
 	meta, err := l.Meta(ctx, gameID)
@@ -35,7 +36,7 @@ func (g *Grout) writeEntry(ctx context.Context, l *library.Library, p library.Pl
 		return res
 	}
 	cfg, _ := g.settings()
-	res := g.lists.Write(ctx, []gamelist.Game{{Meta: meta, Platform: p, RomDir: romDir, LaunchPath: launch, Folder: folder}}, cfg.GamelistOmitsRegion)
+	res := lists.Write(ctx, []gamelist.Game{{Meta: meta, Platform: p, RomDir: romDir, LaunchPath: launch, Folder: folder}}, cfg.GamelistOmitsRegion)
 	g.logGamelist(res)
 	if len(res.Written) > 0 {
 		g.fire(ctx, l, firmware.CondGamelistChanged)
@@ -55,7 +56,8 @@ func (g *Grout) GamelistRefresh(ctx context.Context, platformID int) (GamelistRe
 		return GamelistRefreshResult{}, err
 	}
 	defer end()
-	if g.lists == nil {
+	lists := g.lists.Load()
+	if lists == nil {
 		return GamelistRefreshResult{}, newError(CodeInternal, errReadOnly)
 	}
 	l := g.snapshot()
@@ -93,7 +95,7 @@ func (g *Grout) GamelistRefresh(ctx context.Context, platformID int) (GamelistRe
 		games = append(games, gamelist.Game{Meta: meta, Platform: p, RomDir: dir, LaunchPath: c.LaunchPath, Folder: c.Folder})
 	}
 	cfg, _ := g.settings()
-	written := g.lists.Write(ctx, games, cfg.GamelistOmitsRegion)
+	written := lists.Write(ctx, games, cfg.GamelistOmitsRegion)
 	res.Written = append(res.Written, written.Written...)
 	res.Failed = append(res.Failed, written.Failed...)
 	g.logGamelist(written)
@@ -105,10 +107,11 @@ func (g *Grout) GamelistRefresh(ctx context.Context, platformID int) (GamelistRe
 }
 
 func (g *Grout) writeLauncher() {
-	if g.lists == nil {
+	lists := g.lists.Load()
+	if lists == nil {
 		return
 	}
-	res, err := g.lists.Launcher(g.root)
+	res, err := lists.Launcher(g.root)
 	if err != nil {
 		g.log.Warn("launcher entry not written", "err", err)
 		return

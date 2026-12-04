@@ -22,8 +22,12 @@ var unionOrder = []struct {
 	{storageSD1, "/mnt/mmc"},
 }
 
+func HasUnion(h host.Host) bool {
+	return isDir(h, unionRoms)
+}
+
 func RomRoot(h host.Host, vars map[string]string) (string, error) {
-	if isDir(h, unionRoms) {
+	if HasUnion(h) {
 		return unionRoms, nil
 	}
 	preferred := vars["muos_rom_storage"]

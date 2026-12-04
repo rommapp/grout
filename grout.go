@@ -55,11 +55,12 @@ type Grout struct {
 	client  Client
 	timing  auth.Timing
 	artMax  fetch.Size
-	fw      *firmware.Firmware
+	fw      atomic.Pointer[firmware.Firmware]
+	reg     firmware.Registry
 	ident   ident.Extractor
 	store   *store.Store
 	saves   *store.Store
-	lists   *gamelist.Writer
+	lists   atomic.Pointer[gamelist.Writer]
 
 	root       context.Context
 	cancel     context.CancelFunc
@@ -112,7 +113,8 @@ func Open(ctx context.Context, o Options) (*Grout, error) {
 		g.release()
 		return nil, err
 	}
-	g.log.Info("grout opened", "data_dir", o.DataDir, "firmware", g.fw.Def.ID, "card", g.fw.Card)
+	fw := g.Firmware()
+	g.log.Info("grout opened", "data_dir", o.DataDir, "firmware", fw.Def.ID, "card", fw.Card)
 	return g, nil
 }
 
@@ -148,11 +150,12 @@ func (g *Grout) open(o Options) error {
 	if err != nil {
 		return newError(CodeBadDefinition, err)
 	}
-	fw, err := firmware.ResolveWith(def, h, firmware.Overrides{MuOSRomStorage: string(cfg.MuOSRomStorage), SaveFolders: cfg.SaveDirectoryMappings}, reg)
+	g.reg = reg
+	fw, err := g.resolve(def, h, cfg)
 	if err != nil {
-		return newError(CodeBadDefinition, fmt.Errorf("firmware %q: %w", def.ID, err))
+		return err
 	}
-	g.fw = fw
+	g.fw.Store(fw)
 	g.ident = sigil.Sigil{}
 
 	s, err := library.Open(g.dataDir)
@@ -165,9 +168,7 @@ func (g *Grout) open(o Options) error {
 		return newError(CodeStorage, err)
 	}
 	g.saves = saves
-	if w, ok := fw.Host.(host.Writable); ok {
-		g.lists = gamelist.NewWriter(fw, w)
-	}
+	g.storeLists(fw)
 	if o.LauncherEntry {
 		g.writeLauncher()
 	}
@@ -254,7 +255,21 @@ func (g *Grout) finishRelease() error {
 }
 
 func (g *Grout) Firmware() *firmware.Firmware {
-	return g.fw
+	return g.fw.Load()
+}
+
+func (g *Grout) resolve(def *firmware.Definition, h host.Host, cfg *config.Config) (*firmware.Firmware, error) {
+	fw, err := firmware.ResolveWith(def, h, firmware.Overrides{MuOSRomStorage: string(cfg.MuOSRomStorage), SaveFolders: cfg.SaveDirectoryMappings}, g.reg)
+	if err != nil {
+		return nil, newError(CodeBadDefinition, fmt.Errorf("firmware %q: %w", def.ID, err))
+	}
+	return fw, nil
+}
+
+func (g *Grout) storeLists(fw *firmware.Firmware) {
+	if w, ok := fw.Host.(host.Writable); ok {
+		g.lists.Store(gamelist.NewWriter(fw, w))
+	}
 }
 
 func (g *Grout) begin(ctx context.Context) (context.Context, func(), error) {
@@ -372,7 +387,11 @@ func newClient(cfg *config.Config) *romm.Client {
 }
 
 func (g *Grout) library(cfg *config.Config, client *romm.Client) *library.Library {
-	l := library.New(g.store, client, cfg, g.fw)
+	return g.libraryWith(cfg, client, g.Firmware())
+}
+
+func (g *Grout) libraryWith(cfg *config.Config, client *romm.Client, fw *firmware.Firmware) *library.Library {
+	l := library.New(g.store, client, cfg, fw)
 	l.Log = g.log
 	l.Ident = g.ident
 	return l

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rommapp/grout/core/config"
+	"github.com/rommapp/grout/core/firmware"
 )
 
 const (
@@ -173,14 +174,39 @@ func (g *Grout) UpdateSettings(p SettingsPatch) (config.Config, error) {
 	if err := p.validate(); err != nil {
 		return config.Config{}, err
 	}
+	locked := false
+	if cur, _ := g.settings(); p.MuOSRomStorage != nil && *p.MuOSRomStorage != cur.MuOSRomStorage {
+		if !g.writer.TryLock() {
+			return config.Config{}, newError(CodeBusy, errBusy)
+		}
+		defer g.writer.Unlock()
+		locked = true
+	}
 	var saved *config.Config
+	var moved *firmware.Firmware
 	err = g.updateThen(func(c *config.Config) error {
+		storage := c.MuOSRomStorage
 		p.apply(c)
+		if c.MuOSRomStorage != storage {
+			if !locked {
+				return newError(CodeBusy, errBusy)
+			}
+			fw := g.Firmware()
+			next, err := g.resolve(fw.Def, fw.Host, c)
+			if err != nil {
+				return err
+			}
+			moved = next
+		}
 		saved = c
 		return nil
 	}, func(c *config.Config) {
 		if p.LogLevel != nil && g.level != nil {
 			g.level.Set(c.LogLevel.Slog())
+		}
+		if moved != nil {
+			g.fw.Store(moved)
+			g.storeLists(moved)
 		}
 	})
 	if err != nil {

@@ -2,6 +2,7 @@ package firmware
 
 import (
 	"errors"
+	"io/fs"
 	"sort"
 	"strings"
 	"testing"
@@ -166,6 +167,21 @@ saves = { value = "{card}/s" }
 	}}}
 	if _, err = ResolveWith(d, &host.Fake{}, Overrides{}, boom); err == nil {
 		t.Fatal("hook error swallowed")
+	}
+}
+
+func TestRomStorageSelectable(t *testing.T) {
+	dir := func() *fstest.MapFile { return &fstest.MapFile{Mode: fs.ModeDir | 0o755} }
+	noUnion := &host.Fake{Files: fstest.MapFS{"mnt/mmc/ROMS": dir()}}
+	if !loadResolved(t, "muos", noUnion).RomStorageSelectable() {
+		t.Error("muOS without the union is not selectable")
+	}
+	union := &host.Fake{Files: fstest.MapFS{"mnt/mmc/ROMS": dir(), "mnt/union/ROMS": dir()}}
+	if loadResolved(t, "muos", union).RomStorageSelectable() {
+		t.Error("muOS with the union is selectable")
+	}
+	if loadResolved(t, "nextui", &host.Fake{Files: fstest.MapFS{}}).RomStorageSelectable() {
+		t.Error("NextUI is selectable")
 	}
 }
 

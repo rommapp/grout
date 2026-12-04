@@ -36,7 +36,7 @@ func (g *Grout) ExitActions(ctx context.Context, clear bool) ([]firmware.Pending
 	if err != nil {
 		return nil, classify(ctx, err, CodeStorage)
 	}
-	actions := g.fw.PendingActions(fired.Conditions)
+	actions := l.Firmware.PendingActions(fired.Conditions)
 	if clear {
 		clearable := library.Fired{Seq: fired.Seq}
 		for _, c := range fired.Conditions {
@@ -66,12 +66,13 @@ func (g *Grout) RunExitActions(ctx context.Context) (ExitRunResult, error) {
 		return ExitRunResult{}, classify(ctx, err, CodeStorage)
 	}
 	res := ExitRunResult{Ran: []firmware.PendingAction{}, Failed: []ExitActionFailure{}}
-	runner, _ := g.fw.Host.(host.Runner)
-	for _, a := range g.fw.PendingActions(fired.Conditions) {
+	fw := l.Firmware
+	runner, _ := fw.Host.(host.Runner)
+	for _, a := range fw.PendingActions(fired.Conditions) {
 		var err error
 		switch {
 		case a.Hook != "":
-			err = g.fw.RunExitHook(ctx, a.Hook)
+			err = fw.RunExitHook(ctx, a.Hook)
 		case runner == nil:
 			err = errNoRunner
 		default:

@@ -50,7 +50,7 @@ type Registry struct {
 var hooks = Registry{
 	Path: map[string]PathHook{
 		"leaf_card_root":          leaf.CardRoot,
-		"muos_rom_root":           muos.RomRoot,
+		muosRomRootHook:           muos.RomRoot,
 		"spruce_retroarch_config": spruce.RetroArchConfig,
 	},
 	Naming: map[string]NamingHook{

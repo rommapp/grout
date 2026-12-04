@@ -45,7 +45,7 @@ func (g *Grout) checkSync() (*config.Config, config.Source, host.Writable, error
 	if cfg.Hosts[0].DeviceID == "" {
 		return nil, 0, nil, newError(CodeNotConfigured, errNoDevice)
 	}
-	w, ok := g.fw.Host.(host.Writable)
+	w, ok := g.Firmware().Host.(host.Writable)
 	if !ok {
 		return nil, 0, nil, newError(CodeInternal, errReadOnly)
 	}
@@ -57,11 +57,12 @@ func (g *Grout) prepareSync(ctx context.Context, cfg *config.Config, src config.
 	if err != nil {
 		return syncSession{}, err
 	}
+	fw := g.Firmware()
 	return syncSession{
 		cfg: cfg,
-		lib: g.library(cfg, client),
+		lib: g.libraryWith(cfg, client, fw),
 		eng: &engine.Engine{
-			Firmware:    g.fw,
+			Firmware:    fw,
 			Host:        w,
 			Units:       sigil.Units{},
 			Server:      client,

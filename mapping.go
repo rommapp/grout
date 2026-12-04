@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/rommapp/grout/core/config"
+	"github.com/rommapp/grout/core/firmware"
 	"github.com/rommapp/grout/core/firmware/host"
 	"github.com/rommapp/grout/core/romm"
 )
@@ -71,7 +72,8 @@ func (g *Grout) MappingChoices(ctx context.Context) (Mapping, error) {
 	if h.Token == "" {
 		return Mapping{}, newError(CodeNotConfigured, errNoToken)
 	}
-	if _, err := g.fw.Host.Stat(g.fw.Roms); err != nil {
+	fw := g.Firmware()
+	if _, err := fw.Host.Stat(fw.Roms); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return Mapping{}, nil
 		}
@@ -89,18 +91,18 @@ func (g *Grout) MappingChoices(ctx context.Context) (Mapping, error) {
 	})
 	out := Mapping{RomsFound: true, Platforms: make([]MappingChoice, 0, len(platforms))}
 	for _, p := range platforms {
-		out.Platforms = append(out.Platforms, g.mappingChoice(cfg, p))
+		out.Platforms = append(out.Platforms, mappingChoice(fw, cfg, p))
 	}
 	return out, nil
 }
 
-func (g *Grout) mappingChoice(cfg *config.Config, p romm.Platform) MappingChoice {
+func mappingChoice(fw *firmware.Firmware, cfg *config.Config, p romm.Platform) MappingChoice {
 	options := []MappingOption{{Kind: MappingSkip}}
 	firstFolder := -1
-	for _, dir := range g.fw.RomDirs(p.Slug) {
-		rel := strings.TrimPrefix(dir, g.fw.Roms+"/")
+	for _, dir := range fw.RomDirs(p.Slug) {
+		rel := strings.TrimPrefix(dir, fw.Roms+"/")
 		kind := MappingCreate
-		if _, err := g.fw.Host.Stat(dir); err == nil {
+		if _, err := fw.Host.Stat(dir); err == nil {
 			kind = MappingFolder
 			if firstFolder < 0 {
 				firstFolder = len(options)
@@ -157,13 +159,14 @@ func (g *Grout) SaveMappings(ctx context.Context, picks []MappingPick) error {
 			return newError(CodeBadRequest, errBadMappingPath)
 		}
 	}
-	w, ok := g.fw.Host.(host.Writable)
+	fw := g.Firmware()
+	w, ok := fw.Host.(host.Writable)
 	if !ok {
 		return newError(CodeStorage, errReadOnly)
 	}
 	mappings := make(map[string]config.DirectoryMapping, len(picks))
 	for _, p := range picks {
-		real, err := w.Real(path.Join(g.fw.Roms, p.RelativePath))
+		real, err := w.Real(path.Join(fw.Roms, p.RelativePath))
 		if err != nil {
 			return newError(CodeStorage, err)
 		}

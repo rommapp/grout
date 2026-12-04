@@ -37,6 +37,7 @@ type fetchSession struct {
 	api     *romm.Client
 	content *romm.Client
 	w       host.Writable
+	fw      *firmware.Firmware
 	lib     *library.Library
 }
 
@@ -64,7 +65,8 @@ func (g *Grout) prepareFetch(ctx context.Context) (fetchSession, error) {
 	if err := requireToken(cfg); err != nil {
 		return fetchSession{}, err
 	}
-	w, ok := g.fw.Host.(host.Writable)
+	fw := g.Firmware()
+	w, ok := fw.Host.(host.Writable)
 	if !ok {
 		return fetchSession{}, newError(CodeInternal, errReadOnly)
 	}
@@ -77,7 +79,8 @@ func (g *Grout) prepareFetch(ctx context.Context) (fetchSession, error) {
 		api:     client,
 		content: client.WithContentTimeout(cfg.DownloadTimeout.Duration()),
 		w:       w,
-		lib:     g.library(cfg, client),
+		fw:      fw,
+		lib:     g.libraryWith(cfg, client, fw),
 	}, nil
 }
 
@@ -101,7 +104,7 @@ func (g *Grout) FetchGame(ctx context.Context, gameID, fileID int, progress func
 		FileID:   fileID,
 		Unzip:    s.cfg.UnzipDownloads,
 		Client:   s.content,
-		Firmware: g.fw,
+		Firmware: s.fw,
 		Host:     s.w,
 	}, report)
 	if err != nil {
@@ -175,7 +178,7 @@ func (g *Grout) FetchArt(ctx context.Context, gameID int, progress func(library.
 }
 
 func (g *Grout) skippedArt(s fetchSession, p library.Platform, romDir string) fetch.ArtResult {
-	return fetch.Skipped(fetch.ArtInput{Platform: p, RomDir: romDir, Settings: *s.cfg, Firmware: g.fw})
+	return fetch.Skipped(fetch.ArtInput{Platform: p, RomDir: romDir, Settings: *s.cfg, Firmware: s.fw})
 }
 
 func (g *Grout) art(ctx context.Context, s fetchSession, p library.Platform, gameID int, romDir, stem string, onlyMissing bool, report func(library.Progress)) fetch.ArtResult {
@@ -196,7 +199,7 @@ func (g *Grout) art(ctx context.Context, s fetchSession, p library.Platform, gam
 		MaxSize:     g.artMax,
 		OnlyMissing: onlyMissing,
 		Client:      s.content,
-		Firmware:    g.fw,
+		Firmware:    s.fw,
 		Host:        s.w,
 	}, report)
 }
@@ -244,7 +247,7 @@ func (g *Grout) FetchBios(ctx context.Context, platformID int, firmwareIDs []int
 		PlatformSlug: p.Slug,
 		Entries:      entries,
 		Client:       s.content,
-		Firmware:     g.fw,
+		Firmware:     s.fw,
 		Host:         s.w,
 	}, g.progress(progress))
 	if err != nil {
@@ -267,7 +270,8 @@ func (g *Grout) LibraryBios(ctx context.Context, platformID int) ([]fetch.BiosFi
 	if err != nil {
 		return nil, err
 	}
-	p, err := platformByID(ctx, g.library(cfg, client), platformID)
+	fw := g.Firmware()
+	p, err := platformByID(ctx, g.libraryWith(cfg, client, fw), platformID)
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +279,7 @@ func (g *Grout) LibraryBios(ctx context.Context, platformID int) ([]fetch.BiosFi
 	if err != nil {
 		return nil, classify(ctx, err, CodeServerUnreachable)
 	}
-	return fetch.BiosStatus(g.fw.Host, g.fw, p.Slug, entries), nil
+	return fetch.BiosStatus(fw.Host, fw, p.Slug, entries), nil
 }
 
 func (g *Grout) GameFiles(ctx context.Context, gameID int) ([]library.GameFile, error) {

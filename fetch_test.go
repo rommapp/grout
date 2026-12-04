@@ -88,7 +88,7 @@ func newFetchEnv(t *testing.T, fwID string) *fetchEnv {
 
 func (e *fetchEnv) romDir(t *testing.T) string {
 	t.Helper()
-	dirs := e.g.fw.RomDirs("gba")
+	dirs := e.g.Firmware().RomDirs("gba")
 	if len(dirs) == 0 {
 		t.Fatal("no gba rom dir")
 	}
@@ -199,7 +199,7 @@ func TestFetchGameRecordsAndArt(t *testing.T) {
 		t.Fatalf("art = %+v", res.Art)
 	}
 	cover := res.Art.Written[0].Path
-	if want := path.Join(dir, "images", e.g.fw.ArtFileName(firmware.ArtCover, "game1")); cover != want {
+	if want := path.Join(dir, "images", e.g.Firmware().ArtFileName(firmware.ArtCover, "game1")); cover != want {
 		t.Fatalf("cover = %q, want %q", cover, want)
 	}
 	e.read(t, cover)
@@ -684,7 +684,7 @@ func TestFetchGameDottedFolderStem(t *testing.T) {
 	if res.LaunchPath != folder {
 		t.Fatalf("launch = %q", res.LaunchPath)
 	}
-	want := path.Join(e.romDir(t), "images", e.g.fw.ArtFileName(firmware.ArtCover, "Game v1.2"))
+	want := path.Join(e.romDir(t), "images", e.g.Firmware().ArtFileName(firmware.ArtCover, "Game v1.2"))
 	if len(res.Art.Failed) != 0 || len(res.Art.Written) != 1 || res.Art.Written[0].Path != want {
 		t.Fatalf("art = %+v, want cover at %q", res.Art, want)
 	}
@@ -771,7 +771,7 @@ func TestFetchArtMultiInGameFolder(t *testing.T) {
 	if want := path.Join(e.romDir(t), "Game", "Game.m3u"); res.LaunchPath != want {
 		t.Fatalf("launch = %q, want %q", res.LaunchPath, want)
 	}
-	cover := path.Join(e.romDir(t), "images", e.g.fw.ArtFileName(firmware.ArtCover, "Game"))
+	cover := path.Join(e.romDir(t), "images", e.g.Firmware().ArtFileName(firmware.ArtCover, "Game"))
 	if len(res.Art.Written) != 1 || res.Art.Written[0].Path != cover {
 		t.Fatalf("art = %+v, want cover at %q", res.Art, cover)
 	}
@@ -907,7 +907,7 @@ func TestFetchGameIgnoresIdentificationFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	launch := path.Join(e.g.fw.RomDirs("psp")[0], "Game.iso")
+	launch := path.Join(e.g.Firmware().RomDirs("psp")[0], "Game.iso")
 	if res.LaunchPath != launch || res.GameID != 1 {
 		t.Fatalf("result = %+v", res.GameResult)
 	}
