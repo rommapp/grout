@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"errors"
 	"testing"
 
+	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/config"
 )
 
@@ -59,5 +61,15 @@ func TestCollectionsTurnedOn(t *testing.T) {
 		if got := collectionsTurnedOn(c.before, c.after); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+func TestFinishCollectionsSync(t *testing.T) {
+	s := testScreens(t)
+	if got := s.finishCollectionsSync(nil); got != "" {
+		t.Errorf("success = %q", got)
+	}
+	if got := s.finishCollectionsSync(&grout.Error{Code: grout.CodeUnauthorized, Err: errors.New("401")}); got != OutcomeSignedOut {
+		t.Errorf("401 = %q, want signed out", got)
 	}
 }

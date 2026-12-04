@@ -137,7 +137,11 @@ func (g *Grout) FetchGame(ctx context.Context, gameID, fileID int, progress func
 		out.Gamelist = emptyGamelist()
 		return out, nil
 	}
-	out.Art = g.art(ctx, s, info.Platform, gameID, res.RomDir, artStem(res.LaunchPath, folder), false, report)
+	art, artErr := g.art(ctx, s, info.Platform, gameID, res.RomDir, artStem(res.LaunchPath, folder), false, report)
+	if artErr != nil {
+		g.log.Warn("art details unavailable", "game", gameID, "err", artErr)
+	}
+	out.Art = art
 	out.Gamelist = g.writeEntry(ctx, s.lib, info.Platform, gameID, res.RomDir, res.LaunchPath, folder)
 	g.log.Info("game fetched", "game", gameID, "launch", res.LaunchPath, "art", len(out.Art.Written), "art_failed", len(out.Art.Failed), "gamelist", len(out.Gamelist.Written), "gamelist_failed", len(out.Gamelist.Failed), "identified", len(identified))
 	return out, nil
@@ -172,7 +176,14 @@ func (g *Grout) FetchArt(ctx context.Context, gameID int, progress func(library.
 		return FetchArtResult{}, libraryError(ctx, err)
 	}
 	dir, stem := artTarget(info.Platform.RomDirs, launch, stat.IsDir())
-	out := FetchArtResult{ArtResult: g.art(ctx, s, info.Platform, gameID, dir, stem, true, g.progress(progress))}
+	artCfg := *s.cfg
+	artCfg.DownloadArt = true
+	s.cfg = &artCfg
+	art, err := g.art(ctx, s, info.Platform, gameID, dir, stem, true, g.progress(progress))
+	if err != nil {
+		return FetchArtResult{}, fetchError(ctx, err)
+	}
+	out := FetchArtResult{ArtResult: art}
 	out.Gamelist = g.writeEntry(ctx, s.lib, info.Platform, gameID, dir, launch, stat.IsDir())
 	return out, finish(ctx, nil)
 }
@@ -181,14 +192,13 @@ func (g *Grout) skippedArt(s fetchSession, p library.Platform, romDir string) fe
 	return fetch.Skipped(fetch.ArtInput{Platform: p, RomDir: romDir, Settings: *s.cfg, Firmware: s.fw})
 }
 
-func (g *Grout) art(ctx context.Context, s fetchSession, p library.Platform, gameID int, romDir, stem string, onlyMissing bool, report func(library.Progress)) fetch.ArtResult {
+func (g *Grout) art(ctx context.Context, s fetchSession, p library.Platform, gameID int, romDir, stem string, onlyMissing bool, report func(library.Progress)) (fetch.ArtResult, error) {
 	if len(fetch.Wanted(*s.cfg)) == 0 {
-		return g.skippedArt(s, p, romDir)
+		return g.skippedArt(s, p, romDir), nil
 	}
 	detail, err := s.api.RomDetail(ctx, gameID)
 	if err != nil {
-		g.log.Warn("art details unavailable", "game", gameID, "err", err)
-		return g.skippedArt(s, p, romDir)
+		return g.skippedArt(s, p, romDir), err
 	}
 	return fetch.Art(ctx, fetch.ArtInput{
 		Detail:      detail,
@@ -201,7 +211,7 @@ func (g *Grout) art(ctx context.Context, s fetchSession, p library.Platform, gam
 		Client:      s.content,
 		Firmware:    s.fw,
 		Host:        s.w,
-	}, report)
+	}, report), nil
 }
 
 func artTarget(romDirs []string, launch string, folder bool) (string, string) {

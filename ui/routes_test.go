@@ -518,3 +518,13 @@ func TestToolsRoutes(t *testing.T) {
 		t.Errorf("signed out next = %d len = %d", next, stack.Len())
 	}
 }
+
+func TestCollectionsSettingsRoutes(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	tbl.transition(ScreenPlatforms, Outcome{Kind: OutcomeOpenSettings}, stack)
+	tbl.transition(ScreenSettings, Outcome{Kind: OutcomeOpenCollectionsSettings}, stack)
+	next, _ := tbl.transition(ScreenCollectionsSettings, Outcome{Kind: OutcomeSignedOut}, stack)
+	if next != ScreenSplash || !stack.IsEmpty() {
+		t.Errorf("signed out next = %d len = %d", next, stack.Len())
+	}
+}

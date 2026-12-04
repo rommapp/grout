@@ -144,7 +144,7 @@ func TestServerAddressRoutes(t *testing.T) {
 	tbl.transition(ScreenPlatforms, Outcome{Kind: OutcomeOpenSettings}, stack)
 	tbl.transition(ScreenSettings, Outcome{Kind: OutcomeOpenAdvanced}, stack)
 	next, _ := tbl.transition(ScreenAdvanced, Outcome{Kind: OutcomeSignedOut}, stack)
-	if next != ScreenSignIn || !stack.IsEmpty() {
+	if next != ScreenSplash || !stack.IsEmpty() {
 		t.Errorf("signed out next = %d len = %d", next, stack.Len())
 	}
 }

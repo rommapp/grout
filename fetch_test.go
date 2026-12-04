@@ -1015,3 +1015,50 @@ func TestFetchBiosAllWhenNoIDs(t *testing.T) {
 		t.Fatalf("got = %+v", got)
 	}
 }
+
+func TestFetchArtIgnoresDownloadArtSetting(t *testing.T) {
+	ctx := context.Background()
+	e := newFetchEnv(t, "knulli")
+	e.srv.Mutate(func() {
+		e.srv.Roms[0].PathCoverSmall = coverAsset
+		e.srv.Assets[coverAsset] = pngData(t)
+	})
+	if _, err := e.g.FetchGame(ctx, 1, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	if e.g.Settings().DownloadArt {
+		t.Fatal("download art on")
+	}
+	art, err := e.g.FetchArt(ctx, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(artKinds(art.ArtResult), []firmware.ArtKind{firmware.ArtCover}) {
+		t.Fatalf("art = %+v", art)
+	}
+	e.read(t, art.Written[0].Path)
+	if e.g.Settings().DownloadArt {
+		t.Fatal("fetch art changed the setting")
+	}
+}
+
+func TestFetchArtDetailFailure(t *testing.T) {
+	ctx := context.Background()
+	for name, tc := range map[string]struct {
+		status int
+		want   Code
+	}{
+		"unauthorized": {401, CodeUnauthorized},
+		"server error": {500, CodeServerUnreachable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newFetchEnv(t, "knulli")
+			if _, err := e.g.FetchGame(ctx, 1, 0, nil); err != nil {
+				t.Fatal(err)
+			}
+			e.srv.SetPathStatus("/api/roms/1", tc.status)
+			_, err := e.g.FetchArt(ctx, 1, nil)
+			wantCode(t, err, tc.want)
+		})
+	}
+}

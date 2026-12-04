@@ -63,12 +63,14 @@ func (s *screens) collectionsSettings(any) (any, error) {
 		return nil, err
 	}
 	if res.action == tableSaved && collectionsTurnedOn(res.before, res.after) {
-		s.syncCollections()
+		if kind := s.syncCollections(); kind != "" {
+			return Outcome{Kind: kind}, nil
+		}
 	}
 	return Outcome{Kind: OutcomeBack}, nil
 }
 
-func (s *screens) syncCollections() {
+func (s *screens) syncCollections() OutcomeKind {
 	s.pauseBackgroundRefresh()
 	res := process(s.ctx, localize("collections_syncing", "Syncing collections..."), gaba.ProcessMessageOptions{
 		ShowThemeBackground: true,
@@ -76,7 +78,15 @@ func (s *screens) syncCollections() {
 		return s.g.Refresh(ctx, grout.RefreshOptions{}, nil)
 	})
 	logRefresh("collections sync", res.value, res.err)
-	if res.err != nil && !s.stopped() {
-		showMessage(loadErrorMessage(res.err, s.hostURL()))
+	return s.finishCollectionsSync(res.err)
+}
+
+func (s *screens) finishCollectionsSync(err error) OutcomeKind {
+	if kind := s.signedOutOn(err); kind != "" {
+		return kind
 	}
+	if err != nil && !s.stopped() {
+		showMessage(loadErrorMessage(err, s.hostURL()))
+	}
+	return ""
 }
