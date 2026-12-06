@@ -166,12 +166,20 @@ func Art(ctx context.Context, in ArtInput, progress func(Progress)) ArtResult {
 }
 
 func DownloadPNG(ctx context.Context, client *romm.Client, url string, max Size) ([]byte, error) {
+	return DownloadPNGProgress(ctx, client, url, max, nil)
+}
+
+func DownloadPNGProgress(ctx context.Context, client *romm.Client, url string, max Size, report func(done, total int64)) ([]byte, error) {
 	body, err := client.DownloadURL(ctx, url)
 	if err != nil {
 		return nil, err
 	}
 	defer body.Close()
-	data, err := io.ReadAll(io.LimitReader(&ctxReader{ctx: ctx, r: body}, maxArtBytes+1))
+	var src io.Reader = &ctxReader{ctx: ctx, r: body}
+	if report != nil {
+		src = &countingReader{r: src, total: body.Size, report: report}
+	}
+	data, err := io.ReadAll(io.LimitReader(src, maxArtBytes+1))
 	if err != nil {
 		return nil, err
 	}
@@ -247,6 +255,22 @@ func (c *capReader) Read(p []byte) (int, error) {
 	}
 	n, err := c.r.Read(p)
 	c.left -= int64(n)
+	return n, err
+}
+
+type countingReader struct {
+	r      io.Reader
+	done   int64
+	total  int64
+	report func(done, total int64)
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	if n > 0 {
+		c.done += int64(n)
+		c.report(c.done, c.total)
+	}
 	return n, err
 }
 

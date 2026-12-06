@@ -62,7 +62,7 @@ func TestGameCoverFetchesThenCaches(t *testing.T) {
 	srv := coverServer(t, 2)
 	g := refreshed(t, srv)
 	ctx := context.Background()
-	p, err := g.GameCover(ctx, 1)
+	p, err := g.GameCover(ctx, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestGameCoverFetchesThenCaches(t *testing.T) {
 	if n := len(srv.CallsTo(coverPathOf(1))); n != 1 {
 		t.Fatalf("requests = %d", n)
 	}
-	again, err := g.GameCover(ctx, 1)
+	again, err := g.GameCover(ctx, 1, nil)
 	if err != nil || again != p {
 		t.Fatalf("second = %q, %v", again, err)
 	}
@@ -86,7 +86,7 @@ func TestGameCoverFetchesThenCaches(t *testing.T) {
 
 func TestGameCoverUnknownGame(t *testing.T) {
 	g := refreshed(t, coverServer(t, 2))
-	_, err := g.GameCover(context.Background(), 99)
+	_, err := g.GameCover(context.Background(), 99, nil)
 	wantCode(t, err, CodeBadRequest)
 	if !strings.Contains(err.Error(), ErrGameNotFound.Error()) {
 		t.Fatalf("err = %v", err)
@@ -97,14 +97,14 @@ func TestGameCoverNoArt(t *testing.T) {
 	srv := coverServer(t, 2)
 	srv.Mutate(func() { srv.Roms[0].PathCoverSmall = "" })
 	g := refreshed(t, srv)
-	p, err := g.GameCover(context.Background(), 1)
+	p, err := g.GameCover(context.Background(), 1, nil)
 	if p != "" || err != nil {
 		t.Fatalf("no cover field = %q, %v", p, err)
 	}
 	g.cfgMu.Lock()
 	g.cfg.ArtKind = config.ArtKindNone
 	g.cfgMu.Unlock()
-	p, err = g.GameCover(context.Background(), 2)
+	p, err = g.GameCover(context.Background(), 2, nil)
 	if p != "" || err != nil {
 		t.Fatalf("art none = %q, %v", p, err)
 	}
@@ -117,7 +117,7 @@ func TestGameCoverServerError(t *testing.T) {
 	srv := coverServer(t, 2)
 	srv.SetPathStatus(coverPathOf(1), 500)
 	g := refreshed(t, srv)
-	_, err := g.GameCover(context.Background(), 1)
+	_, err := g.GameCover(context.Background(), 1, nil)
 	wantCode(t, err, CodeServerUnreachable)
 	if files := coverFiles(t, g); len(files) != 0 {
 		t.Fatalf("files = %v", files)
@@ -129,14 +129,14 @@ func TestGameCoverBadImageLeavesNoFile(t *testing.T) {
 	srv.Mutate(func() { srv.Assets[coverPathOf(1)] = []byte("<html><body>nope</body></html>") })
 	g := refreshed(t, srv)
 	ctx := context.Background()
-	if _, err := g.GameCover(ctx, 1); err == nil {
+	if _, err := g.GameCover(ctx, 1, nil); err == nil {
 		t.Fatal("bad image accepted")
 	}
 	if files := coverFiles(t, g); len(files) != 0 {
 		t.Fatalf("files = %v", files)
 	}
 	srv.Mutate(func() { srv.Assets[coverPathOf(1)] = pngData(t) })
-	p, err := g.GameCover(ctx, 1)
+	p, err := g.GameCover(ctx, 1, nil)
 	if err != nil || p == "" {
 		t.Fatalf("after fix = %q, %v", p, err)
 	}
@@ -152,7 +152,7 @@ func TestGameCoverDuringRefresh(t *testing.T) {
 		done <- err
 	}()
 	<-gt.entered
-	p, err := g.GameCover(context.Background(), 1)
+	p, err := g.GameCover(context.Background(), 1, nil)
 	if err != nil || p == "" {
 		t.Fatalf("cover during refresh = %q, %v", p, err)
 	}
@@ -197,7 +197,7 @@ func TestGameCoverRefetchesEmptyFile(t *testing.T) {
 	if err := os.WriteFile(g.coverPath(1), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	p, err := g.GameCover(context.Background(), 1)
+	p, err := g.GameCover(context.Background(), 1, nil)
 	if err != nil || !validCover(p) {
 		t.Fatalf("cover = %q, %v", p, err)
 	}
@@ -300,7 +300,7 @@ func TestSetHostNewURLClearsCovers(t *testing.T) {
 	if _, err := g.Refresh(context.Background(), RefreshOptions{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.GameCover(context.Background(), 1); err != nil {
+	if _, err := g.GameCover(context.Background(), 1, nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(srvB.CallsTo(coverPathOf(1))); n != 1 {
@@ -409,4 +409,73 @@ func TestSetHostSameURLKeepsCovers(t *testing.T) {
 	if files := coverFiles(t, g); len(files) != 2 {
 		t.Fatalf("covers after same url = %v", files)
 	}
+}
+
+func TestGameCoverReportsBytes(t *testing.T) {
+	srv := coverServer(t, 1)
+	g := refreshed(t, srv)
+	var last library.Progress
+	calls := 0
+	if _, err := g.GameCover(context.Background(), 1, func(p library.Progress) {
+		calls++
+		last = p
+	}); err != nil {
+		t.Fatal(err)
+	}
+	size := int64(len(pngData(t)))
+	if calls == 0 || last.Stage != library.StageArt || last.BytesDone != size || last.BytesTotal != size {
+		t.Fatalf("calls = %d, last = %+v, size = %d", calls, last, size)
+	}
+}
+
+func TestCachedCoverBeforeAndAfterFetch(t *testing.T) {
+	srv := coverServer(t, 1)
+	g := refreshed(t, srv)
+	ctx := context.Background()
+	p, cached, err := g.CachedCover(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(g.dataDir, "covers", "1.png"); p != want || cached {
+		t.Fatalf("before fetch = %q, %v", p, cached)
+	}
+	if n := len(srv.CallsTo(coverPathOf(1))); n != 0 {
+		t.Fatalf("requests = %d", n)
+	}
+	if _, err := g.GameCover(ctx, 1, nil); err != nil {
+		t.Fatal(err)
+	}
+	p, cached, err = g.CachedCover(ctx, 1)
+	if err != nil || !cached || p == "" {
+		t.Fatalf("after fetch = %q, %v, %v", p, cached, err)
+	}
+}
+
+func TestCachedCoverNoSource(t *testing.T) {
+	srv := coverServer(t, 1)
+	srv.Roms[0].PathCoverSmall = ""
+	g := refreshed(t, srv)
+	p, cached, err := g.CachedCover(context.Background(), 1)
+	if err != nil || p != "" || cached {
+		t.Fatalf("no source = %q, %v, %v", p, cached, err)
+	}
+}
+
+func TestCachedCoverArtKindNone(t *testing.T) {
+	srv := coverServer(t, 1)
+	g := refreshed(t, srv)
+	g.cfgMu.Lock()
+	g.cfg.ArtKind = config.ArtKindNone
+	g.cfgMu.Unlock()
+	p, cached, err := g.CachedCover(context.Background(), 1)
+	if err != nil || p != "" || cached {
+		t.Fatalf("art kind none = %q, %v, %v", p, cached, err)
+	}
+}
+
+func TestCachedCoverUnknownGame(t *testing.T) {
+	srv := coverServer(t, 1)
+	g := refreshed(t, srv)
+	_, _, err := g.CachedCover(context.Background(), 99)
+	wantCode(t, err, CodeBadRequest)
 }

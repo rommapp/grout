@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"context"
 	"errors"
 	"slices"
 	"strconv"
@@ -44,14 +43,12 @@ func (s *screens) details(input any) (any, error) {
 			return back, nil
 		}
 	}
-	cover, ok := s.detailCover(d)
-	if !ok {
-		return back, nil
-	}
+	cover, hasCover, stopCover := s.coverSection(d.ID)
+	defer stopCover()
 	picker, picks := s.loadPicker(d)
 	onCard := s.downloaded(d.ID)
 	options := gaba.DefaultInfoScreenOptions()
-	options.Sections = detailSections(d, cover)
+	options.Sections = detailSections(d, cover, hasCover)
 	options.ShowThemeBackground = false
 	options.ShowScrollbar = true
 	options.ConfirmButton = icons.VirtualButtonA
@@ -66,7 +63,7 @@ func (s *screens) details(input any) (any, error) {
 		options.ConfirmButton = icons.VirtualButtonX
 		confirm = "X"
 		legend.Store(downloadLegend(picker.files[picker.index].OnCard))
-		options.Sections = withPicker(options.Sections, picker.section(legend), cover != "")
+		options.Sections = withPicker(options.Sections, picker.section(legend), hasCover)
 	}
 	footer := detailsFooter(kid, confirm, legend)
 	for {
@@ -190,30 +187,10 @@ func downloadLegend(onCard bool) string {
 	return localize("button_download", "Download")
 }
 
-func (s *screens) detailCover(d library.GameDetail) (string, bool) {
-	res := process(s.ctx, localizeWith("games_list_loading", "Loading {{.Name}}...", map[string]any{"Name": d.Name}),
-		gaba.ProcessMessageOptions{ShowThemeBackground: true},
-		func(ctx context.Context) (string, error) {
-			return s.g.GameCover(ctx, d.ID)
-		})
-	switch {
-	case !res.done && !res.cancelled:
-		return "", false
-	case !res.done:
-		return "", true
-	case res.err != nil:
-		if !s.cancelledCall(res.err) {
-			gaba.GetLogger().Error("unable to load the cover", "game", d.ID, "error", res.err)
-		}
-		return "", true
-	}
-	return res.value, true
-}
-
-func detailSections(d library.GameDetail, cover string) []gaba.Section {
+func detailSections(d library.GameDetail, cover gaba.Section, hasCover bool) []gaba.Section {
 	var sections []gaba.Section
-	if cover != "" {
-		sections = append(sections, gaba.NewImageSection("", cover, 640, 480, icons.TextAlignCenter))
+	if hasCover {
+		sections = append(sections, cover)
 	}
 	if d.Summary != "" {
 		sections = append(sections, gaba.NewDescriptionSection("", d.Summary))

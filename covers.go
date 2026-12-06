@@ -52,35 +52,62 @@ func (g *Grout) coverClient(cfg *config.Config) (*romm.Client, error) {
 	return client.WithContentTimeout(cfg.DownloadTimeout.Duration()), nil
 }
 
-func (g *Grout) GameCover(ctx context.Context, gameID int) (string, error) {
+func (g *Grout) coverRef(ctx context.Context, gameID int) (library.CoverRef, bool, error) {
+	cfg, _ := g.settings()
+	if cfg.ArtKind == config.ArtKindNone {
+		return library.CoverRef{}, false, nil
+	}
+	ref, ok, err := g.snapshot().CoverRef(ctx, gameID)
+	if err != nil {
+		return library.CoverRef{}, false, classify(ctx, err, CodeStorage)
+	}
+	if !ok {
+		return library.CoverRef{}, false, newError(CodeBadRequest, fmt.Errorf("game %d: %w", gameID, ErrGameNotFound))
+	}
+	return ref, ref.Source() != "", nil
+}
+
+func (g *Grout) CachedCover(ctx context.Context, gameID int) (string, bool, error) {
+	ctx, end, err := g.begin(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	defer end()
+	_, ok, err := g.coverRef(ctx, gameID)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	dest := g.coverPath(gameID)
+	return dest, fileExists(dest), nil
+}
+
+func (g *Grout) GameCover(ctx context.Context, gameID int, progress func(library.Progress)) (string, error) {
 	ctx, end, err := g.begin(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer end()
-	cfg, _ := g.settings()
-	if cfg.ArtKind == config.ArtKindNone {
-		return "", nil
-	}
-	ref, ok, err := g.snapshot().CoverRef(ctx, gameID)
-	if err != nil {
-		return "", classify(ctx, err, CodeStorage)
-	}
-	if !ok {
-		return "", newError(CodeBadRequest, fmt.Errorf("game %d: %w", gameID, ErrGameNotFound))
-	}
-	if ref.Source() == "" {
-		return "", nil
+	ref, ok, err := g.coverRef(ctx, gameID)
+	if err != nil || !ok {
+		return "", err
 	}
 	dest := g.coverPath(gameID)
 	if fileExists(dest) {
 		return dest, nil
 	}
+	cfg, _ := g.settings()
 	client, err := g.coverClient(cfg)
 	if err != nil {
 		return "", err
 	}
-	if err := g.storeCover(ctx, client, ref, dest); err != nil {
+	report := g.progress(progress)
+	var bytes func(done, total int64)
+	if report != nil {
+		bytes = func(done, total int64) {
+			report(library.Progress{Stage: library.StageArt, BytesDone: done, BytesTotal: total})
+		}
+	}
+	if err := g.storeCoverProgress(ctx, client, ref, dest, bytes); err != nil {
 		return "", classify(ctx, err, CodeInternal)
 	}
 	return dest, nil
@@ -198,7 +225,11 @@ func (g *Grout) fetchRefs(ctx context.Context, client *romm.Client, refs []libra
 }
 
 func (g *Grout) storeCover(ctx context.Context, client *romm.Client, ref library.CoverRef, dest string) error {
-	encoded, err := fetch.DownloadPNG(ctx, client, client.AssetURL(ref.Source()), g.artMax)
+	return g.storeCoverProgress(ctx, client, ref, dest, nil)
+}
+
+func (g *Grout) storeCoverProgress(ctx context.Context, client *romm.Client, ref library.CoverRef, dest string, report func(done, total int64)) error {
+	encoded, err := fetch.DownloadPNGProgress(ctx, client, client.AssetURL(ref.Source()), g.artMax, report)
 	if err != nil {
 		return err
 	}
