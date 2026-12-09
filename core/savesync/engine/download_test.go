@@ -97,7 +97,8 @@ func TestPlacementTable(t *testing.T) {
 		{romm.FormatNeutral, romm.ShapeSingle, true, placeRestore},
 		{romm.FormatNeutral, romm.ShapeMulti, true, placeRestore},
 		{romm.FormatNeutral, romm.ShapeSingle, false, placeNative},
-		{romm.FormatNeutral, romm.ShapeMulti, false, placeUnsupported},
+		{romm.FormatNeutral, romm.ShapeMulti, false, placeNative},
+		{romm.FormatNeutral, romm.ShapeFolder, false, placeUnsupported},
 		{romm.FormatNative, romm.ShapeSingle, false, placeNative},
 		{romm.FormatNative, romm.ShapeMulti, false, placeNative},
 		{romm.FormatNative, romm.ShapeSingle, true, placePrimary},
@@ -220,9 +221,53 @@ func TestDownloadNeutralSingleIntoNativeFolder(t *testing.T) {
 	}
 }
 
+func TestDownloadNeutralOneFileZipIntoNativeFolder(t *testing.T) {
+	d := newDownloadEnv(t)
+	blob, err := os.ReadFile(makeZip(t, t.TempDir(), map[string]string{"save.sram": "gba-save"}, []string{"save.sram"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur := d.snapshot(t, 26, blob, romm.ShapeMulti, romm.FormatNeutral)
+	l := nativeLocal("/saves", "g.srm")
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, d.root, "/saves/g.srm"); got != "gba-save" {
+		t.Fatalf("card = %q", got)
+	}
+	if line.Outcome != OutcomeDone {
+		t.Fatalf("line = %+v", line)
+	}
+	rec, _, _ := d.e.Records.Record(context.Background(), "dev-a", 7)
+	if rec.Format != romm.FormatNeutral || rec.Held != 26 {
+		t.Fatalf("record = %+v", rec)
+	}
+}
+
+func TestDownloadNeutralSaveWithClockIntoNativeFolder(t *testing.T) {
+	d := newDownloadEnv(t)
+	blob, err := os.ReadFile(makeZip(t, t.TempDir(), map[string]string{"save.sram": "gbc-save", "save.rtc": "clock"}, []string{"save.sram", "save.rtc"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur := d.snapshot(t, 27, blob, romm.ShapeMulti, romm.FormatNeutral)
+	l := nativeLocal("/saves", "g.srm")
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err != nil {
+		t.Fatal(err)
+	}
+	if get(t, d.root, "/saves/g.srm") != "gbc-save" || get(t, d.root, "/saves/g.rtc") != "clock" {
+		t.Fatal("save and clock not placed under the game's names")
+	}
+	if line.Outcome != OutcomeDone {
+		t.Fatalf("line = %+v", line)
+	}
+}
+
 func TestReasonUnsupported(t *testing.T) {
 	d := newDownloadEnv(t)
-	cur := d.snapshot(t, 25, []byte("x"), romm.ShapeMulti, romm.FormatNeutral)
+	cur := d.snapshot(t, 25, []byte("x"), romm.ShapeFolder, romm.FormatNeutral)
 	l := nativeLocal("/saves", "g.srm")
 	var line Line
 	if err := d.e.download(context.Background(), pushGame(), channelTarget(), l, cur, false, &line); err != nil {

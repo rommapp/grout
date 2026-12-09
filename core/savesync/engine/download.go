@@ -29,7 +29,7 @@ func placementFor(format romm.SaveFormat, shape romm.SaveShape, neutralFolder bo
 		if neutralFolder {
 			return placeRestore
 		}
-		if shape == romm.ShapeSingle {
+		if shape == romm.ShapeSingle || shape == romm.ShapeMulti {
 			return placeNative
 		}
 	case romm.FormatNative:
