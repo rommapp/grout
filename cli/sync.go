@@ -56,10 +56,17 @@ func parseSyncChoice(s string) (syncChoice, error) {
 	return "", fmt.Errorf("--choice must be one of %s, got %q", strings.Join(names, ", "), s)
 }
 
-func parseSyncPhase(s string) (string, error) {
+func (p syncPhase) source() api.SyncSource {
+	if p == syncPhasePre || p == syncPhasePost {
+		return api.SyncSourceLaunch
+	}
+	return api.SyncSourceCLI
+}
+
+func parseSyncPhase(s string) (syncPhase, error) {
 	p := syncPhase(s)
 	if slices.Contains(syncPhases(), p) {
-		return s, nil
+		return p, nil
 	}
 	names := make([]string, 0, len(syncPhases()))
 	for _, v := range syncPhases() {
@@ -176,7 +183,7 @@ func newSyncCmd(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return syncCall(cmd, env, "sync.run", api.SyncArgs{GameID: romRef.game, RomPath: romRef.path, Phase: p, DryRun: romDry}, true, true)
+			return syncCall(cmd, env, "sync.run", api.SyncArgs{GameID: romRef.game, RomPath: romRef.path, Phase: string(p), DryRun: romDry, Source: p.source()}, true, true)
 		},
 	}
 	romRef.bind(rom)
@@ -189,7 +196,7 @@ func newSyncCmd(env Env) *cobra.Command {
 		Short: "Sync the saves of every game on the card",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return syncCall(cmd, env, "sync.run", api.SyncArgs{Phase: string(syncPhaseAll), DryRun: allDry}, false, true)
+			return syncCall(cmd, env, "sync.run", api.SyncArgs{Phase: string(syncPhaseAll), DryRun: allDry, Source: api.SyncSourceCLI}, false, true)
 		},
 	}
 	all.Flags().BoolVar(&allDry, "dry-run", false, "report what would happen without changing anything")
@@ -209,7 +216,7 @@ func newSyncCmd(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return syncCall(cmd, env, "sync.resolve", api.SyncResolveArgs{GameID: resolveRef.game, RomPath: resolveRef.path, Choice: c.wire(), DryRun: resolveDry}, true, true)
+			return syncCall(cmd, env, "sync.resolve", api.SyncResolveArgs{GameID: resolveRef.game, RomPath: resolveRef.path, Choice: c.wire(), DryRun: resolveDry, Source: api.SyncSourceCLI}, true, true)
 		},
 	}
 	resolveRef.bind(resolve)
@@ -218,22 +225,27 @@ func newSyncCmd(env Env) *cobra.Command {
 
 	var chooseRef syncRef
 	var channel string
+	var automatic bool
 	choose := &cobra.Command{
-		Use:   "choose (--path <rom> | --game <id>) --channel <channel-id>",
+		Use:   "choose (--path <rom> | --game <id>) (--channel <channel-id> | --automatic)",
 		Short: "Pick the channel a game syncs to",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := chooseRef.check(); err != nil {
 				return err
 			}
-			if channel == "" {
-				return fmt.Errorf("--channel is required")
+			if channel != "" && automatic {
+				return fmt.Errorf("give --channel or --automatic, not both")
 			}
-			return syncCall(cmd, env, "sync.choose_channel", api.SyncChooseArgs{GameID: chooseRef.game, RomPath: chooseRef.path, ChannelID: channel}, true, true)
+			if channel == "" && !automatic {
+				return fmt.Errorf("give --channel or --automatic")
+			}
+			return syncCall(cmd, env, "sync.choose_channel", api.SyncChooseArgs{GameID: chooseRef.game, RomPath: chooseRef.path, ChannelID: channel, Source: api.SyncSourceCLI}, true, true)
 		},
 	}
 	chooseRef.bind(choose)
 	choose.Flags().StringVar(&channel, "channel", "", "the channel id to use")
+	choose.Flags().BoolVar(&automatic, "automatic", false, "let Grout pick the channel again")
 
 	var channelsRef syncRef
 	channels := &cobra.Command{
@@ -249,6 +261,43 @@ func newSyncCmd(env Env) *cobra.Command {
 	}
 	channelsRef.bind(channels)
 
-	cmd.AddCommand(rom, all, resolve, choose, channels)
+	history := &cobra.Command{
+		Use:   "history [id]",
+		Short: "List past sync runs, or show one run's lines",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 1 {
+				return syncCall(cmd, env, "sync.history_run", api.SyncHistoryRunArgs{ID: args[0]}, false, false)
+			}
+			return syncCall(cmd, env, "sync.history", nil, false, false)
+		},
+	}
+
+	conflicts := &cobra.Command{
+		Use:   "conflicts",
+		Short: "List the conflicts waiting for a choice",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return syncCall(cmd, env, "sync.conflicts", nil, false, false)
+		},
+	}
+
+	var timelineRef syncRef
+	var cursor string
+	timeline := &cobra.Command{
+		Use:   "timeline (--path <rom> | --game <id>) [--cursor <c>]",
+		Short: "List a game's save snapshots, newest first",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := timelineRef.check(); err != nil {
+				return err
+			}
+			return syncCall(cmd, env, "sync.timeline", api.SyncTimelineArgs{GameID: timelineRef.game, RomPath: timelineRef.path, Cursor: cursor}, false, false)
+		},
+	}
+	timelineRef.bind(timeline)
+	timeline.Flags().StringVar(&cursor, "cursor", "", "the next value from the previous page")
+
+	cmd.AddCommand(rom, all, resolve, choose, channels, history, conflicts, timeline)
 	return cmd
 }

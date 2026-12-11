@@ -25,6 +25,7 @@ import (
 	"github.com/rommapp/grout/core/firmware"
 	"github.com/rommapp/grout/core/library"
 	"github.com/rommapp/grout/core/romm"
+	"github.com/rommapp/grout/core/savesync"
 	"github.com/rommapp/grout/test/fakeromm"
 )
 
@@ -60,6 +61,10 @@ var tableMethods = []string{
 	"sync.resolve",
 	"sync.choose_channel",
 	"sync.channels",
+	"sync.history",
+	"sync.history_run",
+	"sync.conflicts",
+	"sync.timeline",
 }
 
 var pairWaitKeys = []string{"outcome", "username", "device_id", "token_expires_at"}
@@ -210,6 +215,7 @@ var settingsKeys = []string{
 	"hosts", "directory_mappings", "show_regular_collections", "show_smart_collections",
 	"show_virtual_collections", "downloaded_games", "api_timeout", "download_timeout", "log_level", "platform_order",
 	"download_art", "unzip_downloads", "art_kind", "download_art_screenshot_preview", "download_splash_art", "additional_downloads", "gamelist_omits_region",
+	"save_backup_limit",
 }
 
 var hostKeys = []string{"display_name", "root_uri", "port", "username", "has_token", "token_name", "token_expires_at", "device_id", "device_name", "insecure_skip_verify"}
@@ -385,7 +391,7 @@ func TestEveryMethodRoundTrip(t *testing.T) {
 		args  string
 		check func(t *testing.T, raw json.RawMessage)
 	}{`{"game_id":1,"dry_run":true}`, func(t *testing.T, raw json.RawMessage) {
-		wantKeys(t, "sync.run", raw, "phase", "dry_run", "lines")
+		wantKeys(t, "sync.run", raw, "phase", "dry_run", "run_id", "lines")
 	}}
 	cases["sync.resolve"] = struct {
 		args  string
@@ -401,6 +407,30 @@ func TestEveryMethodRoundTrip(t *testing.T) {
 	}{`{"game_id":1}`, func(t *testing.T, raw json.RawMessage) {
 		wantKeys(t, "sync.channels", raw, "channels")
 	}}
+	cases["sync.history"] = struct {
+		args  string
+		check func(t *testing.T, raw json.RawMessage)
+	}{"", func(t *testing.T, raw json.RawMessage) {
+		if string(raw) != "[]" {
+			t.Fatalf("sync.history = %s", raw)
+		}
+	}}
+	cases["sync.history_run"] = struct {
+		args  string
+		check func(t *testing.T, raw json.RawMessage)
+	}{`{"id":"nope"}`, nil}
+	cases["sync.conflicts"] = struct {
+		args  string
+		check func(t *testing.T, raw json.RawMessage)
+	}{"", func(t *testing.T, raw json.RawMessage) {
+		if string(raw) != "[]" {
+			t.Fatalf("sync.conflicts = %s", raw)
+		}
+	}}
+	cases["sync.timeline"] = struct {
+		args  string
+		check func(t *testing.T, raw json.RawMessage)
+	}{`{"game_id":1,"rom_path":"/x.gba"}`, nil}
 	cases["auth.logout"] = struct {
 		args  string
 		check func(t *testing.T, raw json.RawMessage)
@@ -1169,6 +1199,12 @@ func TestSettingsUpdateGamelistOmitsRegion(t *testing.T) {
 
 func syncedServer(t *testing.T) (*Server, string) {
 	t.Helper()
+	s, root, _ := syncedServerWith(t)
+	return s, root
+}
+
+func syncedServerWith(t *testing.T) (*Server, string, *fakeromm.Server) {
+	t.Helper()
 	srv := downloadServer(t)
 	dir := t.TempDir()
 	if err := config.Save(dir, &config.Config{}); err != nil {
@@ -1194,7 +1230,7 @@ func syncedServer(t *testing.T) (*Server, string) {
 	if err := os.WriteFile(save, []byte("save one"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return s, root
+	return s, root, srv
 }
 
 var syncLineKeys = []string{"game_id", "game", "rom_file_id", "rom_path", "channel_id", "channel_label", "format", "shape", "emulator", "local_hash", "recorded_hash", "server_current", "server_hash", "action", "reason", "outcome", "snapshot", "save_path", "backup", "error"}
@@ -1207,7 +1243,7 @@ func TestSyncRunMethod(t *testing.T) {
 	if !r.OK {
 		t.Fatalf("reply = %s", raw)
 	}
-	wantKeys(t, "sync.run", r.Result, "phase", "dry_run", "lines")
+	wantKeys(t, "sync.run", r.Result, "phase", "dry_run", "run_id", "lines")
 	if string(field(t, r.Result, "phase")) != `"all"` || string(field(t, r.Result, "dry_run")) != "false" {
 		t.Fatalf("result = %s", r.Result)
 	}
@@ -1306,4 +1342,188 @@ func TestSyncChooseRomPath(t *testing.T) {
 	mustOK(t, s, "sync.run", `{"game_id":1}`)
 	wantError(t, call(t, s, "sync.choose_channel", fmt.Sprintf(`{"rom_path":%q,"channel_id":"nope"}`, syncRomPath)), CodeBadRequest)
 	wantError(t, call(t, s, "sync.choose_channel", `{"rom_path":"/mnt/SDCARD/Roms/GBA/nothing.gba","channel_id":"x"}`), CodeBadRequest)
+}
+
+var syncHistoryKeys = []string{"id", "source", "scope", "started_at", "ended_at", "stopped", "counts"}
+
+var syncCountKeys = []string{"uploaded", "downloaded", "conflict", "skipped", "failed", "up_to_date"}
+
+func TestSyncHistoryMethod(t *testing.T) {
+	s, _ := syncedServer(t)
+	if raw := mustOK(t, s, "sync.history", ""); string(raw) != "[]" {
+		t.Fatalf("empty history = %s", raw)
+	}
+	rep := mustOK(t, s, "sync.run", `{"game_id":1}`)
+	var runID string
+	if err := json.Unmarshal(field(t, rep, "run_id"), &runID); err != nil || runID == "" {
+		t.Fatalf("run_id = %s", rep)
+	}
+	raw := mustOK(t, s, "sync.history", "")
+	wantEachKeys(t, "history", raw, 1, syncHistoryKeys...)
+	run := items(t, raw)[0]
+	wantKeys(t, "counts", field(t, run, "counts"), syncCountKeys...)
+	if string(field(t, run, "id")) != fmt.Sprintf("%q", runID) || string(field(t, run, "source")) != `"cli"` || string(field(t, run, "scope")) != `"game"` || string(field(t, run, "stopped")) != "false" {
+		t.Fatalf("run = %s", run)
+	}
+	if string(field(t, field(t, run, "counts"), "uploaded")) != "1" || string(field(t, field(t, run, "counts"), "failed")) != "0" {
+		t.Fatalf("counts = %s", field(t, run, "counts"))
+	}
+	for _, k := range []string{"started_at", "ended_at"} {
+		if _, err := time.Parse(time.RFC3339, strings.Trim(string(field(t, run, k)), `"`)); err != nil {
+			t.Fatalf("%s = %s", k, field(t, run, k))
+		}
+	}
+	mustOK(t, s, "sync.run", `{"game_id":1,"source":"ui"}`)
+	raw = mustOK(t, s, "sync.history", "")
+	if !strings.Contains(string(raw), `"source":"ui"`) || len(items(t, raw)) != 2 {
+		t.Fatalf("history = %s", raw)
+	}
+	wantError(t, call(t, s, "sync.history", `{"id":"x"}`), CodeBadRequest)
+}
+
+func TestSyncHistoryRunMethod(t *testing.T) {
+	s, _ := syncedServer(t)
+	rep := mustOK(t, s, "sync.run", `{"game_id":1}`)
+	raw := mustOK(t, s, "sync.history_run", fmt.Sprintf(`{"id":%s}`, field(t, rep, "run_id")))
+	wantKeys(t, "history run", raw, "id", "source", "scope", "phase", "started_at", "ended_at", "stopped", "lines")
+	if string(field(t, raw, "phase")) != `"all"` || string(field(t, raw, "id")) != string(field(t, rep, "run_id")) {
+		t.Fatalf("run = %s", raw)
+	}
+	wantEachKeys(t, "line", field(t, raw, "lines"), 1, syncLineKeys...)
+}
+
+func TestSyncHistoryRunUnknownID(t *testing.T) {
+	s, _ := syncedServer(t)
+	noResult(t, callRaw(t, s, "sync.history_run", []byte(`{"id":"20200101T000000.000Z"}`), nil), CodeBadRequest)
+	noResult(t, callRaw(t, s, "sync.history_run", []byte(`{}`), nil), CodeBadRequest)
+}
+
+func TestSyncDryRunHasNoRunID(t *testing.T) {
+	s, _ := syncedServer(t)
+	rep := mustOK(t, s, "sync.run", `{"game_id":1,"dry_run":true}`)
+	if string(field(t, rep, "run_id")) != `""` {
+		t.Fatalf("report = %s", rep)
+	}
+}
+
+func TestSyncUnknownSource(t *testing.T) {
+	s, _ := syncedServer(t)
+	noResult(t, callRaw(t, s, "sync.run", []byte(`{"game_id":1,"source":"robot"}`), nil), CodeBadRequest)
+	noResult(t, callRaw(t, s, "sync.resolve", []byte(`{"game_id":1,"choice":"keep_local","source":"robot"}`), nil), CodeBadRequest)
+	noResult(t, callRaw(t, s, "sync.choose_channel", []byte(`{"game_id":1,"channel_id":"x","source":"robot"}`), nil), CodeBadRequest)
+}
+
+func TestSyncChooseChannelAutomatic(t *testing.T) {
+	s, _ := syncedServer(t)
+	mustOK(t, s, "sync.run", `{"game_id":1}`)
+	raw := mustOK(t, s, "sync.choose_channel", `{"game_id":1,"channel_id":"","source":"ui"}`)
+	wantKeys(t, "sync.choose_channel", raw, "phase", "dry_run", "run_id", "lines")
+}
+
+func seedConflict(t *testing.T, srv *fakeromm.Server, save []byte) {
+	t.Helper()
+	hashes, err := savesync.HashBlob(bytes.NewReader(save), int64(len(save)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, sid, saveID, romFileID := "chan-1", 7, 3, 101
+	srv.Mutate(func() {
+		srv.Saves[saveID] = save
+		snap := romm.Snapshot{
+			ID:        sid,
+			ChannelID: &id,
+			Save: &romm.SnapshotSave{
+				ID:            saveID,
+				FileName:      "game1.srm",
+				FileSizeBytes: int64(len(save)),
+				ContentHash:   hashes.Content,
+				IdentityHash:  hashes.Identity,
+				Shape:         romm.ShapeSingle,
+				Format:        romm.FormatNative,
+				DownloadPath:  fmt.Sprintf("/api/saves/%d/content?name=game1.srm", saveID),
+			},
+		}
+		srv.Channels = append(srv.Channels, romm.Channel{
+			ID:                id,
+			Label:             "default",
+			IsOwn:             true,
+			RomFileID:         &romFileID,
+			CurrentSnapshotID: &sid,
+			Current:           &snap,
+		})
+	})
+}
+
+func TestSyncConflictsMethod(t *testing.T) {
+	s, _, srv := syncedServerWith(t)
+	if raw := mustOK(t, s, "sync.conflicts", ""); string(raw) != "[]" {
+		t.Fatalf("conflicts = %s", raw)
+	}
+	seedConflict(t, srv, []byte("server save"))
+	mustOK(t, s, "sync.run", `{"game_id":1}`)
+	raw := mustOK(t, s, "sync.conflicts", "")
+	wantEachKeys(t, "conflict", raw, 1, "game_id", "game", "rom_path", "reason", "recorded_at")
+	c := items(t, raw)[0]
+	if string(field(t, c, "game_id")) != "1" || string(field(t, c, "rom_path")) != fmt.Sprintf("%q", syncRomPath) {
+		t.Fatalf("conflict = %s", c)
+	}
+	if _, err := time.Parse(time.RFC3339, strings.Trim(string(field(t, c, "recorded_at")), `"`)); err != nil {
+		t.Fatalf("recorded_at = %s", field(t, c, "recorded_at"))
+	}
+	wantError(t, call(t, s, "sync.conflicts", `{"game_id":1}`), CodeBadRequest)
+}
+
+var timelineSnapshotKeys = []string{"id", "parent_id", "channel_id", "kind", "device", "client", "is_own", "created_at", "is_hardcore", "held_by", "file_name", "file_size", "emulator", "emulator_version", "core", "core_version", "screenshot"}
+
+func TestSyncTimelineMethod(t *testing.T) {
+	s, _ := syncedServer(t)
+	mustOK(t, s, "sync.run", `{"game_id":1}`)
+	raw := mustOK(t, s, "sync.timeline", `{"game_id":1}`)
+	wantKeys(t, "sync.timeline", raw, "channels", "snapshots", "next")
+	wantEachKeys(t, "timeline channel", field(t, raw, "channels"), 1, "id", "label", "is_own", "is_hardcore", "current_id", "count")
+	wantEachKeys(t, "timeline snapshot", field(t, raw, "snapshots"), 1, timelineSnapshotKeys...)
+	sn := items(t, field(t, raw, "snapshots"))[0]
+	if string(field(t, sn, "held_by")) != "[]" || string(field(t, sn, "screenshot")) != "null" {
+		t.Fatalf("snapshot = %s", sn)
+	}
+	if string(field(t, raw, "next")) != `""` {
+		t.Fatalf("next = %s", field(t, raw, "next"))
+	}
+	byPath := mustOK(t, s, "sync.timeline", fmt.Sprintf(`{"rom_path":%q,"cursor":""}`, syncRomPath))
+	if len(items(t, field(t, byPath, "snapshots"))) != 1 {
+		t.Fatalf("by path = %s", byPath)
+	}
+}
+
+func TestSyncTimelineBadRequest(t *testing.T) {
+	s, _ := syncedServer(t)
+	noResult(t, callRaw(t, s, "sync.timeline", []byte(fmt.Sprintf(`{"game_id":1,"rom_path":%q}`, syncRomPath)), nil), CodeBadRequest)
+	noResult(t, callRaw(t, s, "sync.timeline", []byte(`{}`), nil), CodeBadRequest)
+	noResult(t, callRaw(t, s, "sync.timeline", []byte(`{"game_id":1,"cursor":"!!"}`), nil), CodeBadRequest)
+}
+
+func TestSettingsUpdateSaveBackupLimit(t *testing.T) {
+	s := refreshed(t, downloadServer(t))
+	if got := mustOK(t, s, "settings.get", ""); string(field(t, got, "save_backup_limit")) != "0" {
+		t.Fatalf("default = %s", got)
+	}
+	for _, limit := range config.SaveBackupChoices() {
+		got := mustOK(t, s, "settings.update", fmt.Sprintf(`{"save_backup_limit":%d}`, limit))
+		if string(field(t, got, "save_backup_limit")) != fmt.Sprint(limit) {
+			t.Fatalf("update %d = %s", limit, got)
+		}
+		if got := mustOK(t, s, "settings.get", ""); string(field(t, got, "save_backup_limit")) != fmt.Sprint(limit) {
+			t.Fatalf("get %d = %s", limit, got)
+		}
+	}
+	wantError(t, call(t, s, "settings.update", `{"save_backup_limit":7}`), CodeBadRequest)
+	wantError(t, call(t, s, "settings.update", `{"save_backup_limit":null}`), CodeBadRequest)
+	wantError(t, call(t, s, "settings.update", `{"save_backup_limit":"5"}`), CodeBadRequest)
+}
+
+func TestSyncSources(t *testing.T) {
+	want := []SyncSource{SyncSourceUI, SyncSourceCLI, SyncSourceLaunch}
+	if got := SyncSources(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("sources = %v", got)
+	}
 }

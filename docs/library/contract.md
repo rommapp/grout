@@ -81,6 +81,9 @@ Any call that can return `unauthorized` can return `forbidden`.
 | Firmware gamelist format | `none`, `emulationstation`, `miyoo`, `muos-text` |
 | Sync `phase` | `all`, `pre`, `post` |
 | Sync `choice` | `keep_local`, `keep_server` |
+| Sync `source` | `ui`, `cli`, `launch` |
+| Sync run `scope` | `all`, `game` |
+| `save_backup_limit` | `5`, `10`, `15`, `-1` (keep every backup) |
 | Sync `action` | `nothing`, `push`, `adopt`, `download`, `conflict`, `skip` |
 | Sync `outcome` | `done`, `planned`, `deferred`, `recorded`, `skipped`, `failed` |
 | Sync `format` | `native`, `neutral`, or `""` when no save was read |
@@ -110,11 +113,12 @@ Any call that can return `unauthorized` can return `forbidden`.
   "download_art_screenshot_preview": false,
   "download_splash_art": "",
   "additional_downloads": { "marquee": "", "video": false, "thumbnail": "", "bezel": false, "manual": false, "boxback": false, "fanart": false },
-  "gamelist_omits_region": false
+  "gamelist_omits_region": false,
+  "save_backup_limit": 5
 }
 ```
 
-Timeouts are whole seconds. The token is never returned; `has_token` says whether one is stored. `token_expires_at` is RFC 3339 in UTC, for example `2027-11-20T18:00:00Z`, and empty for a token that never expires. `device_id` is set once the device is registered with RomM, by pairing or by `device.register`. `directory_mappings` is keyed by the platform's `fs_slug`. A platform is enabled when it has a mapping.
+Timeouts are whole seconds. The token is never returned; `has_token` says whether one is stored. `token_expires_at` is RFC 3339 in UTC, for example `2027-11-20T18:00:00Z`, and empty for a token that never expires. `device_id` is set once the device is registered with RomM, by pairing or by `device.register`. `directory_mappings` is keyed by the platform's `fs_slug`. A platform is enabled when it has a mapping. `save_backup_limit` is how many backups of a game's save Grout keeps before a sync overwrites it; `-1` keeps all of them, and `0` means it was never set, which keeps 5.
 
 **Platform**
 
@@ -157,10 +161,10 @@ An action has either `command`, the program and its arguments, or `hook`, the na
 **SyncReport**
 
 ```json
-{ "phase": "all", "dry_run": false, "lines": [{ "game_id": 12, "game": "Pokemon Emerald", "rom_file_id": 101, "rom_path": "/mnt/SDCARD/Roms/GBA/emerald.gba", "channel_id": "c9", "channel_label": "default", "format": "native", "shape": "SINGLE", "emulator": "mgba", "local_hash": "", "recorded_hash": "", "server_current": 7, "server_hash": "", "action": "push", "reason": "push-local-changed", "outcome": "done", "snapshot": 8, "save_path": "/mnt/SDCARD/Saves/GBA/emerald.srm", "backup": "", "error": "" }] }
+{ "phase": "all", "dry_run": false, "run_id": "20261211T183000.000Z", "lines": [{ "game_id": 12, "game": "Pokemon Emerald", "rom_file_id": 101, "rom_path": "/mnt/SDCARD/Roms/GBA/emerald.gba", "channel_id": "c9", "channel_label": "default", "format": "native", "shape": "SINGLE", "emulator": "mgba", "local_hash": "", "recorded_hash": "", "server_current": 7, "server_hash": "", "action": "push", "reason": "push-local-changed", "outcome": "done", "snapshot": 8, "save_path": "/mnt/SDCARD/Saves/GBA/emerald.srm", "backup": "", "error": "" }] }
 ```
 
-One line per game synced. Lines for untracked ROMs come first, then the games in the order they were asked for. A game that is downloading comes back as a `failed` line with `error` "the game is downloading"; other downloads do not block a sync. `format` and `shape` are empty on untracked lines and on lines that failed before the save was read. `server_current` and `snapshot` are snapshot ids, or `null` when there is none. `reason` is one of the codes in [sync-reasons](../contributing/sync-reasons.md) and `action` is the action that reason implies. `outcome` says what happened: `done` (the action ran), `planned` (a dry run would run it), `deferred` (left for a later phase), `recorded` (a conflict was stored for a later `sync.resolve`), `skipped` or `failed`, in which case `error` says why. `backup` is the path of the copy kept before a save was overwritten, and empty when none was made. A `dry_run` report has `outcome` `planned` for what it would do and changes nothing on the card or on the server.
+`run_id` names the run in `sync.history`; it is empty for a dry run, a run with no lines, or a run whose history could not be saved. One line per game synced. Lines for untracked ROMs come first, then the games in the order they were asked for. A game that is downloading comes back as a `failed` line with `error` "the game is downloading"; other downloads do not block a sync. `format` and `shape` are empty on untracked lines and on lines that failed before the save was read. `server_current` and `snapshot` are snapshot ids, or `null` when there is none. `reason` is one of the codes in [sync-reasons](../contributing/sync-reasons.md) and `action` is the action that reason implies. `outcome` says what happened: `done` (the action ran), `planned` (a dry run would run it), `deferred` (left for a later phase), `recorded` (a conflict was stored for a later `sync.resolve`), `skipped` or `failed`, in which case `error` says why. `backup` is the path of the copy kept before a save was overwritten, and empty when none was made. A `dry_run` report has `outcome` `planned` for what it would do and changes nothing on the card or on the server.
 
 **SyncChannel**
 
@@ -340,9 +344,9 @@ Errors: `not_configured` (no host or no token), `bad_request` (empty name, or th
 
 ### `settings.update`
 
-Arguments: any of `{ "show_regular_collections", "show_smart_collections", "show_virtual_collections", "downloaded_games", "api_timeout", "download_timeout", "log_level", "platform_order", "download_art", "unzip_downloads", "art_kind", "download_art_screenshot_preview", "download_splash_art", "additional_downloads", "gamelist_omits_region" }`. A field that is absent stays as it is. `additional_downloads` is an object holding any of `marquee`, `video`, `thumbnail`, `bezel`, `manual`, `boxback` and `fanart`; keys left out stay as they are. A field set to `null` is `bad_request`.
+Arguments: any of `{ "show_regular_collections", "show_smart_collections", "show_virtual_collections", "downloaded_games", "api_timeout", "download_timeout", "log_level", "platform_order", "download_art", "unzip_downloads", "art_kind", "download_art_screenshot_preview", "download_splash_art", "additional_downloads", "gamelist_omits_region", "save_backup_limit" }`. A field that is absent stays as it is. `additional_downloads` is an object holding any of `marquee`, `video`, `thumbnail`, `bezel`, `manual`, `boxback` and `fanart`; keys left out stay as they are. A field set to `null` is `bad_request`.
 
-Limits: `api_timeout` 1 to 300 seconds; `download_timeout` 1 second to 24 hours; `platform_order` has no duplicates; `downloaded_games`, `log_level` and the art kind fields take the values listed under Value sets. A `log_level` change applies to the log file immediately.
+Limits: `api_timeout` 1 to 300 seconds; `download_timeout` 1 second to 24 hours; `platform_order` has no duplicates; `save_backup_limit` is `5`, `10`, `15` or `-1`; `downloaded_games`, `log_level` and the art kind fields take the values listed under Value sets. A `log_level` change applies to the log file immediately.
 
 Result: Settings.
 
@@ -426,29 +430,29 @@ Errors: `cancelled`, `storage`.
 
 ### `sync.run`
 
-Arguments: `{ "game_id", "rom_path", "phase", "dry_run" }`. Syncs saves with RomM. Without `game_id` or `rom_path` it syncs every game on the card and every untracked ROM. `game_id` and `rom_path` are mutually exclusive; each syncs one game. `phase` is `all` (the default), `pre` or `post`; `pre` and `post` need `game_id` or `rom_path`. `pre` runs adopts and downloads and defers pushes, `post` runs pushes and defers adopts and downloads, and conflicts are recorded in both. `dry_run` plans without changing anything. This device must be registered; pairing does it.
+Arguments: `{ "game_id", "rom_path", "phase", "dry_run", "source" }`. Syncs saves with RomM. `source` says what started the run and is kept in the history: `ui`, `cli` (the default) or `launch`. Without `game_id` or `rom_path` it syncs every game on the card and every untracked ROM. `game_id` and `rom_path` are mutually exclusive; each syncs one game. `phase` is `all` (the default), `pre` or `post`; `pre` and `post` need `game_id` or `rom_path`. `pre` runs adopts and downloads and defers pushes, `post` runs pushes and defers adopts and downloads, and conflicts are recorded in both. `dry_run` plans without changing anything. A run that is not a dry run and has lines is saved to the history. This device must be registered; pairing does it.
 
 Result: SyncReport. A sync that fails part way returns `"ok": false` with both `error` and the partial `result`; failed games show `outcome` `failed` in their lines. A game that is not on the card, or that RomM names no channel file for, comes back as a `failed` line with `error` set, not as an error.
 
 Events: `progress` with stage `sync`.
 
-Errors: `not_configured` (no host, no token or no registered device), `bad_request` (unknown `phase`, a negative or unknown `game_id`, both `game_id` and `rom_path`, or a `phase` other than `all` without a game), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `busy` (a sync, refresh or scan is running), `cancelled`, `storage`.
+Errors: `not_configured` (no host, no token or no registered device), `bad_request` (unknown `phase` or `source`, a negative or unknown `game_id`, both `game_id` and `rom_path`, or a `phase` other than `all` without a game), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `busy` (a sync, refresh or scan is running), `cancelled`, `storage`.
 
 ### `sync.resolve`
 
-Arguments: `{ "game_id", "rom_path", "choice", "dry_run" }`. Name the game by exactly one of `game_id` and `rom_path` (the card path as Grout recorded it, as for `sync.run`). Settles a game whose last sync reported a conflict. `keep_local` pushes the save on the card as the channel's new current; `keep_server` replaces the save on the card with the channel's current, keeping a backup.
+Arguments: `{ "game_id", "rom_path", "choice", "dry_run", "source" }`. `source` is as for `sync.run`. Name the game by exactly one of `game_id` and `rom_path` (the card path as Grout recorded it, as for `sync.run`). Settles a game whose last sync reported a conflict. `keep_local` pushes the save on the card as the channel's new current; `keep_server` replaces the save on the card with the channel's current, keeping a backup.
 
 Result: SyncReport.
 
-Errors: `not_configured`, `bad_request` (unknown `choice`, a missing or unknown game, both `game_id` and `rom_path`, a `rom_path` Grout has no game at, a game that is not on the card, or a game with no conflict), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `busy`, `cancelled`, `storage`.
+Errors: `not_configured`, `bad_request` (unknown `choice` or `source`, a missing or unknown game, both `game_id` and `rom_path`, a `rom_path` Grout has no game at, a game that is not on the card, or a game with no conflict), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `busy`, `cancelled`, `storage`.
 
 ### `sync.choose_channel`
 
-Arguments: `{ "game_id", "rom_path", "channel_id" }`. Name the game by exactly one of `game_id` and `rom_path`. Makes the channel the one this device syncs the game with, and brings the save on the card in line with it. List the choices with `sync.channels`.
+Arguments: `{ "game_id", "rom_path", "channel_id", "source" }`. Name the game by exactly one of `game_id` and `rom_path`. `source` is as for `sync.run`. Makes the channel the one this device syncs the game with, and brings the save on the card in line with it. An empty `channel_id` forgets the stored choice, so Grout picks the channel automatically again. List the choices with `sync.channels`.
 
 Result: SyncReport.
 
-Errors: `not_configured`, `bad_request` (a missing or unknown game, both `game_id` and `rom_path`, a `rom_path` Grout has no game at, a game that is not on the card, or an unknown `channel_id`), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `busy`, `cancelled`, `storage`.
+Errors: `not_configured`, `bad_request` (a missing or unknown game, both `game_id` and `rom_path`, a `rom_path` Grout has no game at, a game that is not on the card, an unknown `channel_id`, or an unknown `source`), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `busy`, `cancelled`, `storage`.
 
 ### `sync.channels`
 
@@ -457,3 +461,41 @@ Arguments: `{ "game_id", "rom_path" }`. Name the game by exactly one of `game_id
 Result: `{ "channels": [SyncChannel] }`, empty when the game has no channels yet. Does not change anything.
 
 Errors: `not_configured`, `bad_request` (a missing or unknown game, both `game_id` and `rom_path`, a `rom_path` Grout has no game at, or a game that is not on the card), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `cancelled`, `storage`.
+
+### `sync.history`
+
+Arguments: none.
+
+Result: `[{ "id", "source", "scope", "started_at", "ended_at", "stopped", "counts": { "uploaded", "downloaded", "conflict", "skipped", "failed", "up_to_date" } }]`, the saved sync runs newest first. `scope` is `game` for a run that named games and `all` otherwise. Times are RFC 3339 in UTC. `stopped` is true for a run stopped between games. `counts` sorts every line of the run into exactly one group: `failed` for a failed line, `conflict` for a conflict, `uploaded` and `downloaded` for a push or download that ran, `up_to_date` for nothing to do or an adopt, and `skipped` for the rest. Grout keeps the 50 newest runs. Does not change anything.
+
+Errors: `bad_request` (any argument), `cancelled`, `storage`.
+
+### `sync.history_run`
+
+Arguments: `{ "id" }`, an `id` from `sync.history` or a SyncReport `run_id`.
+
+Result: `{ "id", "source", "scope", "phase", "started_at", "ended_at", "stopped", "lines": [SyncLine] }`, the run's lines as its SyncReport gave them.
+
+Errors: `bad_request` (a missing or unknown `id`, including a run dropped from the history), `cancelled`, `storage`.
+
+### `sync.conflicts`
+
+Arguments: none.
+
+Result: `[{ "game_id", "game", "rom_path", "reason", "recorded_at" }]`, every conflict waiting for `sync.resolve`, newest first. `reason` is a sync reason code, and `recorded_at` is RFC 3339 in UTC. `game` and `rom_path` are empty for a game Grout no longer knows. Does not contact RomM.
+
+Errors: `bad_request` (any argument), `cancelled`, `storage`.
+
+### `sync.timeline`
+
+Arguments: `{ "game_id", "rom_path", "cursor" }`. Name the game by exactly one of `game_id` and `rom_path`. Leave `cursor` empty for the first page and pass the previous page's `next` for the one after.
+
+Result:
+
+```json
+{ "channels": [{ "id": "c9", "label": "default", "is_own": true, "is_hardcore": false, "current_id": 8, "count": 2 }], "snapshots": [{ "id": 8, "parent_id": 7, "channel_id": "c9", "kind": "channel", "device": "Living room RG35XX", "client": "grout", "is_own": true, "created_at": "2026-12-01T09:30:00Z", "is_hardcore": false, "held_by": [{ "device": "Living room RG35XX", "is_own": true, "synced_at": "2026-12-01T09:30:00Z" }], "file_name": "emerald.srm", "file_size": 131072, "emulator": "mgba", "emulator_version": "", "core": "", "core_version": "", "screenshot": { "id": 4, "download_path": "/api/screenshots/4/content" } }], "next": "" }
+```
+
+`channels` lists every channel of the game, with `current_id` 0 for a channel with no snapshot and `count` its number of snapshots. `snapshots` holds one page of every channel's snapshots merged newest first. `kind` is `channel`, `archival` or `branch`; `parent_id` is 0 for a channel's first snapshot; `held_by` lists the devices whose save is that snapshot; `screenshot` is `null` when the snapshot has none. `next` is empty on the last page, which may itself hold no snapshots. Does not change anything.
+
+Errors: `not_configured`, `bad_request` (no game named, both `game_id` and `rom_path`, a `rom_path` Grout has no game at, or a malformed `cursor`), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `busy`, `cancelled`, `storage`.

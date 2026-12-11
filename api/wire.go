@@ -13,6 +13,7 @@ import (
 	"github.com/rommapp/grout/core/romm"
 	"github.com/rommapp/grout/core/savesync"
 	"github.com/rommapp/grout/core/savesync/engine"
+	"github.com/rommapp/grout/core/savesync/history"
 )
 
 type GameState string
@@ -120,6 +121,7 @@ type Settings struct {
 	DownloadSplashArt            config.ArtKind      `json:"download_splash_art"`
 	AdditionalDownloads          AdditionalDownloads `json:"additional_downloads"`
 	GamelistOmitsRegion          bool                `json:"gamelist_omits_region"`
+	SaveBackupLimit              int                 `json:"save_backup_limit"`
 }
 
 type AdditionalDownloads struct {
@@ -347,6 +349,7 @@ func toSettings(c config.Config) Settings {
 		DownloadArtScreenshotPreview: c.DownloadArtScreenshotPreview,
 		DownloadSplashArt:            c.DownloadSplashArt,
 		GamelistOmitsRegion:          c.GamelistOmitsRegion,
+		SaveBackupLimit:              c.SaveBackupLimit,
 		AdditionalDownloads: AdditionalDownloads{
 			Marquee:   c.AdditionalDownloads.Marquee,
 			Video:     c.AdditionalDownloads.Video,
@@ -607,24 +610,53 @@ func toExchange(r grout.LoginResult) ExchangeCodeResult {
 	}
 }
 
+type SyncSource string
+
+const (
+	SyncSourceUI     = SyncSource(history.SourceUI)
+	SyncSourceCLI    = SyncSource(history.SourceCLI)
+	SyncSourceLaunch = SyncSource(history.SourceLaunch)
+)
+
+func SyncSources() []SyncSource {
+	var out []SyncSource
+	for _, s := range history.Sources() {
+		out = append(out, SyncSource(s))
+	}
+	return out
+}
+
 type SyncArgs struct {
-	GameID  int    `json:"game_id"`
-	RomPath string `json:"rom_path"`
-	Phase   string `json:"phase"`
-	DryRun  bool   `json:"dry_run"`
+	GameID  int        `json:"game_id"`
+	RomPath string     `json:"rom_path"`
+	Phase   string     `json:"phase"`
+	DryRun  bool       `json:"dry_run"`
+	Source  SyncSource `json:"source"`
 }
 
 type SyncResolveArgs struct {
-	GameID  int    `json:"game_id"`
-	RomPath string `json:"rom_path"`
-	Choice  string `json:"choice"`
-	DryRun  bool   `json:"dry_run"`
+	GameID  int        `json:"game_id"`
+	RomPath string     `json:"rom_path"`
+	Choice  string     `json:"choice"`
+	DryRun  bool       `json:"dry_run"`
+	Source  SyncSource `json:"source"`
 }
 
 type SyncChooseArgs struct {
-	GameID    int    `json:"game_id"`
-	RomPath   string `json:"rom_path"`
-	ChannelID string `json:"channel_id"`
+	GameID    int        `json:"game_id"`
+	RomPath   string     `json:"rom_path"`
+	ChannelID string     `json:"channel_id"`
+	Source    SyncSource `json:"source"`
+}
+
+type SyncHistoryRunArgs struct {
+	ID string `json:"id"`
+}
+
+type SyncTimelineArgs struct {
+	GameID  int    `json:"game_id"`
+	RomPath string `json:"rom_path"`
+	Cursor  string `json:"cursor"`
 }
 
 type SyncGameArgs struct {
@@ -727,6 +759,7 @@ type SyncLine struct {
 type SyncReport struct {
 	Phase  string     `json:"phase"`
 	DryRun bool       `json:"dry_run"`
+	RunID  string     `json:"run_id"`
 	Lines  []SyncLine `json:"lines"`
 }
 
@@ -753,9 +786,9 @@ type SyncChannelsResult struct {
 	Channels []SyncChannel `json:"channels"`
 }
 
-func toSyncReport(r engine.Report) SyncReport {
-	lines := make([]SyncLine, 0, len(r.Lines))
-	for _, l := range r.Lines {
+func toSyncLines(ls []engine.Line) []SyncLine {
+	lines := make([]SyncLine, 0, len(ls))
+	for _, l := range ls {
 		lines = append(lines, SyncLine{
 			GameID:        l.GameID,
 			Game:          l.Game,
@@ -779,7 +812,11 @@ func toSyncReport(r engine.Report) SyncReport {
 			Error:         l.Error,
 		})
 	}
-	return SyncReport{Phase: string(r.Phase), DryRun: r.DryRun, Lines: lines}
+	return lines
+}
+
+func toSyncReport(r engine.Report) SyncReport {
+	return SyncReport{Phase: string(r.Phase), DryRun: r.DryRun, RunID: r.RunID, Lines: toSyncLines(r.Lines)}
 }
 
 func toSyncChannels(chs []engine.ChannelInfo) SyncChannelsResult {
@@ -807,6 +844,186 @@ func toSyncSnapshot(s romm.Snapshot) *SyncSnapshot {
 		out.Format = string(s.Save.Format)
 		out.Shape = string(s.Save.Shape)
 		out.ContentHash = s.Save.ContentHash
+	}
+	return out
+}
+
+func wireTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+type SyncCounts struct {
+	Uploaded   int `json:"uploaded"`
+	Downloaded int `json:"downloaded"`
+	Conflict   int `json:"conflict"`
+	Skipped    int `json:"skipped"`
+	Failed     int `json:"failed"`
+	UpToDate   int `json:"up_to_date"`
+}
+
+type SyncHistoryEntry struct {
+	ID        string     `json:"id"`
+	Source    SyncSource `json:"source"`
+	Scope     string     `json:"scope"`
+	StartedAt string     `json:"started_at"`
+	EndedAt   string     `json:"ended_at"`
+	Stopped   bool       `json:"stopped"`
+	Counts    SyncCounts `json:"counts"`
+}
+
+type SyncRun struct {
+	ID        string     `json:"id"`
+	Source    SyncSource `json:"source"`
+	Scope     string     `json:"scope"`
+	Phase     string     `json:"phase"`
+	StartedAt string     `json:"started_at"`
+	EndedAt   string     `json:"ended_at"`
+	Stopped   bool       `json:"stopped"`
+	Lines     []SyncLine `json:"lines"`
+}
+
+type SyncConflict struct {
+	GameID     int        `json:"game_id"`
+	Game       string     `json:"game"`
+	RomPath    string     `json:"rom_path"`
+	Reason     SyncReason `json:"reason"`
+	RecordedAt string     `json:"recorded_at"`
+}
+
+type TimelineChannel struct {
+	ID         string `json:"id"`
+	Label      string `json:"label"`
+	IsOwn      bool   `json:"is_own"`
+	IsHardcore bool   `json:"is_hardcore"`
+	CurrentID  int    `json:"current_id"`
+	Count      int    `json:"count"`
+}
+
+type TimelineHolder struct {
+	Device   string `json:"device"`
+	IsOwn    bool   `json:"is_own"`
+	SyncedAt string `json:"synced_at"`
+}
+
+type TimelineScreenshot struct {
+	ID           int    `json:"id"`
+	DownloadPath string `json:"download_path"`
+}
+
+type TimelineSnapshot struct {
+	ID              int                 `json:"id"`
+	ParentID        int                 `json:"parent_id"`
+	ChannelID       string              `json:"channel_id"`
+	Kind            string              `json:"kind"`
+	Device          string              `json:"device"`
+	Client          string              `json:"client"`
+	IsOwn           bool                `json:"is_own"`
+	CreatedAt       string              `json:"created_at"`
+	IsHardcore      bool                `json:"is_hardcore"`
+	HeldBy          []TimelineHolder    `json:"held_by"`
+	FileName        string              `json:"file_name"`
+	FileSize        int64               `json:"file_size"`
+	Emulator        string              `json:"emulator"`
+	EmulatorVersion string              `json:"emulator_version"`
+	Core            string              `json:"core"`
+	CoreVersion     string              `json:"core_version"`
+	Screenshot      *TimelineScreenshot `json:"screenshot"`
+}
+
+type TimelineResult struct {
+	Channels  []TimelineChannel  `json:"channels"`
+	Snapshots []TimelineSnapshot `json:"snapshots"`
+	Next      string             `json:"next"`
+}
+
+func toSyncHistory(runs []grout.SyncRunSummary) []SyncHistoryEntry {
+	out := make([]SyncHistoryEntry, 0, len(runs))
+	for _, r := range runs {
+		out = append(out, SyncHistoryEntry{
+			ID:        r.ID,
+			Source:    SyncSource(r.Source),
+			Scope:     string(r.Scope),
+			StartedAt: wireTime(r.Started),
+			EndedAt:   wireTime(r.Ended),
+			Stopped:   r.Stopped,
+			Counts: SyncCounts{
+				Uploaded:   r.Counts[grout.SyncGroupUploaded],
+				Downloaded: r.Counts[grout.SyncGroupDownloaded],
+				Conflict:   r.Counts[grout.SyncGroupConflict],
+				Skipped:    r.Counts[grout.SyncGroupSkipped],
+				Failed:     r.Counts[grout.SyncGroupFailed],
+				UpToDate:   r.Counts[grout.SyncGroupUpToDate],
+			},
+		})
+	}
+	return out
+}
+
+func toSyncRun(r history.Run) SyncRun {
+	return SyncRun{
+		ID:        r.ID,
+		Source:    SyncSource(r.Source),
+		Scope:     string(r.Scope),
+		Phase:     string(r.Phase),
+		StartedAt: wireTime(r.Started),
+		EndedAt:   wireTime(r.Ended),
+		Stopped:   r.Stopped,
+		Lines:     toSyncLines(r.Lines),
+	}
+}
+
+func toSyncConflicts(cs []grout.PendingConflict) []SyncConflict {
+	out := make([]SyncConflict, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, SyncConflict{
+			GameID:     c.GameID,
+			Game:       c.Game,
+			RomPath:    c.RomPath,
+			Reason:     SyncReason(c.Reason),
+			RecordedAt: wireTime(c.RecordedAt),
+		})
+	}
+	return out
+}
+
+func toTimeline(tl grout.Timeline) TimelineResult {
+	out := TimelineResult{
+		Channels:  make([]TimelineChannel, 0, len(tl.Channels)),
+		Snapshots: make([]TimelineSnapshot, 0, len(tl.Snapshots)),
+		Next:      tl.Next,
+	}
+	for _, c := range tl.Channels {
+		out.Channels = append(out.Channels, TimelineChannel{ID: c.ID, Label: c.Label, IsOwn: c.IsOwn, IsHardcore: c.IsHardcore, CurrentID: c.CurrentID, Count: c.Count})
+	}
+	for _, sn := range tl.Snapshots {
+		ts := TimelineSnapshot{
+			ID:              sn.ID,
+			ParentID:        sn.ParentID,
+			ChannelID:       sn.ChannelID,
+			Kind:            string(sn.Kind),
+			Device:          sn.Device,
+			Client:          sn.Client,
+			IsOwn:           sn.IsOwn,
+			CreatedAt:       wireTime(sn.CreatedAt),
+			IsHardcore:      sn.IsHardcore,
+			HeldBy:          make([]TimelineHolder, 0, len(sn.HeldBy)),
+			FileName:        sn.FileName,
+			FileSize:        sn.FileSize,
+			Emulator:        sn.Emulator,
+			EmulatorVersion: sn.EmulatorVersion,
+			Core:            sn.Core,
+			CoreVersion:     sn.CoreVersion,
+		}
+		for _, h := range sn.HeldBy {
+			ts.HeldBy = append(ts.HeldBy, TimelineHolder{Device: h.Device, IsOwn: h.IsOwn, SyncedAt: wireTime(h.SyncedAt)})
+		}
+		if sn.Screenshot != nil {
+			ts.Screenshot = &TimelineScreenshot{ID: sn.Screenshot.ID, DownloadPath: sn.Screenshot.DownloadPath}
+		}
+		out.Snapshots = append(out.Snapshots, ts)
 	}
 	return out
 }

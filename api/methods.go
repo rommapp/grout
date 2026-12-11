@@ -58,6 +58,10 @@ var methods = []method{
 	{"sync.resolve", syncResolve},
 	{"sync.choose_channel", syncChooseChannel},
 	{"sync.channels", syncChannels},
+	{"sync.history", syncHistory},
+	{"sync.history_run", syncHistoryRun},
+	{"sync.conflicts", syncConflicts},
+	{"sync.timeline", syncTimeline},
 }
 
 func Methods() []string {
@@ -647,6 +651,9 @@ func decodeSettingsPatch(args []byte) (grout.SettingsPatch, error) {
 		func() error {
 			return settingField(fields, "platform_order", func(v []string) error { p.PlatformOrder = &v; return nil })
 		},
+		func() error {
+			return settingField(fields, "save_backup_limit", func(v int) error { p.SaveBackupLimit = &v; return nil })
+		},
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
@@ -686,7 +693,7 @@ func syncRun(ctx context.Context, s *Server, args []byte, emit func(Event)) (any
 	if !slices.Contains(engine.Phases(), phase) {
 		return nil, badRequest(fmt.Errorf("unknown sync phase %q", a.Phase))
 	}
-	rep, err := s.g.Sync(ctx, grout.SyncOptions{GameID: a.GameID, RomPath: a.RomPath, Phase: phase, DryRun: a.DryRun}, progress(emit))
+	rep, err := s.g.Sync(ctx, grout.SyncOptions{GameID: a.GameID, RomPath: a.RomPath, Phase: phase, DryRun: a.DryRun, Source: history.Source(a.Source)}, progress(emit))
 	if len(rep.Lines) == 0 && err != nil {
 		return nil, err
 	}
@@ -715,7 +722,12 @@ func syncResolve(ctx context.Context, s *Server, args []byte, _ func(Event)) (an
 	if !slices.Contains(engine.Choices(), choice) {
 		return nil, badRequest(fmt.Errorf("unknown choice %q", a.Choice))
 	}
-	rep, err := s.g.ResolveConflicts(ctx, grout.ResolveOptions{Choices: []grout.ConflictChoice{{Ref: grout.GameRef{ID: a.GameID, Path: a.RomPath}, Choice: choice}}, DryRun: a.DryRun, Source: history.SourceCLI}, nil)
+	ref := grout.GameRef{ID: a.GameID, Path: a.RomPath}
+	rep, err := s.g.ResolveConflicts(ctx, grout.ResolveOptions{
+		Choices: []grout.ConflictChoice{{Ref: ref, Choice: choice}},
+		DryRun:  a.DryRun,
+		Source:  history.Source(a.Source),
+	}, nil)
 	if len(rep.Lines) == 0 && err != nil {
 		return nil, err
 	}
@@ -730,7 +742,7 @@ func syncChooseChannel(ctx context.Context, s *Server, args []byte, _ func(Event
 	if err := checkSyncRef(a.GameID, a.RomPath); err != nil {
 		return nil, err
 	}
-	rep, err := s.g.ChooseChannel(ctx, grout.ChooseOptions{Ref: grout.GameRef{ID: a.GameID, Path: a.RomPath}, ChannelID: a.ChannelID, Source: history.SourceCLI})
+	rep, err := s.g.ChooseChannel(ctx, grout.ChooseOptions{Ref: grout.GameRef{ID: a.GameID, Path: a.RomPath}, ChannelID: a.ChannelID, Source: history.Source(a.Source)})
 	if len(rep.Lines) == 0 && err != nil {
 		return nil, err
 	}
@@ -750,4 +762,53 @@ func syncChannels(ctx context.Context, s *Server, args []byte, _ func(Event)) (a
 		return nil, err
 	}
 	return toSyncChannels(chs), nil
+}
+
+func syncHistory(ctx context.Context, s *Server, args []byte, _ func(Event)) (any, error) {
+	if err := noArgs(args); err != nil {
+		return nil, err
+	}
+	runs, err := s.g.SyncHistory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return toSyncHistory(runs), nil
+}
+
+func syncHistoryRun(ctx context.Context, s *Server, args []byte, _ func(Event)) (any, error) {
+	a, err := decodeArgs[SyncHistoryRunArgs](args)
+	if err != nil {
+		return nil, err
+	}
+	r, err := s.g.SyncHistoryRun(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	return toSyncRun(r), nil
+}
+
+func syncConflicts(ctx context.Context, s *Server, args []byte, _ func(Event)) (any, error) {
+	if err := noArgs(args); err != nil {
+		return nil, err
+	}
+	cs, err := s.g.PendingConflicts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return toSyncConflicts(cs), nil
+}
+
+func syncTimeline(ctx context.Context, s *Server, args []byte, _ func(Event)) (any, error) {
+	a, err := decodeArgs[SyncTimelineArgs](args)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkSyncRef(a.GameID, a.RomPath); err != nil {
+		return nil, err
+	}
+	tl, err := s.g.SaveTimeline(ctx, grout.GameRef{ID: a.GameID, Path: a.RomPath}, a.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	return toTimeline(tl), nil
 }

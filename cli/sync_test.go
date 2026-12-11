@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -225,5 +226,137 @@ func TestSyncNotConfigured(t *testing.T) {
 	code, e, raw := runCLI(t, t.TempDir(), "sync", "all")
 	if code != ExitNotConfigured || e.OK {
 		t.Fatalf("code=%d env=%s", code, raw)
+	}
+}
+
+func TestSyncHistoryCommand(t *testing.T) {
+	f := newSyncFixture(t)
+	if code, _, raw := f.run(t, "fetch", "game", "1"); code != ExitOK {
+		t.Fatalf("fetch code=%d env=%s", code, raw)
+	}
+	f.card(t, "Saves/GBA/game1.srm", "save one")
+	if code, _, raw := f.run(t, "sync", "rom", "--game", "1"); code != ExitOK {
+		t.Fatalf("sync code=%d env=%s", code, raw)
+	}
+	code, e, raw := f.run(t, "sync", "history")
+	if code != ExitOK || !e.OK {
+		t.Fatalf("history code=%d env=%s", code, raw)
+	}
+	var runs []struct {
+		ID     string `json:"id"`
+		Source string `json:"source"`
+	}
+	if err := json.Unmarshal(e.Result, &runs); err != nil || len(runs) != 1 || runs[0].Source != "cli" {
+		t.Fatalf("runs = %s", e.Result)
+	}
+	code, e, raw = f.run(t, "sync", "history", runs[0].ID)
+	if code != ExitOK || !e.OK || !strings.Contains(raw, `"lines"`) || !strings.Contains(raw, `"outcome": "done"`) {
+		t.Fatalf("run code=%d env=%s", code, raw)
+	}
+	code, e, raw = f.run(t, "sync", "history", "nope")
+	if code != ExitUsage || e.Error == nil || e.Error.Code != api.CodeBadRequest {
+		t.Fatalf("unknown code=%d env=%s", code, raw)
+	}
+	if code, out := runSyncRaw(t, t.TempDir(), "sync", "history", "a", "b"); code != ExitUsage || out != "" {
+		t.Fatalf("two args code=%d out=%q", code, out)
+	}
+}
+
+func TestSyncConflictsCommand(t *testing.T) {
+	f := newSyncFixture(t)
+	if code, _, raw := f.run(t, "fetch", "game", "1"); code != ExitOK {
+		t.Fatalf("fetch code=%d env=%s", code, raw)
+	}
+	f.seedChannel(t, []byte("server save"))
+	f.card(t, "Saves/GBA/game1.srm", "local save")
+	if code, _, raw := f.run(t, "sync", "rom", "--game", "1"); code != ExitPending {
+		t.Fatalf("sync code=%d env=%s", code, raw)
+	}
+	code, e, raw := f.run(t, "sync", "conflicts")
+	if code != ExitOK || !e.OK || !strings.Contains(raw, `"game_id": 1`) {
+		t.Fatalf("conflicts code=%d env=%s", code, raw)
+	}
+}
+
+func TestSyncTimelineCommand(t *testing.T) {
+	f := newSyncFixture(t)
+	if code, _, raw := f.run(t, "fetch", "game", "1"); code != ExitOK {
+		t.Fatalf("fetch code=%d env=%s", code, raw)
+	}
+	f.card(t, "Saves/GBA/game1.srm", "save one")
+	if code, _, raw := f.run(t, "sync", "rom", "--game", "1"); code != ExitOK {
+		t.Fatalf("sync code=%d env=%s", code, raw)
+	}
+	code, e, raw := f.run(t, "sync", "timeline", "--game", "1")
+	if code != ExitOK || !e.OK {
+		t.Fatalf("timeline code=%d env=%s", code, raw)
+	}
+	var tl struct {
+		Channels  []json.RawMessage `json:"channels"`
+		Snapshots []json.RawMessage `json:"snapshots"`
+		Next      *string           `json:"next"`
+	}
+	if err := json.Unmarshal(e.Result, &tl); err != nil || len(tl.Channels) != 1 || len(tl.Snapshots) != 1 || tl.Next == nil || *tl.Next != "" {
+		t.Fatalf("timeline = %s", e.Result)
+	}
+	code, e, raw = f.run(t, "sync", "timeline", "--game", "1", "--cursor", "!!")
+	if code != ExitUsage || e.Error == nil || e.Error.Code != api.CodeBadRequest {
+		t.Fatalf("bad cursor code=%d env=%s", code, raw)
+	}
+	if code, out := runSyncRaw(t, t.TempDir(), "sync", "timeline"); code != ExitUsage || out != "" {
+		t.Fatalf("no ref code=%d out=%q", code, out)
+	}
+}
+
+func TestSyncChooseAutomatic(t *testing.T) {
+	f := newSyncFixture(t)
+	if code, _, raw := f.run(t, "fetch", "game", "1"); code != ExitOK {
+		t.Fatalf("fetch code=%d env=%s", code, raw)
+	}
+	f.card(t, "Saves/GBA/game1.srm", "save one")
+	if code, _, raw := f.run(t, "sync", "rom", "--game", "1"); code != ExitOK {
+		t.Fatalf("sync code=%d env=%s", code, raw)
+	}
+	code, e, raw := f.run(t, "sync", "choose", "--game", "1", "--automatic")
+	if code != ExitOK || !e.OK || !strings.Contains(raw, `"lines"`) {
+		t.Fatalf("choose code=%d env=%s", code, raw)
+	}
+}
+
+func TestSyncChooseNeedsOne(t *testing.T) {
+	if code, out := runSyncRaw(t, t.TempDir(), "sync", "choose", "--game", "1"); code != ExitUsage || out != "" {
+		t.Fatalf("neither code=%d out=%q", code, out)
+	}
+	if code, out := runSyncRaw(t, t.TempDir(), "sync", "choose", "--game", "1", "--channel", "c", "--automatic"); code != ExitUsage || out != "" {
+		t.Fatalf("both code=%d out=%q", code, out)
+	}
+}
+
+func TestSyncLaunchSource(t *testing.T) {
+	f := newSyncFixture(t)
+	if code, _, raw := f.run(t, "fetch", "game", "1"); code != ExitOK {
+		t.Fatalf("fetch code=%d env=%s", code, raw)
+	}
+	f.card(t, "Saves/GBA/game1.srm", "save one")
+	if code, _, raw := f.run(t, "sync", "rom", "--game", "1", "--phase", "pre"); code != ExitOK {
+		t.Fatalf("pre code=%d env=%s", code, raw)
+	}
+	if code, _, raw := f.run(t, "sync", "rom", "--game", "1", "--phase", "post"); code != ExitOK {
+		t.Fatalf("post code=%d env=%s", code, raw)
+	}
+	if code, _, raw := f.run(t, "sync", "all"); code != ExitOK {
+		t.Fatalf("all code=%d env=%s", code, raw)
+	}
+	_, e, raw := f.run(t, "sync", "history")
+	var runs []struct {
+		Source string `json:"source"`
+		Scope  string `json:"scope"`
+	}
+	if err := json.Unmarshal(e.Result, &runs); err != nil || len(runs) != 3 {
+		t.Fatalf("history = %s", raw)
+	}
+	got := []string{runs[0].Source, runs[1].Source, runs[2].Source}
+	if got[0] != "cli" || got[1] != "launch" || got[2] != "launch" {
+		t.Fatalf("sources newest first = %v", got)
 	}
 }
