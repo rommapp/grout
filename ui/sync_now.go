@@ -69,37 +69,68 @@ func untilStopped[T any](message, stopping string, opts gaba.ProcessMessageOptio
 	return res
 }
 
+func untilDone[T any](message string, opts gaba.ProcessMessageOptions, call func() (T, error)) stopResult[T] {
+	var res stopResult[T]
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		res.value, res.err = call()
+	}()
+	waitForSync(message, opts, finished)
+	<-finished
+	return res
+}
+
+func syncProgress(progress *uatomic.Float64) func(library.Progress) {
+	return func(p library.Progress) {
+		if p.Stage == library.StageSync && p.Total > 0 {
+			progress.Store(float64(min(max(p.Done, 0), p.Total)) / float64(p.Total))
+		}
+	}
+}
+
 func (s *screens) syncNow(any) (any, error) {
 	s.pauseBackgroundRefresh()
 	progress := uatomic.NewFloat64(0)
 	res := untilStopped(localize("save_sync_syncing", "Syncing saves..."), localize("save_sync_stopping", "Stopping..."),
 		gaba.ProcessMessageOptions{ShowThemeBackground: true, ShowProgressBar: true, Progress: progress},
 		func(stop func() bool) (engine.Report, error) {
-			return runSync(s.g, s.ctx, grout.SyncOptions{Source: history.SourceUI, Stop: stop}, func(p library.Progress) {
-				if p.Stage == library.StageSync && p.Total > 0 {
-					progress.Store(float64(min(max(p.Done, 0), p.Total)) / float64(p.Total))
-				}
-			})
+			return runSync(s.g, s.ctx, grout.SyncOptions{Source: history.SourceUI, Stop: stop}, syncProgress(progress))
 		})
 	if s.stopped() {
 		return nil, s.ctx.Err()
 	}
 	if res.err != nil {
-		if grout.CodeOf(res.err) == grout.CodeUnauthorized {
-			return Outcome{Kind: OutcomeSignedOut}, nil
-		}
-		gaba.GetLogger().Error("sync failed", "error", res.err)
-		showSyncMessage(flowErrorMessage(res.err, s.hostURL()))
-		return Outcome{Kind: OutcomeBack}, nil
+		return s.syncFailed(res.err, "sync failed"), nil
 	}
-	openRun, err := showSyncSummary(res.value)
+	out, opened, err := s.showRunSummary(res.value)
 	if err != nil {
 		return nil, err
 	}
-	if openRun && res.value.RunID != "" {
-		return Outcome{Kind: OutcomeOpenRun, RunID: res.value.RunID}, nil
+	if opened {
+		return out, nil
 	}
 	return s.afterSync(res.value), nil
+}
+
+func (s *screens) syncFailed(err error, what string) Outcome {
+	if grout.CodeOf(err) == grout.CodeUnauthorized {
+		return Outcome{Kind: OutcomeSignedOut}
+	}
+	gaba.GetLogger().Error(what, "error", err)
+	showSyncMessage(flowErrorMessage(err, s.hostURL()))
+	return Outcome{Kind: OutcomeBack}
+}
+
+func (s *screens) showRunSummary(r engine.Report) (Outcome, bool, error) {
+	openRun, err := showSyncSummary(r)
+	if err != nil {
+		return Outcome{}, false, err
+	}
+	if openRun && r.RunID != "" {
+		return Outcome{Kind: OutcomeOpenRun, RunID: r.RunID}, true, nil
+	}
+	return Outcome{Kind: OutcomeBack}, false, nil
 }
 
 func (s *screens) afterSync(r engine.Report) Outcome {

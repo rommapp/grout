@@ -99,12 +99,33 @@ func TestRoutes(t *testing.T) {
 		{ScreenSyncMenu, OutcomeBack, exit},
 		{ScreenSyncNow, OutcomeBack, ScreenSyncMenu},
 		{ScreenSyncNow, OutcomeSignedOut, ScreenSplash},
+		{ScreenSyncNow, OutcomeResolve, ScreenResolveConflicts},
+		{ScreenSyncNow, OutcomePickChannel, ScreenChannelPicker},
+		{ScreenResolveConflicts, OutcomeBack, exit},
+		{ScreenResolveConflicts, OutcomeSignedOut, ScreenSplash},
+		{ScreenChannelPicker, OutcomeBack, exit},
+		{ScreenChannelPicker, OutcomeSignedOut, ScreenSplash},
 	}
 	for _, r := range rows {
 		got, _ := newTable().transition(r.from, Outcome{Kind: r.kind}, router.NewStack())
 		if got != r.next {
 			t.Errorf("%d + %s = %d, want %d", r.from, r.kind, got, r.next)
 		}
+	}
+}
+
+func TestSyncFollowUpsReturnToSyncMenu(t *testing.T) {
+	for _, c := range []struct {
+		kind OutcomeKind
+		to   Screen
+	}{{OutcomeResolve, ScreenResolveConflicts}, {OutcomePickChannel, ScreenChannelPicker}} {
+		tbl, stack := newTable(), router.NewStack()
+		step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
+		step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenSyncMenu)
+		step(t, tbl, stack, ScreenSyncMenu, OutcomeSyncNow, ScreenSyncNow)
+		step(t, tbl, stack, ScreenSyncNow, c.kind, c.to)
+		step(t, tbl, stack, c.to, OutcomeBack, ScreenSyncMenu)
+		step(t, tbl, stack, ScreenSyncMenu, OutcomeBack, ScreenPlatforms)
 	}
 }
 

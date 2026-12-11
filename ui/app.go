@@ -80,6 +80,8 @@ func (s *screens) funcs() map[Screen]router.ScreenFunc {
 		ScreenInfo:                s.info,
 		ScreenSyncMenu:            s.syncMenu,
 		ScreenSyncNow:             s.syncNow,
+		ScreenResolveConflicts:    s.resolveConflicts,
+		ScreenChannelPicker:       s.channelPicker,
 	}
 }
 
