@@ -1407,10 +1407,16 @@ func TestSyncDryRunHasNoRunID(t *testing.T) {
 }
 
 func TestSyncUnknownSource(t *testing.T) {
-	s, _ := syncedServer(t)
+	s, _, srv := syncedServerWith(t)
 	noResult(t, callRaw(t, s, "sync.run", []byte(`{"game_id":1,"source":"robot"}`), nil), CodeBadRequest)
-	noResult(t, callRaw(t, s, "sync.resolve", []byte(`{"game_id":1,"choice":"keep_local","source":"robot"}`), nil), CodeBadRequest)
-	noResult(t, callRaw(t, s, "sync.choose_channel", []byte(`{"game_id":1,"channel_id":"x","source":"robot"}`), nil), CodeBadRequest)
+	seedConflict(t, srv, []byte("server save"))
+	mustOK(t, s, "sync.run", `{"game_id":1}`)
+	resolve := `{"game_id":1,"choice":"keep_local","dry_run":true,"source":%q}`
+	noResult(t, callRaw(t, s, "sync.resolve", []byte(fmt.Sprintf(resolve, "robot")), nil), CodeBadRequest)
+	mustOK(t, s, "sync.resolve", fmt.Sprintf(resolve, "ui"))
+	choose := `{"game_id":1,"channel_id":"","source":%q}`
+	noResult(t, callRaw(t, s, "sync.choose_channel", []byte(fmt.Sprintf(choose, "robot")), nil), CodeBadRequest)
+	mustOK(t, s, "sync.choose_channel", fmt.Sprintf(choose, "launch"))
 }
 
 func TestSyncChooseChannelAutomatic(t *testing.T) {
@@ -1504,7 +1510,7 @@ func TestSyncTimelineBadRequest(t *testing.T) {
 
 func TestSettingsUpdateSaveBackupLimit(t *testing.T) {
 	s := refreshed(t, downloadServer(t))
-	if got := mustOK(t, s, "settings.get", ""); string(field(t, got, "save_backup_limit")) != "0" {
+	if got := mustOK(t, s, "settings.get", ""); string(field(t, got, "save_backup_limit")) != "5" {
 		t.Fatalf("default = %s", got)
 	}
 	for _, limit := range config.SaveBackupChoices() {

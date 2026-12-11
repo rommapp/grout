@@ -12,10 +12,9 @@ import (
 	"time"
 )
 
-const (
-	backupStamp        = "20060102T150405Z"
-	defaultBackupLimit = 5
-)
+const backupStamp = "20060102T150405Z"
+
+const DefaultBackupLimit = 5
 
 func (e *Engine) backup(g Game, l local) (string, error) {
 	base := filepath.Join(e.BackupDir, strconv.Itoa(g.ID))
@@ -93,7 +92,7 @@ func (e *Engine) pruneBackups(g Game) {
 	base := filepath.Join(e.BackupDir, strconv.Itoa(g.ID))
 	limit := e.BackupLimit
 	if limit == 0 {
-		limit = defaultBackupLimit
+		limit = DefaultBackupLimit
 	}
 	if limit < 0 {
 		return

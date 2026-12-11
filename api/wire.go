@@ -330,6 +330,13 @@ func toStatus(s grout.Status) StatusResult {
 	}
 }
 
+func saveBackupLimit(n int) int {
+	if n == 0 {
+		return engine.DefaultBackupLimit
+	}
+	return n
+}
+
 func toSettings(c config.Config) Settings {
 	out := Settings{
 		Hosts:                  []HostInfo{},
@@ -349,7 +356,7 @@ func toSettings(c config.Config) Settings {
 		DownloadArtScreenshotPreview: c.DownloadArtScreenshotPreview,
 		DownloadSplashArt:            c.DownloadSplashArt,
 		GamelistOmitsRegion:          c.GamelistOmitsRegion,
-		SaveBackupLimit:              c.SaveBackupLimit,
+		SaveBackupLimit:              saveBackupLimit(c.SaveBackupLimit),
 		AdditionalDownloads: AdditionalDownloads{
 			Marquee:   c.AdditionalDownloads.Marquee,
 			Video:     c.AdditionalDownloads.Video,

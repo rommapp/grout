@@ -118,7 +118,7 @@ Any call that can return `unauthorized` can return `forbidden`.
 }
 ```
 
-Timeouts are whole seconds. The token is never returned; `has_token` says whether one is stored. `token_expires_at` is RFC 3339 in UTC, for example `2027-11-20T18:00:00Z`, and empty for a token that never expires. `device_id` is set once the device is registered with RomM, by pairing or by `device.register`. `directory_mappings` is keyed by the platform's `fs_slug`. A platform is enabled when it has a mapping. `save_backup_limit` is how many backups of a game's save Grout keeps before a sync overwrites it; `-1` keeps all of them, and `0` means it was never set, which keeps 5.
+Timeouts are whole seconds. The token is never returned; `has_token` says whether one is stored. `token_expires_at` is RFC 3339 in UTC, for example `2027-11-20T18:00:00Z`, and empty for a token that never expires. `device_id` is set once the device is registered with RomM, by pairing or by `device.register`. `directory_mappings` is keyed by the platform's `fs_slug`. A platform is enabled when it has a mapping. `save_backup_limit` is how many backups of a game's save Grout keeps before a sync overwrites it; `-1` keeps all of them.
 
 **Platform**
 
