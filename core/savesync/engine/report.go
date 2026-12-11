@@ -44,26 +44,26 @@ func Choices() []Choice {
 }
 
 type Line struct {
-	GameID        int
-	Game          string
-	RomFileID     int
-	RomPath       string
-	ChannelID     string
-	ChannelLabel  string
-	Format        romm.SaveFormat
-	Shape         romm.SaveShape
-	Emulator      string
-	LocalHash     string
-	RecordedHash  string
-	ServerCurrent *int
-	ServerHash    string
-	Action        savesync.Action
-	Reason        savesync.Reason
-	Outcome       Outcome
-	Snapshot      *int
-	SavePath      string
-	Backup        string
-	Error         string
+	GameID        int             `json:"game_id"`
+	Game          string          `json:"game"`
+	RomFileID     int             `json:"rom_file_id"`
+	RomPath       string          `json:"rom_path"`
+	ChannelID     string          `json:"channel_id"`
+	ChannelLabel  string          `json:"channel_label"`
+	Format        romm.SaveFormat `json:"format"`
+	Shape         romm.SaveShape  `json:"shape"`
+	Emulator      string          `json:"emulator"`
+	LocalHash     string          `json:"local_hash"`
+	RecordedHash  string          `json:"recorded_hash"`
+	ServerCurrent *int            `json:"server_current"`
+	ServerHash    string          `json:"server_hash"`
+	Action        savesync.Action `json:"action"`
+	Reason        savesync.Reason `json:"reason"`
+	Outcome       Outcome         `json:"outcome"`
+	Snapshot      *int            `json:"snapshot"`
+	SavePath      string          `json:"save_path"`
+	Backup        string          `json:"backup"`
+	Error         string          `json:"error"`
 }
 
 type Report struct {
