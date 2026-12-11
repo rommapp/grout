@@ -15,6 +15,7 @@ import (
 	"github.com/rommapp/grout/core/library"
 	"github.com/rommapp/grout/core/savesync"
 	"github.com/rommapp/grout/core/savesync/engine"
+	"github.com/rommapp/grout/core/savesync/history"
 )
 
 type SyncOptions struct {
@@ -22,6 +23,8 @@ type SyncOptions struct {
 	RomPath string
 	Phase   engine.Phase
 	DryRun  bool
+	Source  history.Source
+	Stop    func() bool
 }
 
 var (
@@ -222,6 +225,10 @@ func (g *Grout) Sync(ctx context.Context, o SyncOptions, progress func(library.P
 	if err != nil {
 		return engine.Report{}, err
 	}
+	source, err := checkSource(o.Source)
+	if err != nil {
+		return engine.Report{}, err
+	}
 	cfg, src, w, err := g.checkSync()
 	if err != nil {
 		return engine.Report{}, err
@@ -231,6 +238,7 @@ func (g *Grout) Sync(ctx context.Context, o SyncOptions, progress func(library.P
 		return engine.Report{}, err
 	}
 	defer end()
+	started := time.Now()
 	s, err := g.prepareSync(ctx, cfg, src, w)
 	if err != nil {
 		return engine.Report{}, err
@@ -290,7 +298,7 @@ func (g *Grout) Sync(ctx context.Context, o SyncOptions, progress func(library.P
 			report(library.Progress{Stage: library.StageSync, Done: offset + done, Total: len(ids)})
 		}
 	}
-	rep, runErr := s.eng.Run(ctx, games, untracked, engine.RunOptions{Phase: phase, DryRun: o.DryRun}, tick)
+	rep, runErr := s.eng.Run(ctx, games, untracked, engine.RunOptions{Phase: phase, DryRun: o.DryRun, Stop: o.Stop}, tick)
 
 	ran := map[int]engine.Line{}
 	var out []engine.Line
@@ -310,6 +318,11 @@ func (g *Grout) Sync(ctx context.Context, o SyncOptions, progress func(library.P
 	}
 	rep.Lines = out
 	rep.Phase = phase
+	scope := history.ScopeAll
+	if o.GameID != 0 || o.RomPath != "" {
+		scope = history.ScopeGame
+	}
+	g.saveRun(&rep, source, scope, started)
 	return rep, finish(ctx, runErr)
 }
 
@@ -372,34 +385,109 @@ func (g *Grout) lockGame(ctx context.Context, ref GameRef) (context.Context, syn
 	}, nil
 }
 
-func (g *Grout) ResolveConflict(ctx context.Context, ref GameRef, choice engine.Choice, dryRun bool) (engine.Report, error) {
-	if !slices.Contains(engine.Choices(), choice) {
-		return engine.Report{}, newError(CodeBadRequest, fmt.Errorf("unknown choice %q", choice))
-	}
-	ctx, s, gameID, end, err := g.lockGame(ctx, ref)
-	if err != nil {
-		return engine.Report{}, err
-	}
-	defer end()
-	game, err := g.scopedGame(ctx, s, gameID)
-	if err != nil {
-		return engine.Report{}, err
-	}
-	rep, err := s.eng.Resolve(ctx, game, choice, dryRun)
-	return rep, syncError(ctx, err)
+type ConflictChoice struct {
+	Ref    GameRef
+	Choice engine.Choice
 }
 
-func (g *Grout) ChooseChannel(ctx context.Context, ref GameRef, channelID string) (engine.Report, error) {
-	ctx, s, gameID, end, err := g.lockGame(ctx, ref)
+type ResolveOptions struct {
+	Choices []ConflictChoice
+	DryRun  bool
+	Source  history.Source
+}
+
+func (g *Grout) ResolveConflicts(ctx context.Context, o ResolveOptions, progress func(library.Progress)) (engine.Report, error) {
+	source, err := checkSource(o.Source)
+	if err != nil {
+		return engine.Report{}, err
+	}
+	for _, c := range o.Choices {
+		if !slices.Contains(engine.Choices(), c.Choice) {
+			return engine.Report{}, newError(CodeBadRequest, fmt.Errorf("unknown choice %q", c.Choice))
+		}
+		if err := checkGameRef(c.Ref); err != nil {
+			return engine.Report{}, err
+		}
+	}
+	rep := engine.Report{Phase: engine.PhaseAll, DryRun: o.DryRun}
+	if len(o.Choices) == 0 {
+		return rep, nil
+	}
+	cfg, src, w, err := g.checkSync()
+	if err != nil {
+		return engine.Report{}, err
+	}
+	ctx, end, err := g.lockSync(ctx)
 	if err != nil {
 		return engine.Report{}, err
 	}
 	defer end()
+	started := time.Now()
+	s, err := g.prepareSync(ctx, cfg, src, w)
+	if err != nil {
+		return engine.Report{}, err
+	}
+	scope := history.ScopeAll
+	if len(o.Choices) == 1 {
+		scope = history.ScopeGame
+	}
+	report := g.progress(progress)
+	for i, c := range o.Choices {
+		lines, err := g.resolveOne(ctx, s, c, o.DryRun)
+		rep.Lines = append(rep.Lines, lines...)
+		if err != nil {
+			g.saveRun(&rep, source, scope, started)
+			return rep, err
+		}
+		if report != nil {
+			report(library.Progress{Stage: library.StageSync, Done: i + 1, Total: len(o.Choices)})
+		}
+	}
+	g.saveRun(&rep, source, scope, started)
+	return rep, finish(ctx, nil)
+}
+
+func (g *Grout) resolveOne(ctx context.Context, s syncSession, c ConflictChoice, dryRun bool) ([]engine.Line, error) {
+	id, err := g.refID(ctx, s, c.Ref)
+	if err != nil {
+		return nil, err
+	}
+	free, _, release := g.reserve([]int{id})
+	defer release()
+	if len(free) == 0 {
+		return []engine.Line{failedGameLine(id, "", "", errDownloading)}, nil
+	}
+	game, err := g.scopedGame(ctx, s, id)
+	if err != nil {
+		return nil, err
+	}
+	r, err := s.eng.Resolve(ctx, game, c.Choice, dryRun)
+	return r.Lines, syncError(ctx, err)
+}
+
+type ChooseOptions struct {
+	Ref       GameRef
+	ChannelID string
+	Source    history.Source
+}
+
+func (g *Grout) ChooseChannel(ctx context.Context, o ChooseOptions) (engine.Report, error) {
+	source, err := checkSource(o.Source)
+	if err != nil {
+		return engine.Report{}, err
+	}
+	ctx, s, gameID, end, err := g.lockGame(ctx, o.Ref)
+	if err != nil {
+		return engine.Report{}, err
+	}
+	defer end()
+	started := time.Now()
 	game, err := g.scopedGame(ctx, s, gameID)
 	if err != nil {
 		return engine.Report{}, err
 	}
-	rep, err := s.eng.Choose(ctx, game, channelID)
+	rep, err := s.eng.Choose(ctx, game, o.ChannelID)
+	g.saveRun(&rep, source, history.ScopeGame, started)
 	return rep, syncError(ctx, err)
 }
 

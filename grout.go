@@ -23,6 +23,7 @@ import (
 	"github.com/rommapp/grout/core/library"
 	"github.com/rommapp/grout/core/romm"
 	"github.com/rommapp/grout/core/savesync/engine"
+	"github.com/rommapp/grout/core/savesync/history"
 	"github.com/rommapp/grout/core/store"
 	"github.com/rommapp/grout/version"
 )
@@ -61,6 +62,7 @@ type Grout struct {
 	store   *store.Store
 	saves   *store.Store
 	lists   atomic.Pointer[gamelist.Writer]
+	history history.Store
 
 	root       context.Context
 	cancel     context.CancelFunc
@@ -168,6 +170,7 @@ func (g *Grout) open(o Options) error {
 		return newError(CodeStorage, err)
 	}
 	g.saves = saves
+	g.history = history.Store{Dir: filepath.Join(g.dataDir, "logs", "sync-runs"), Keep: 50}
 	g.storeLists(fw)
 	if o.LauncherEntry {
 		g.writeLauncher()

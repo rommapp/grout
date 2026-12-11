@@ -7,6 +7,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/rommapp/grout/core/romm"
 	"github.com/rommapp/grout/core/savesync"
 	"github.com/rommapp/grout/core/savesync/engine"
+	"github.com/rommapp/grout/core/savesync/history"
 	"github.com/rommapp/grout/test/fakeromm"
 )
 
@@ -226,7 +229,7 @@ func TestSyncBusyWhileSyncing(t *testing.T) {
 	_, err := e.g.Sync(context.Background(), SyncOptions{GameID: 2}, nil)
 	wantCode(t, err, CodeBusy)
 	wantMessage(t, err, "a sync is running")
-	_, err = e.g.ResolveConflict(context.Background(), GameRef{ID: 2}, engine.ChoiceKeepServer, false)
+	_, err = e.g.ResolveConflicts(context.Background(), ResolveOptions{Choices: []ConflictChoice{{Ref: GameRef{ID: 2}, Choice: engine.ChoiceKeepServer}}}, nil)
 	wantCode(t, err, CodeBusy)
 	gt.unblock()
 	if err := <-done; err != nil {
@@ -264,7 +267,7 @@ func TestSyncSkipsGameBeingFetched(t *testing.T) {
 func TestResolveConflictKeepServer(t *testing.T) {
 	e := newSyncEnv(t)
 	ctx := context.Background()
-	_, err := e.g.ResolveConflict(ctx, GameRef{ID: 1}, engine.ChoiceKeepServer, false)
+	_, err := e.g.ResolveConflicts(ctx, ResolveOptions{Choices: []ConflictChoice{{Ref: GameRef{ID: 1}, Choice: engine.ChoiceKeepServer}}}, nil)
 	wantCode(t, err, CodeBadRequest)
 
 	e.writeSave(t, 1, "local save")
@@ -276,7 +279,7 @@ func TestResolveConflictKeepServer(t *testing.T) {
 	if l := lineFor(t, r, 1); l.Outcome != engine.OutcomeRecorded {
 		t.Fatalf("line = %+v", l)
 	}
-	r, err = e.g.ResolveConflict(ctx, GameRef{ID: 1}, engine.ChoiceKeepServer, false)
+	r, err = e.g.ResolveConflicts(ctx, ResolveOptions{Choices: []ConflictChoice{{Ref: GameRef{ID: 1}, Choice: engine.ChoiceKeepServer}}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +294,7 @@ func TestResolveConflictKeepServer(t *testing.T) {
 
 func TestChooseChannelUnknown(t *testing.T) {
 	e := newSyncEnv(t)
-	_, err := e.g.ChooseChannel(context.Background(), GameRef{ID: 1}, "nope")
+	_, err := e.g.ChooseChannel(context.Background(), ChooseOptions{Ref: GameRef{ID: 1}, ChannelID: "nope"})
 	wantCode(t, err, CodeBadRequest)
 }
 
@@ -352,7 +355,7 @@ func TestResolveConflictCancelledByClose(t *testing.T) {
 	t.Cleanup(gt.unblock)
 	done := make(chan error, 1)
 	go func() {
-		_, err := e.g.ResolveConflict(ctx, GameRef{ID: 1}, engine.ChoiceKeepServer, false)
+		_, err := e.g.ResolveConflicts(ctx, ResolveOptions{Choices: []ConflictChoice{{Ref: GameRef{ID: 1}, Choice: engine.ChoiceKeepServer}}}, nil)
 		done <- err
 	}()
 	<-gt.entered
@@ -391,7 +394,7 @@ func TestChooseChannelSwitches(t *testing.T) {
 	ctx := context.Background()
 	seedChannelAt(e.srv, "c1", 101, []byte("first"), 7, 3)
 	seedChannelAt(e.srv, "c2", 101, []byte("second"), 8, 4)
-	r, err := e.g.ChooseChannel(ctx, GameRef{ID: 1}, "c2")
+	r, err := e.g.ChooseChannel(ctx, ChooseOptions{Ref: GameRef{ID: 1}, ChannelID: "c2"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -439,7 +442,7 @@ func TestResolveConflictByPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := GameRef{Path: path.Join(e.romDir(t), "game1.gba")}
-	r, err := e.g.ResolveConflict(ctx, ref, engine.ChoiceKeepServer, false)
+	r, err := e.g.ResolveConflicts(ctx, ResolveOptions{Choices: []ConflictChoice{{Ref: ref, Choice: engine.ChoiceKeepServer}}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -467,10 +470,10 @@ func TestSyncChannelsByPath(t *testing.T) {
 func TestSyncResolveUnknownPath(t *testing.T) {
 	e := newSyncEnv(t)
 	missing := path.Join(e.romDir(t), "nothing.gba")
-	_, err := e.g.ResolveConflict(context.Background(), GameRef{Path: missing}, engine.ChoiceKeepServer, false)
+	_, err := e.g.ResolveConflicts(context.Background(), ResolveOptions{Choices: []ConflictChoice{{Ref: GameRef{Path: missing}, Choice: engine.ChoiceKeepServer}}}, nil)
 	wantCode(t, err, CodeBadRequest)
 	wantMessage(t, err, "no game at "+missing)
-	_, err = e.g.ChooseChannel(context.Background(), GameRef{Path: missing}, "c1")
+	_, err = e.g.ChooseChannel(context.Background(), ChooseOptions{Ref: GameRef{Path: missing}, ChannelID: "c1"})
 	wantCode(t, err, CodeBadRequest)
 	_, err = e.g.SyncChannels(context.Background(), GameRef{Path: missing})
 	wantCode(t, err, CodeBadRequest)
@@ -480,11 +483,227 @@ func TestGameRefBothOrNeither(t *testing.T) {
 	e := newSyncEnv(t)
 	ctx := context.Background()
 	for _, ref := range []GameRef{{}, {ID: 1, Path: "/x/game1.gba"}} {
-		_, err := e.g.ResolveConflict(ctx, ref, engine.ChoiceKeepServer, false)
+		_, err := e.g.ResolveConflicts(ctx, ResolveOptions{Choices: []ConflictChoice{{Ref: ref, Choice: engine.ChoiceKeepServer}}}, nil)
 		wantCode(t, err, CodeBadRequest)
-		_, err = e.g.ChooseChannel(ctx, ref, "c1")
+		_, err = e.g.ChooseChannel(ctx, ChooseOptions{Ref: ref, ChannelID: "c1"})
 		wantCode(t, err, CodeBadRequest)
 		_, err = e.g.SyncChannels(ctx, ref)
 		wantCode(t, err, CodeBadRequest)
+	}
+}
+
+func runFiles(t *testing.T, e *fetchEnv) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(e.dataDir, "logs", "sync-runs"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, en := range entries {
+		names = append(names, en.Name())
+	}
+	return names
+}
+
+func onlyRun(t *testing.T, e *fetchEnv) history.Run {
+	t.Helper()
+	runs, err := e.g.history.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 1 {
+		t.Fatalf("runs = %+v", runs)
+	}
+	return runs[0]
+}
+
+func conflictBoth(t *testing.T, e *fetchEnv) {
+	t.Helper()
+	e.writeSave(t, 1, "local one")
+	e.writeSave(t, 2, "local two")
+	seedChannelAt(e.srv, "c1", 101, []byte("server one"), 7, 3)
+	seedChannelAt(e.srv, "c2", 102, []byte("server two"), 8, 4)
+	r, err := e.g.Sync(context.Background(), SyncOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int{1, 2} {
+		if l := lineFor(t, r, id); l.Outcome != engine.OutcomeRecorded {
+			t.Fatalf("line = %+v", l)
+		}
+	}
+}
+
+func TestSyncSavesRun(t *testing.T) {
+	e := newSyncEnv(t)
+	e.writeSave(t, 1, "save one")
+	r, err := e.g.Sync(context.Background(), SyncOptions{Source: history.SourceUI}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := onlyRun(t, e)
+	if run.Source != history.SourceUI || run.Scope != history.ScopeAll || run.Phase != engine.PhaseAll {
+		t.Fatalf("run = %+v", run)
+	}
+	if !reflect.DeepEqual(run.Lines, r.Lines) {
+		t.Fatalf("lines = %+v want %+v", run.Lines, r.Lines)
+	}
+	if !run.Ended.After(run.Started) {
+		t.Fatalf("started %v ended %v", run.Started, run.Ended)
+	}
+	if r.RunID == "" || r.RunID != run.ID {
+		t.Fatalf("run id %q want %q", r.RunID, run.ID)
+	}
+}
+
+func TestSyncScopeGame(t *testing.T) {
+	e := newSyncEnv(t)
+	e.writeSave(t, 1, "save one")
+	if _, err := e.g.Sync(context.Background(), SyncOptions{GameID: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if run := onlyRun(t, e); run.Scope != history.ScopeGame || run.Source != history.SourceCLI {
+		t.Fatalf("run = %+v", run)
+	}
+}
+
+func TestSyncDryRunNotSaved(t *testing.T) {
+	e := newSyncEnv(t)
+	e.writeSave(t, 1, "save one")
+	r, err := e.g.Sync(context.Background(), SyncOptions{DryRun: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.RunID != "" || len(runFiles(t, e)) != 0 {
+		t.Fatalf("run id %q files %v", r.RunID, runFiles(t, e))
+	}
+}
+
+func TestSyncFailedBeforeLinesNotSaved(t *testing.T) {
+	e := newSyncEnv(t)
+	setDevice(t, e.g, "")
+	if _, err := e.g.Sync(context.Background(), SyncOptions{}, nil); err == nil {
+		t.Fatal("no error")
+	}
+	if files := runFiles(t, e); len(files) != 0 {
+		t.Fatalf("files = %v", files)
+	}
+}
+
+func TestSyncStopSavesPartialRun(t *testing.T) {
+	e := newSyncEnv(t)
+	e.writeSave(t, 1, "save one")
+	e.writeSave(t, 2, "save two")
+	var stop atomic.Bool
+	r, err := e.g.Sync(context.Background(), SyncOptions{Stop: stop.Load}, func(p library.Progress) {
+		if p.Done >= 1 {
+			stop.Store(true)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := onlyRun(t, e)
+	if len(run.Lines) != 1 || !run.Stopped || !r.Stopped || r.RunID != run.ID {
+		t.Fatalf("run = %+v report = %+v", run, r)
+	}
+}
+
+func TestResolveConflictsOneRun(t *testing.T) {
+	e := newSyncEnv(t)
+	conflictBoth(t, e)
+	before, err := e.g.history.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dones []int
+	r, err := e.g.ResolveConflicts(context.Background(), ResolveOptions{Source: history.SourceUI, Choices: []ConflictChoice{
+		{Ref: GameRef{ID: 1}, Choice: engine.ChoiceKeepLocal},
+		{Ref: GameRef{ID: 2}, Choice: engine.ChoiceKeepLocal},
+	}}, func(p library.Progress) {
+		if p.Stage != library.StageSync || p.Total != 2 {
+			t.Errorf("progress = %+v", p)
+		}
+		dones = append(dones, p.Done)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(dones, []int{1, 2}) {
+		t.Fatalf("dones = %v", dones)
+	}
+	runs, err := e.g.history.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != len(before)+1 {
+		t.Fatalf("runs = %d before = %d", len(runs), len(before))
+	}
+	var run history.Run
+	for _, x := range runs {
+		if x.ID == r.RunID {
+			run = x
+		}
+	}
+	if run.ID == "" || len(run.Lines) != 2 || run.Source != history.SourceUI {
+		t.Fatalf("run = %+v report = %+v", run, r)
+	}
+	for i, id := range []int{1, 2} {
+		l := run.Lines[i]
+		if l.GameID != id || l.Outcome != engine.OutcomeDone || l.Action != savesync.ActionPush {
+			t.Fatalf("line = %+v", l)
+		}
+	}
+}
+
+func TestResolveConflictsSkipsNothingSaved(t *testing.T) {
+	e := newSyncEnv(t)
+	r, err := e.g.ResolveConflicts(context.Background(), ResolveOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Lines) != 0 || r.RunID != "" || len(runFiles(t, e)) != 0 {
+		t.Fatalf("report = %+v files = %v", r, runFiles(t, e))
+	}
+}
+
+func TestChooseChannelSavesRun(t *testing.T) {
+	e := newSyncEnv(t)
+	seedChannelAt(e.srv, "c1", 101, []byte("first"), 7, 3)
+	seedChannelAt(e.srv, "c2", 101, []byte("second"), 8, 4)
+	r, err := e.g.ChooseChannel(context.Background(), ChooseOptions{Ref: GameRef{ID: 1}, ChannelID: "c2", Source: history.SourceUI})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := onlyRun(t, e)
+	if run.ID != r.RunID || run.Source != history.SourceUI || run.Scope != history.ScopeGame || len(run.Lines) != 1 || run.Lines[0].ChannelID != "c2" {
+		t.Fatalf("run = %+v report = %+v", run, r)
+	}
+}
+
+func TestChooseChannelAutomatic(t *testing.T) {
+	e := newSyncEnv(t)
+	ctx := context.Background()
+	seedChannelAt(e.srv, "c1", 101, []byte("first"), 7, 3)
+	seedChannelAt(e.srv, "c2", 101, []byte("second"), 8, 4)
+	if _, err := e.g.ChooseChannel(ctx, ChooseOptions{Ref: GameRef{ID: 1}, ChannelID: "c2"}); err != nil {
+		t.Fatal(err)
+	}
+	recs := engine.Records{DB: e.g.saves.DB}
+	if _, ok, err := recs.Choice(ctx, 101); err != nil || !ok {
+		t.Fatalf("choice ok = %v err = %v", ok, err)
+	}
+	r, err := e.g.ChooseChannel(ctx, ChooseOptions{Ref: GameRef{ID: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := recs.Choice(ctx, 101); err != nil || ok {
+		t.Fatalf("choice ok = %v err = %v", ok, err)
+	}
+	if l := lineFor(t, r, 1); l.Outcome == engine.OutcomeFailed {
+		t.Fatalf("line = %+v", l)
+	}
+	if r.RunID == "" {
+		t.Fatal("run not saved")
 	}
 }

@@ -71,4 +71,5 @@ type Report struct {
 	DryRun  bool
 	Lines   []Line
 	Stopped bool
+	RunID   string
 }

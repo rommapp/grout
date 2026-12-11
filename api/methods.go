@@ -16,6 +16,7 @@ import (
 	"github.com/rommapp/grout/core/fetch"
 	"github.com/rommapp/grout/core/library"
 	"github.com/rommapp/grout/core/savesync/engine"
+	"github.com/rommapp/grout/core/savesync/history"
 )
 
 type handler func(ctx context.Context, s *Server, args []byte, emit func(Event)) (any, error)
@@ -714,7 +715,7 @@ func syncResolve(ctx context.Context, s *Server, args []byte, _ func(Event)) (an
 	if !slices.Contains(engine.Choices(), choice) {
 		return nil, badRequest(fmt.Errorf("unknown choice %q", a.Choice))
 	}
-	rep, err := s.g.ResolveConflict(ctx, grout.GameRef{ID: a.GameID, Path: a.RomPath}, choice, a.DryRun)
+	rep, err := s.g.ResolveConflicts(ctx, grout.ResolveOptions{Choices: []grout.ConflictChoice{{Ref: grout.GameRef{ID: a.GameID, Path: a.RomPath}, Choice: choice}}, DryRun: a.DryRun, Source: history.SourceCLI}, nil)
 	if len(rep.Lines) == 0 && err != nil {
 		return nil, err
 	}
@@ -729,7 +730,7 @@ func syncChooseChannel(ctx context.Context, s *Server, args []byte, _ func(Event
 	if err := checkSyncRef(a.GameID, a.RomPath); err != nil {
 		return nil, err
 	}
-	rep, err := s.g.ChooseChannel(ctx, grout.GameRef{ID: a.GameID, Path: a.RomPath}, a.ChannelID)
+	rep, err := s.g.ChooseChannel(ctx, grout.ChooseOptions{Ref: grout.GameRef{ID: a.GameID, Path: a.RomPath}, ChannelID: a.ChannelID, Source: history.SourceCLI})
 	if len(rep.Lines) == 0 && err != nil {
 		return nil, err
 	}
