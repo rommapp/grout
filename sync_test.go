@@ -707,3 +707,109 @@ func TestChooseChannelAutomatic(t *testing.T) {
 		t.Fatal("run not saved")
 	}
 }
+
+func TestResolveConflictsContinuesPastBadChoice(t *testing.T) {
+	srv := fetchServer(t)
+	third := srv.Roms[1]
+	third.ID = 3
+	third.Name = "Third"
+	third.FSName = "game3.gba"
+	third.FSNameNoExt = "game3"
+	third.Files = []romm.RomFile{{ID: 103, FileName: "game3.gba", FileSizeBytes: int64(len("rom data 3"))}}
+	srv.Roms = append(srv.Roms, third)
+	srv.Content[3] = []byte("rom data 3")
+	srv.Platforms[0].RomCount = 3
+	e := newFetchEnvWith(t, "testfw", srv, rootedHost(t))
+	setDevice(t, e.g, "dev-1")
+	ctx := context.Background()
+	for _, id := range []int{1, 2, 3} {
+		if _, err := e.g.FetchGame(ctx, id, 0, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conflictBoth(t, e)
+	before, err := e.g.history.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.g.ResolveConflicts(ctx, ResolveOptions{Choices: []ConflictChoice{
+		{Ref: GameRef{ID: 1}, Choice: engine.ChoiceKeepLocal},
+		{Ref: GameRef{ID: 3}, Choice: engine.ChoiceKeepLocal},
+		{Ref: GameRef{ID: 2}, Choice: engine.ChoiceKeepLocal},
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Lines) != 3 {
+		t.Fatalf("lines = %+v", r.Lines)
+	}
+	for i, id := range []int{1, 3, 2} {
+		l := r.Lines[i]
+		want := engine.OutcomeDone
+		if id == 3 {
+			want = engine.OutcomeFailed
+		}
+		if l.GameID != id || l.Outcome != want {
+			t.Fatalf("line %d = %+v", i, l)
+		}
+	}
+	if r.Lines[1].Error == "" || r.Lines[1].Game == "" {
+		t.Fatalf("failed line = %+v", r.Lines[1])
+	}
+	runs, err := e.g.history.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != len(before)+1 || runs[0].ID != r.RunID || len(runs[0].Lines) != 3 {
+		t.Fatalf("runs = %+v report = %+v", runs, r)
+	}
+}
+
+func TestResolveConflictsRejectsDuplicates(t *testing.T) {
+	e := newSyncEnv(t)
+	conflictBoth(t, e)
+	_, err := e.g.ResolveConflicts(context.Background(), ResolveOptions{Choices: []ConflictChoice{
+		{Ref: GameRef{ID: 1}, Choice: engine.ChoiceKeepLocal},
+		{Ref: GameRef{ID: 1}, Choice: engine.ChoiceKeepServer},
+	}}, nil)
+	wantCode(t, err, CodeBadRequest)
+	if l, err := e.g.PendingConflicts(context.Background()); err != nil || len(l) != 2 {
+		t.Fatalf("conflicts = %+v err = %v", l, err)
+	}
+}
+
+func TestResolveConflictsDownloadingGame(t *testing.T) {
+	e := newSyncEnv(t)
+	conflictBoth(t, e)
+	before, err := e.g.history.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gt := e.hold(t, 2)
+	out := fetchAsync(e.g, 2)
+	<-gt.entered
+	r, err := e.g.ResolveConflicts(context.Background(), ResolveOptions{Choices: []ConflictChoice{
+		{Ref: GameRef{ID: 1}, Choice: engine.ChoiceKeepLocal},
+		{Ref: GameRef{ID: 2}, Choice: engine.ChoiceKeepLocal},
+	}}, nil)
+	gt.unblock()
+	if o := <-out; o.err != nil {
+		t.Fatal(o.err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lineFor(t, r, 1); l.Outcome != engine.OutcomeDone {
+		t.Fatalf("line = %+v", l)
+	}
+	if l := lineFor(t, r, 2); l.Outcome != engine.OutcomeFailed || l.Error != "the game is downloading" {
+		t.Fatalf("line = %+v", l)
+	}
+	runs, err := e.g.history.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != len(before)+1 || runs[0].ID != r.RunID || len(runs[0].Lines) != 2 {
+		t.Fatalf("runs = %+v report = %+v", runs, r)
+	}
+}

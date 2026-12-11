@@ -401,6 +401,7 @@ func (g *Grout) ResolveConflicts(ctx context.Context, o ResolveOptions, progress
 	if err != nil {
 		return engine.Report{}, err
 	}
+	seen := map[GameRef]bool{}
 	for _, c := range o.Choices {
 		if !slices.Contains(engine.Choices(), c.Choice) {
 			return engine.Report{}, newError(CodeBadRequest, fmt.Errorf("unknown choice %q", c.Choice))
@@ -408,6 +409,10 @@ func (g *Grout) ResolveConflicts(ctx context.Context, o ResolveOptions, progress
 		if err := checkGameRef(c.Ref); err != nil {
 			return engine.Report{}, err
 		}
+		if seen[c.Ref] {
+			return engine.Report{}, newError(CodeBadRequest, fmt.Errorf("%s is chosen more than once", c.Ref))
+		}
+		seen[c.Ref] = true
 	}
 	rep := engine.Report{Phase: engine.PhaseAll, DryRun: o.DryRun}
 	if len(o.Choices) == 0 {
@@ -433,7 +438,11 @@ func (g *Grout) ResolveConflicts(ctx context.Context, o ResolveOptions, progress
 	}
 	report := g.progress(progress)
 	for i, c := range o.Choices {
-		lines, err := g.resolveOne(ctx, s, c, o.DryRun)
+		lines, failed, err := g.resolveOne(ctx, s, c, o.DryRun)
+		if err != nil && len(o.Choices) > 1 && skippable(ctx, err) {
+			lines = []engine.Line{failed}
+			err = nil
+		}
 		rep.Lines = append(rep.Lines, lines...)
 		if err != nil {
 			g.saveRun(&rep, source, scope, started)
@@ -447,22 +456,40 @@ func (g *Grout) ResolveConflicts(ctx context.Context, o ResolveOptions, progress
 	return rep, finish(ctx, nil)
 }
 
-func (g *Grout) resolveOne(ctx context.Context, s syncSession, c ConflictChoice, dryRun bool) ([]engine.Line, error) {
+func (r GameRef) String() string {
+	if r.Path != "" {
+		return r.Path
+	}
+	return fmt.Sprintf("game %d", r.ID)
+}
+
+func skippable(ctx context.Context, err error) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	var e *Error
+	return errors.As(err, &e) && (e.Code == CodeBadRequest || e.Code == CodeMissingOnServer)
+}
+
+func (g *Grout) resolveOne(ctx context.Context, s syncSession, c ConflictChoice, dryRun bool) ([]engine.Line, engine.Line, error) {
 	id, err := g.refID(ctx, s, c.Ref)
 	if err != nil {
-		return nil, err
+		return nil, failedGameLine(0, "", c.Ref.Path, err), err
 	}
 	free, _, release := g.reserve([]int{id})
 	defer release()
 	if len(free) == 0 {
-		return []engine.Line{failedGameLine(id, "", "", errDownloading)}, nil
+		return []engine.Line{failedGameLine(id, "", "", errDownloading)}, engine.Line{}, nil
 	}
 	game, err := g.scopedGame(ctx, s, id)
 	if err != nil {
-		return nil, err
+		return nil, failedGameLine(id, game.Name, game.Launch, err), err
 	}
 	r, err := s.eng.Resolve(ctx, game, c.Choice, dryRun)
-	return r.Lines, syncError(ctx, err)
+	if err = syncError(ctx, err); err != nil {
+		return r.Lines, failedGameLine(id, game.Name, game.Launch, err), err
+	}
+	return r.Lines, engine.Line{}, nil
 }
 
 type ChooseOptions struct {
