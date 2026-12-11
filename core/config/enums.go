@@ -96,3 +96,9 @@ func (l LogLevel) Slog() slog.Level {
 		return slog.LevelError
 	}
 }
+
+const SaveBackupsUnlimited = -1
+
+func SaveBackupChoices() []int {
+	return []int{5, 10, 15, SaveBackupsUnlimited}
+}

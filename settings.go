@@ -38,6 +38,8 @@ type SettingsPatch struct {
 	KidMode         *bool
 	CollectionView  *config.CollectionView
 	MuOSRomStorage  *config.RomStorage
+
+	SaveBackupLimit *int
 }
 
 type AdditionalDownloadsPatch struct {
@@ -107,6 +109,9 @@ func (p SettingsPatch) validate() error {
 	if p.MuOSRomStorage != nil && !slices.Contains(config.RomStorages(), *p.MuOSRomStorage) {
 		return badSetting("unknown rom storage %q", *p.MuOSRomStorage)
 	}
+	if p.SaveBackupLimit != nil && !slices.Contains(config.SaveBackupChoices(), *p.SaveBackupLimit) {
+		return badSetting("unsupported save backup limit %d", *p.SaveBackupLimit)
+	}
 	if err := p.AdditionalDownloads.validate(); err != nil {
 		return err
 	}
@@ -163,6 +168,7 @@ func (p SettingsPatch) apply(c *config.Config) {
 	setIf(&c.KidMode, p.KidMode)
 	setIf(&c.CollectionView, p.CollectionView)
 	setIf(&c.MuOSRomStorage, p.MuOSRomStorage)
+	setIf(&c.SaveBackupLimit, p.SaveBackupLimit)
 }
 
 func (g *Grout) UpdateSettings(p SettingsPatch) (config.Config, error) {

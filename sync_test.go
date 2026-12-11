@@ -813,3 +813,30 @@ func TestResolveConflictsDownloadingGame(t *testing.T) {
 		t.Fatalf("runs = %+v report = %+v", runs, r)
 	}
 }
+
+func TestSyncUsesUnlimitedBackups(t *testing.T) {
+	e := newSyncEnv(t)
+	ctx := context.Background()
+	if _, err := e.g.UpdateSettings(SettingsPatch{SaveBackupLimit: ptr(config.SaveBackupsUnlimited)}); err != nil {
+		t.Fatal(err)
+	}
+	const pulls = 7
+	for i := 0; i <= pulls; i++ {
+		e.srv.Mutate(func() { e.srv.Channels = nil })
+		seedChannelAt(e.srv, "c1", 101, []byte(fmt.Sprintf("save %d", i)), 7+i, 3+i)
+		r, err := e.g.Sync(ctx, SyncOptions{GameID: 1}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l := lineFor(t, r, 1); l.Outcome != engine.OutcomeDone || l.Action != savesync.ActionDownload {
+			t.Fatalf("sync %d line = %+v", i, l)
+		}
+	}
+	entries, err := os.ReadDir(filepath.Join(e.g.dataDir, "backups", "1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != pulls {
+		t.Fatalf("kept %d backups, want %d", len(entries), pulls)
+	}
+}

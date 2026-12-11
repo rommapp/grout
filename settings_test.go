@@ -444,3 +444,32 @@ func TestUpdateSettingsSameRomStorageKeepsFirmware(t *testing.T) {
 		t.Fatal("firmware replaced for an unchanged rom storage")
 	}
 }
+
+func TestUpdateSettingsSaveBackupLimit(t *testing.T) {
+	for _, limit := range config.SaveBackupChoices() {
+		o := testOptions(t, t.TempDir())
+		g := connectedWith(t, gbaServer(t), o)
+		got, err := g.UpdateSettings(SettingsPatch{SaveBackupLimit: ptr(limit)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.SaveBackupLimit != limit {
+			t.Fatalf("returned = %d, want %d", got.SaveBackupLimit, limit)
+		}
+		if err := g.Close(); err != nil {
+			t.Fatal(err)
+		}
+		again := open(t, o)
+		if stored := again.Settings().SaveBackupLimit; stored != limit {
+			t.Fatalf("after reopen = %d, want %d", stored, limit)
+		}
+	}
+}
+
+func TestUpdateSettingsRejectsOddBackupLimit(t *testing.T) {
+	g := connected(t, gbaServer(t))
+	for _, limit := range []int{7, 0, -2} {
+		_, err := g.UpdateSettings(SettingsPatch{SaveBackupLimit: ptr(limit)})
+		wantCode(t, err, CodeBadRequest)
+	}
+}
