@@ -744,6 +744,14 @@ func (f *Server) serveChannels(w http.ResponseWriter, romFileIDs []string) {
 	writeJSON(w, out)
 }
 
+func (f *Server) SeedSnapshots(snaps ...romm.Snapshot) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, s := range snaps {
+		f.snapshotsByID[s.ID] = s
+	}
+}
+
 func (f *Server) LastSnapshotsQuery() url.Values {
 	f.mu.Lock()
 	defer f.mu.Unlock()
