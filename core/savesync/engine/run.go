@@ -15,6 +15,7 @@ const channelBatchSize = 50
 type RunOptions struct {
 	Phase  Phase
 	DryRun bool
+	Stop   func() bool
 }
 
 type gameResult struct {
@@ -41,7 +42,17 @@ func (e *Engine) Run(ctx context.Context, games []Game, untracked []string, o Ru
 			progress(done, len(games))
 		}
 	}
+	stopped := func() bool {
+		if o.Stop != nil && o.Stop() {
+			report.Stopped = true
+			return true
+		}
+		return false
+	}
 	for start := 0; start < len(games); start += channelBatchSize {
+		if stopped() {
+			return report, nil
+		}
 		batch := games[start:min(start+channelBatchSize, len(games))]
 		ids := make([]int, len(batch))
 		for i, g := range batch {
@@ -58,7 +69,10 @@ func (e *Engine) Run(ctx context.Context, games []Game, untracked []string, o Ru
 			}
 			continue
 		}
-		for _, g := range batch {
+		for i, g := range batch {
+			if i > 0 && stopped() {
+				return report, nil
+			}
 			if err := ctx.Err(); err != nil {
 				return report, err
 			}

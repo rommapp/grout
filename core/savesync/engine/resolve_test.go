@@ -345,3 +345,51 @@ func TestChannelsUsesRecordedChannel(t *testing.T) {
 		t.Fatalf("channels %+v", got)
 	}
 }
+
+func TestChooseAutomaticClearsChoice(t *testing.T) {
+	r := newRunEnv(t)
+	ctx := context.Background()
+	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "mine")
+	r.srv.Channel = []romm.Channel{
+		channelFor("ch-1", "Main", 5, r.snapshot(t, 3, "other")),
+		channelFor("B", "default", 5, r.snapshot(t, 4, "mine")),
+	}
+	if err := r.e.Records.SetChoice(ctx, 5, "ch-1"); err != nil {
+		t.Fatal(err)
+	}
+	putConflict(t, r, savesync.ReasonConflictBothChanged, 3)
+	rep, err := r.e.Choose(ctx, gbaGame(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := r.e.Records.Choice(ctx, 5); ok {
+		t.Fatal("choice remains")
+	}
+	if hasConflict(t, r) {
+		t.Fatal("conflict on a channel that is no longer picked remains")
+	}
+	line := oneLine(t, rep)
+	if line.ChannelID != "B" || line.Action != savesync.ActionAdopt {
+		t.Fatalf("line %+v", line)
+	}
+}
+
+func TestChooseAutomaticKeepsConflictOnPickedChannel(t *testing.T) {
+	r := newRunEnv(t)
+	ctx := context.Background()
+	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "mine")
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "default", 5, r.snapshot(t, 3, "other"))}
+	if err := r.e.Records.SetChoice(ctx, 5, "ch-1"); err != nil {
+		t.Fatal(err)
+	}
+	putConflict(t, r, savesync.ReasonConflictBothChanged, 3)
+	if _, err := r.e.Choose(ctx, gbaGame(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := r.e.Records.Choice(ctx, 5); ok {
+		t.Fatal("choice remains")
+	}
+	if !hasConflict(t, r) {
+		t.Fatal("conflict on the picked channel was cleared")
+	}
+}

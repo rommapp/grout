@@ -128,3 +128,25 @@ func TestPruneIgnoresForeignFolders(t *testing.T) {
 		}
 	}
 }
+
+func TestPruneBackupsUnlimited(t *testing.T) {
+	d, now := backupEnv(t)
+	d.e.BackupLimit = -1
+	for i := 0; i < 12; i++ {
+		if _, err := d.e.backup(pushGame(), neutralLocal()); err != nil {
+			t.Fatal(err)
+		}
+		d.e.pruneBackups(pushGame())
+		*now = now.Add(time.Minute)
+	}
+	entries, _ := os.ReadDir(filepath.Join(d.e.BackupDir, "3"))
+	if len(entries) != 12 {
+		t.Fatalf("kept %d", len(entries))
+	}
+	d.e.BackupLimit = 0
+	d.e.pruneBackups(pushGame())
+	entries, _ = os.ReadDir(filepath.Join(d.e.BackupDir, "3"))
+	if len(entries) != 5 {
+		t.Fatalf("kept %d", len(entries))
+	}
+}

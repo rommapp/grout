@@ -92,8 +92,11 @@ func backupOrder(name string) (string, int, bool) {
 func (e *Engine) pruneBackups(g Game) {
 	base := filepath.Join(e.BackupDir, strconv.Itoa(g.ID))
 	limit := e.BackupLimit
-	if limit <= 0 {
+	if limit == 0 {
 		limit = defaultBackupLimit
+	}
+	if limit < 0 {
+		return
 	}
 	entries, err := os.ReadDir(base)
 	if err != nil {

@@ -187,3 +187,50 @@ func TestSetPreStateWithoutRecord(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestRecordsConflictsListsAll(t *testing.T) {
+	r := testRecords(t)
+	ctx := context.Background()
+	got, err := r.Conflicts(ctx)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("got %v err %v", got, err)
+	}
+	base := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	for id, offset := range map[int]time.Duration{1: time.Hour, 2: 3 * time.Hour, 3: 2 * time.Hour} {
+		c := Conflict{
+			RomFileID:   id,
+			ChannelID:   "ch",
+			Reason:      savesync.Reasons()[0],
+			LocalShape:  romm.ShapeSingle,
+			LocalFormat: romm.FormatNative,
+			RecordedAt:  base.Add(offset),
+		}
+		if err := r.PutConflict(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err = r.Conflicts(ctx)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("got %v err %v", got, err)
+	}
+	if got[0].RomFileID != 2 || got[1].RomFileID != 3 || got[2].RomFileID != 1 {
+		t.Fatalf("order %d %d %d", got[0].RomFileID, got[1].RomFileID, got[2].RomFileID)
+	}
+}
+
+func TestClearChoice(t *testing.T) {
+	r := testRecords(t)
+	ctx := context.Background()
+	if err := r.SetChoice(ctx, 4, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ClearChoice(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := r.Choice(ctx, 4); ok {
+		t.Fatal("choice remains")
+	}
+	if err := r.ClearChoice(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+}

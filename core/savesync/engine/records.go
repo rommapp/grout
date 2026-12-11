@@ -182,6 +182,45 @@ func (r Records) SetChoice(ctx context.Context, romFileID int, channelID string)
 	return nil
 }
 
+func (r Records) ClearChoice(ctx context.Context, romFileID int) error {
+	if _, err := r.DB.ExecContext(ctx, "DELETE FROM sync_choices WHERE rom_file_id = ?", romFileID); err != nil {
+		return fmt.Errorf("clearing choice %d: %w", romFileID, err)
+	}
+	return nil
+}
+
+func (r Records) Conflicts(ctx context.Context) ([]Conflict, error) {
+	rows, err := r.DB.QueryContext(ctx, `SELECT rom_file_id FROM sync_conflicts ORDER BY recorded_at DESC, rom_file_id`)
+	if err != nil {
+		return nil, fmt.Errorf("listing conflicts: %w", err)
+	}
+	var ids []int
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("listing conflicts: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, fmt.Errorf("listing conflicts: %w", err)
+	}
+	out := make([]Conflict, 0, len(ids))
+	for _, id := range ids {
+		c, ok, err := r.Conflict(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
 func (r Records) Conflict(ctx context.Context, romFileID int) (Conflict, bool, error) {
 	var c Conflict
 	var reason, shape, format, recorded string

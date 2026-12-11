@@ -150,17 +150,33 @@ func (e *Engine) Choose(ctx context.Context, g Game, channelID string) (Report, 
 	if err != nil {
 		return Report{}, err
 	}
-	if channelByID(channels, channelID) == nil {
-		return Report{}, ErrUnknownChannel
-	}
-	if err := e.Records.SetChoice(ctx, g.RomFileID, channelID); err != nil {
-		return Report{}, err
+	target := channelID
+	if channelID == "" {
+		if err := e.Records.ClearChoice(ctx, g.RomFileID); err != nil {
+			return Report{}, err
+		}
+		rec, _, err := e.Records.Record(ctx, e.DeviceID, g.RomFileID)
+		if err != nil {
+			return Report{}, err
+		}
+		pick := PickChannel(channels, rec.ChannelID, "", g.LegacyLabel)
+		target = ""
+		if pick.Channel != nil {
+			target = pick.Channel.ID
+		}
+	} else {
+		if channelByID(channels, channelID) == nil {
+			return Report{}, ErrUnknownChannel
+		}
+		if err := e.Records.SetChoice(ctx, g.RomFileID, channelID); err != nil {
+			return Report{}, err
+		}
 	}
 	c, ok, err := e.Records.Conflict(ctx, g.RomFileID)
 	if err != nil {
 		return Report{}, err
 	}
-	if ok && c.ChannelID != channelID {
+	if ok && c.ChannelID != target {
 		if err := e.Records.ClearConflict(ctx, g.RomFileID); err != nil {
 			return Report{}, err
 		}

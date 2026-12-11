@@ -67,7 +67,8 @@ type Line struct {
 }
 
 type Report struct {
-	Phase  Phase
-	DryRun bool
-	Lines  []Line
+	Phase   Phase
+	DryRun  bool
+	Lines   []Line
+	Stopped bool
 }

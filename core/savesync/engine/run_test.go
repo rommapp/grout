@@ -506,3 +506,36 @@ func TestRunPostDryRunKeepsPreState(t *testing.T) {
 		t.Fatalf("pre state %v", got)
 	}
 }
+
+func TestRunStopsBetweenGames(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "data")
+	second := Game{ID: 2, Name: "Game2", Platform: "gba", RomFileID: 6, Launch: "/mnt/SDCARD/Roms/GBA/Game2.gba", LegacyLabel: "Old"}
+	third := Game{ID: 3, Name: "Game3", Platform: "gba", RomFileID: 7, Launch: "/mnt/SDCARD/Roms/GBA/Game3.gba", LegacyLabel: "Old"}
+	r.srv.Channel = []romm.Channel{
+		channelFor("ch-2", "Old", 6, r.snapshot(t, 4, "theirs")),
+		channelFor("ch-3", "Old", 7, r.snapshot(t, 5, "theirs")),
+	}
+	done := 0
+	o := RunOptions{Phase: PhaseAll, Stop: func() bool { return done >= 1 }}
+	rep, err := r.e.Run(context.Background(), []Game{gbaGame(), second, third}, nil, o, func(d, total int) { done = d })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Lines) != 1 || !rep.Stopped || rep.Lines[0].RomFileID != 5 {
+		t.Fatalf("report %+v", rep)
+	}
+	for _, name := range []string{"Game2.sav", "Game3.sav"} {
+		if _, err := os.Stat(r.real("mnt/SDCARD/Saves/GBA/" + name)); err == nil {
+			t.Fatalf("%s placed", name)
+		}
+	}
+}
+
+func TestRunNilStopNeverStops(t *testing.T) {
+	r := newRunEnv(t)
+	rep := r.run(t, []Game{gbaGame()}, RunOptions{Phase: PhaseAll, DryRun: true})
+	if rep.Stopped {
+		t.Fatal("stopped")
+	}
+}
