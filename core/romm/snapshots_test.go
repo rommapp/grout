@@ -1,8 +1,12 @@
 package romm
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -142,5 +146,63 @@ func TestChannelDecodes(t *testing.T) {
 func TestEnumListsAreComplete(t *testing.T) {
 	if len(SaveShapes()) != 3 || len(SaveFormats()) != 2 || len(SnapshotKinds()) != 3 || len(ConflictReasons()) != 2 || len(PushKinds()) != 6 {
 		t.Fatal("enum list sizes")
+	}
+}
+
+func TestSnapshotsQuery(t *testing.T) {
+	var got url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.Query()
+		w.Write([]byte("[" + snap(5, "channel") + "]"))
+	}))
+	defer srv.Close()
+	c := New(Options{BaseURL: srv.URL})
+	out, err := c.Snapshots(context.Background(), "c1", 20, 0)
+	if err != nil || len(out) != 1 || out[0].ID != 5 {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if got.Get("channel_id") != "c1" || got.Get("limit") != "20" || got.Has("cursor") || got.Has("device_id") {
+		t.Fatalf("%v", got)
+	}
+	if _, err := c.Snapshots(context.Background(), "c1", 20, 41); err != nil {
+		t.Fatal(err)
+	}
+	if got.Get("cursor") != "41" {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestSnapshotDecodesTimelineFields(t *testing.T) {
+	body := strings.NewReplacer(
+		`"held_by":[]`, `"held_by":[{"device":{"id":"d2","name":"Deck","client":"grout","is_own":false},"synced_at":"2026-11-25T08:30:00Z"}]`,
+		`"emulator_version":null`, `"emulator_version":"1.2.3"`,
+		`"core_version":null`, `"core_version":"4.5"`,
+		`"screenshot":null`, `"screenshot":{"id":9,"download_path":"/api/screenshots/9/content"}`,
+		`"thumbnail":null`, `"thumbnail":{"id":10,"download_path":"/api/screenshots/10/content"}`,
+	).Replace(snap(7, "channel"))
+	var s Snapshot
+	if err := json.Unmarshal([]byte(body), &s); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.HeldBy) != 1 || s.HeldBy[0].Device.Name == nil || *s.HeldBy[0].Device.Name != "Deck" ||
+		s.HeldBy[0].SyncedAt.Format("2006-01-02T15:04:05Z") != "2026-11-25T08:30:00Z" {
+		t.Fatalf("%+v", s.HeldBy)
+	}
+	if s.Save == nil || s.Save.EmulatorVersion != "1.2.3" || s.Save.CoreVersion != "4.5" ||
+		s.Save.Screenshot == nil || s.Save.Screenshot.ID != 9 || s.Save.Screenshot.DownloadPath != "/api/screenshots/9/content" {
+		t.Fatalf("%+v", s.Save)
+	}
+	if s.Thumbnail == nil || s.Thumbnail.ID != 10 || s.Thumbnail.DownloadPath != "/api/screenshots/10/content" {
+		t.Fatalf("%+v", s.Thumbnail)
+	}
+}
+
+func TestChannelDecodesSnapshotCount(t *testing.T) {
+	var c Channel
+	if err := json.Unmarshal([]byte(`{"id":"c1","label":"default","snapshot_count":17}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.SnapshotCount != 17 {
+		t.Fatalf("%+v", c)
 	}
 }

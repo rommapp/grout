@@ -61,6 +61,16 @@ type SnapshotDevice struct {
 	IsOwn  bool    `json:"is_own"`
 }
 
+type ScreenshotRef struct {
+	ID           int    `json:"id"`
+	DownloadPath string `json:"download_path"`
+}
+
+type HeldBy struct {
+	Device   SnapshotDevice `json:"device"`
+	SyncedAt time.Time      `json:"synced_at"`
+}
+
 type SnapshotSave struct {
 	ID            int        `json:"id"`
 	FileName      string     `json:"file_name"`
@@ -72,6 +82,10 @@ type SnapshotSave struct {
 	Emulator      string     `json:"emulator"`
 	Core          string     `json:"core"`
 	DownloadPath  string     `json:"download_path"`
+
+	EmulatorVersion string         `json:"emulator_version"`
+	CoreVersion     string         `json:"core_version"`
+	Screenshot      *ScreenshotRef `json:"screenshot"`
 }
 
 type Snapshot struct {
@@ -85,6 +99,8 @@ type Snapshot struct {
 	IsHardcore       bool            `json:"is_hardcore"`
 	CreatedAt        time.Time       `json:"created_at"`
 	Save             *SnapshotSave   `json:"save"`
+	HeldBy           []HeldBy        `json:"held_by"`
+	Thumbnail        *ScreenshotRef  `json:"thumbnail"`
 }
 
 type Channel struct {
@@ -99,6 +115,7 @@ type Channel struct {
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
 	Current           *Snapshot `json:"current"`
+	SnapshotCount     int       `json:"snapshot_count"`
 }
 
 type ManifestSave struct {

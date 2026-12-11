@@ -65,6 +65,7 @@ type Server struct {
 	Saves           map[int][]byte
 	Held            map[string]map[string]int
 	snapshotsByID   map[int]romm.Snapshot
+	snapshotsQuery  url.Values
 	saveNames       map[int]string
 	contentDelay    time.Duration
 	declaredLength  map[int]int
@@ -374,11 +375,14 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 	case "/api/channels":
 		f.serveChannels(w, q["rom_file_id"])
 	case "/api/snapshots":
-		if r.Method != http.MethodPost {
+		switch r.Method {
+		case http.MethodGet:
+			f.serveSnapshots(w, q)
+		case http.MethodPost:
+			f.servePush(w, r)
+		default:
 			http.NotFound(w, r)
-			return
 		}
-		f.servePush(w, r)
 	case "/api/auth/device/init":
 		f.serveDeviceInit(w, r)
 	case "/api/auth/device/token":
@@ -738,6 +742,48 @@ func (f *Server) serveChannels(w http.ResponseWriter, romFileIDs []string) {
 	}
 	f.mu.Unlock()
 	writeJSON(w, out)
+}
+
+func (f *Server) LastSnapshotsQuery() url.Values {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.snapshotsQuery
+}
+
+func (f *Server) serveSnapshots(w http.ResponseWriter, q url.Values) {
+	channel := q.Get("channel_id")
+	limit := 50
+	if n, err := strconv.Atoi(q.Get("limit")); err == nil && n > 0 {
+		limit = n
+	}
+	cursor, _ := strconv.Atoi(q.Get("cursor"))
+	f.mu.Lock()
+	f.snapshotsQuery = q
+	all := map[int]romm.Snapshot{}
+	for _, c := range f.Channels {
+		if c.Current != nil {
+			all[c.Current.ID] = *c.Current
+		}
+	}
+	for id, s := range f.snapshotsByID {
+		all[id] = s
+	}
+	matched := []romm.Snapshot{}
+	for _, s := range all {
+		if s.ChannelID == nil || *s.ChannelID != channel {
+			continue
+		}
+		if cursor > 0 && s.ID >= cursor {
+			continue
+		}
+		matched = append(matched, s)
+	}
+	f.mu.Unlock()
+	sort.Slice(matched, func(i, j int) bool { return matched[i].ID > matched[j].ID })
+	if len(matched) > limit {
+		matched = matched[:limit]
+	}
+	writeJSON(w, matched)
 }
 
 func (f *Server) serveSnapshot(w http.ResponseWriter, r *http.Request, id int) {

@@ -31,6 +31,20 @@ func (c *Client) Channels(ctx context.Context, deviceID string, romFileIDs []int
 	return out, nil
 }
 
+func (c *Client) Snapshots(ctx context.Context, channelID string, limit, cursor int) ([]Snapshot, error) {
+	q := url.Values{}
+	q.Set("channel_id", channelID)
+	q.Set("limit", strconv.Itoa(limit))
+	if cursor > 0 {
+		q.Set("cursor", strconv.Itoa(cursor))
+	}
+	var out []Snapshot
+	if err := c.getJSON(ctx, "/api/snapshots", q, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *Client) Push(ctx context.Context, deviceID string, m Manifest, save *PushPart) (PushResult, error) {
 	manifest, err := json.Marshal(m)
 	if err != nil {
