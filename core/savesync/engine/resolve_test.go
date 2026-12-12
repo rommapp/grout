@@ -279,10 +279,10 @@ func TestChannelsMarksInUse(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("channels %+v", got)
 	}
-	if got[0].ID != "A" || got[0].InUse || got[0].Label != "Main" || !got[0].IsOwn || got[0].Current == nil || got[0].Current.ID != 4 {
+	if got[0].ID != "A" || got[0].InUse || got[0].Chosen || got[0].Label != "Main" || !got[0].IsOwn || got[0].Current == nil || got[0].Current.ID != 4 {
 		t.Fatalf("first %+v", got[0])
 	}
-	if got[1].ID != "B" || !got[1].InUse || !got[1].IsHardcore || got[1].Current != nil {
+	if got[1].ID != "B" || !got[1].InUse || !got[1].Chosen || !got[1].IsHardcore || got[1].Current != nil {
 		t.Fatalf("second %+v", got[1])
 	}
 }
@@ -341,7 +341,7 @@ func TestChannelsUsesRecordedChannel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got[0].InUse || !got[1].InUse {
+	if got[0].InUse || !got[1].InUse || got[0].Chosen || got[1].Chosen {
 		t.Fatalf("channels %+v", got)
 	}
 }

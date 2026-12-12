@@ -20,6 +20,7 @@ type ChannelInfo struct {
 	IsOwn      bool
 	IsHardcore bool
 	InUse      bool
+	Chosen     bool
 	Current    *romm.Snapshot
 }
 
@@ -206,6 +207,7 @@ func (e *Engine) Channels(ctx context.Context, g Game) ([]ChannelInfo, error) {
 			IsOwn:      c.IsOwn,
 			IsHardcore: c.IsHardcore,
 			InUse:      pick.Channel != nil && pick.Channel.ID == c.ID,
+			Chosen:     chosen != "" && c.ID == chosen,
 			Current:    c.Current,
 		})
 	}

@@ -149,30 +149,40 @@ func TestGameOptionsChannelsFail(t *testing.T) {
 }
 
 func TestSaveChannelOptions(t *testing.T) {
-	s := syncScreens(t, "dev-1")
-	inUse := func(ref grout.GameRef) ([]engine.ChannelInfo, error) {
-		chs, _ := twoChannels(ref)
-		chs[1].InUse = true
-		return chs, nil
+	marked := func(mark func([]engine.ChannelInfo)) func(grout.GameRef) ([]engine.ChannelInfo, error) {
+		return func(ref grout.GameRef) ([]engine.ChannelInfo, error) {
+			chs, _ := twoChannels(ref)
+			mark(chs)
+			return chs, nil
+		}
 	}
-	st := stubGameOptions(t, true, inUse, noLatest)
-	if _, err := s.gameOptions(Outcome{GameID: 42}); err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		name     string
+		channels func(grout.GameRef) ([]engine.ChannelInfo, error)
+		want     int
+	}{
+		{"stored choice", marked(func(chs []engine.ChannelInfo) { chs[1].Chosen, chs[1].InUse = true, true }), 2},
+		{"in use without a choice", marked(func(chs []engine.ChannelInfo) { chs[1].InUse = true }), 0},
+		{"nothing", twoChannels, 0},
 	}
-	row := st.draws[0][0]
-	if want := []string{"Automatic", "Main", "Couch", "Empty"}; !slices.Equal(optionNames(row), want) {
-		t.Errorf("options = %v, want %v", optionNames(row), want)
-	}
-	if row.SelectedOption != 2 || row.Options[2].Value != "c2" || row.Options[0].Value != "" {
-		t.Errorf("selected = %d options = %+v", row.SelectedOption, row.Options)
-	}
-
-	st = stubGameOptions(t, true, twoChannels, noLatest)
-	if _, err := s.gameOptions(Outcome{GameID: 42}); err != nil {
-		t.Fatal(err)
-	}
-	if got := st.draws[0][0].SelectedOption; got != 0 {
-		t.Errorf("no choice selected = %d, want Automatic", got)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := syncScreens(t, "dev-1")
+			st := stubGameOptions(t, true, c.channels, noLatest)
+			if _, err := s.gameOptions(Outcome{GameID: 42}); err != nil {
+				t.Fatal(err)
+			}
+			row := st.draws[0][0]
+			if want := []string{"Automatic", "Main", "Couch", "Empty"}; !slices.Equal(optionNames(row), want) {
+				t.Errorf("options = %v, want %v", optionNames(row), want)
+			}
+			if row.Options[0].Value != "" || row.Options[2].Value != "c2" {
+				t.Errorf("options = %+v", row.Options)
+			}
+			if row.SelectedOption != c.want {
+				t.Errorf("selected = %d, want %d", row.SelectedOption, c.want)
+			}
+		})
 	}
 }
 

@@ -43,7 +43,7 @@ func saveChannelOptions(channels []engine.ChannelInfo) ([]gaba.Option, int) {
 	options := []gaba.Option{{DisplayName: localize("game_options_automatic", "Automatic"), Value: ""}}
 	selected := 0
 	for _, c := range channels {
-		if c.InUse {
+		if c.Chosen {
 			selected = len(options)
 		}
 		options = append(options, gaba.Option{DisplayName: c.Label, Value: c.ID})
