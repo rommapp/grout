@@ -15,19 +15,19 @@ import (
 )
 
 type pickerStubs struct {
-	lists     []gaba.ListOptions
-	channels  []grout.GameRef
-	chooses   []grout.ChooseOptions
-	summaries []engine.Report
-	messages  []string
+	lists    []gaba.ListOptions
+	channels []grout.GameRef
+	chooses  []grout.ChooseOptions
+	lines    []engine.Line
+	messages []string
 }
 
-func stubPicker(t *testing.T, channels func(grout.GameRef) ([]engine.ChannelInfo, error), pick func(gaba.ListOptions) (*gaba.ListResult, error), choose func(grout.ChooseOptions) (engine.Report, error), openRun bool) *pickerStubs {
+func stubPicker(t *testing.T, channels func(grout.GameRef) ([]engine.ChannelInfo, error), pick func(gaba.ListOptions) (*gaba.ListResult, error), choose func(grout.ChooseOptions) (engine.Report, error)) *pickerStubs {
 	t.Helper()
 	st := &pickerStubs{}
-	previousChannels, previousChoose, previousList, previousSummary, previousMessage, previousWait, previousClock := syncChannels, chooseChannel, showList, showSyncSummary, showSyncMessage, waitForSync, clock
+	previousChannels, previousChoose, previousList, previousLine, previousMessage, previousWait, previousClock := syncChannels, chooseChannel, showList, showSyncLine, showSyncMessage, waitForSync, clock
 	t.Cleanup(func() {
-		syncChannels, chooseChannel, showList, showSyncSummary, showSyncMessage, waitForSync, clock = previousChannels, previousChoose, previousList, previousSummary, previousMessage, previousWait, previousClock
+		syncChannels, chooseChannel, showList, showSyncLine, showSyncMessage, waitForSync, clock = previousChannels, previousChoose, previousList, previousLine, previousMessage, previousWait, previousClock
 	})
 	clock = func() time.Time { return time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC) }
 	syncChannels = func(_ *grout.Grout, _ context.Context, ref grout.GameRef) ([]engine.ChannelInfo, error) {
@@ -42,9 +42,9 @@ func stubPicker(t *testing.T, channels func(grout.GameRef) ([]engine.ChannelInfo
 		st.lists = append(st.lists, o)
 		return pick(o)
 	}
-	showSyncSummary = func(r engine.Report) (bool, error) {
-		st.summaries = append(st.summaries, r)
-		return openRun, nil
+	showSyncLine = func(l engine.Line) error {
+		st.lines = append(st.lines, l)
+		return nil
 	}
 	showSyncMessage = func(m string) { st.messages = append(st.messages, m) }
 	waitForSync = func(_ string, _ gaba.ProcessMessageOptions, finished <-chan struct{}) bool {
@@ -72,12 +72,15 @@ func pickRow(i int) func(gaba.ListOptions) (*gaba.ListResult, error) {
 }
 
 func chooseLine(o grout.ChooseOptions) (engine.Report, error) {
-	return engine.Report{RunID: "run-" + o.ChannelID, Lines: []engine.Line{{GameID: o.Ref.ID, ChannelID: o.ChannelID, Outcome: engine.OutcomeDone}}}, nil
+	return engine.Report{RunID: "run-" + o.ChannelID, Lines: []engine.Line{
+		{GameID: o.Ref.ID + 100, ChannelID: "other", Outcome: engine.OutcomeDone},
+		{GameID: o.Ref.ID, ChannelID: o.ChannelID, Outcome: engine.OutcomeDone},
+	}}, nil
 }
 
 func TestChannelPickerRows(t *testing.T) {
 	s := syncScreens(t, "dev-1")
-	st := stubPicker(t, twoChannels, pickRow(1), chooseLine, false)
+	st := stubPicker(t, twoChannels, pickRow(1), chooseLine)
 	out, err := s.channelPicker(Outcome{Kind: OutcomePickChannel, GameIDs: []int{4}})
 	if err != nil {
 		t.Fatal(err)
@@ -102,14 +105,14 @@ func TestChannelPickerRows(t *testing.T) {
 	if len(st.chooses) != 1 || st.chooses[0].ChannelID != "c2" || st.chooses[0].Ref != (grout.GameRef{ID: 4}) || st.chooses[0].Source != history.SourceUI {
 		t.Errorf("chooses = %+v", st.chooses)
 	}
-	if len(st.summaries) != 1 || st.summaries[0].RunID != "run-c2" {
-		t.Errorf("summaries = %+v", st.summaries)
+	if len(st.lines) != 1 || st.lines[0].GameID != 4 || st.lines[0].ChannelID != "c2" {
+		t.Errorf("lines = %+v", st.lines)
 	}
 }
 
 func TestChannelPickerWalksGames(t *testing.T) {
 	s := syncScreens(t, "dev-1")
-	st := stubPicker(t, twoChannels, pickRow(0), chooseLine, false)
+	st := stubPicker(t, twoChannels, pickRow(0), chooseLine)
 	out, err := s.channelPicker(Outcome{Kind: OutcomePickChannel, GameIDs: []int{4, 5}})
 	if err != nil || outcomeOf(out).Kind != OutcomeBack {
 		t.Fatalf("outcome = %+v err = %v", out, err)
@@ -120,26 +123,17 @@ func TestChannelPickerWalksGames(t *testing.T) {
 	if len(st.chooses) != 2 || st.chooses[0].Ref.ID != 4 || st.chooses[1].Ref.ID != 5 {
 		t.Errorf("chooses = %+v", st.chooses)
 	}
+	if len(st.lines) != 2 || st.lines[0].GameID != 4 || st.lines[1].GameID != 5 {
+		t.Errorf("lines = %+v", st.lines)
+	}
 }
 
 func TestChannelPickerCancel(t *testing.T) {
 	s := syncScreens(t, "dev-1")
-	st := stubPicker(t, twoChannels, func(gaba.ListOptions) (*gaba.ListResult, error) { return nil, gaba.ErrCancelled }, chooseLine, false)
+	st := stubPicker(t, twoChannels, func(gaba.ListOptions) (*gaba.ListResult, error) { return nil, gaba.ErrCancelled }, chooseLine)
 	out, err := s.channelPicker(Outcome{Kind: OutcomePickChannel, GameIDs: []int{4, 5}})
 	if err != nil || outcomeOf(out).Kind != OutcomeBack || len(st.chooses) != 0 || len(st.lists) != 1 {
 		t.Errorf("outcome = %+v err = %v chooses = %+v lists = %d", out, err, st.chooses, len(st.lists))
-	}
-}
-
-func TestChannelPickerOpensRun(t *testing.T) {
-	s := syncScreens(t, "dev-1")
-	st := stubPicker(t, twoChannels, pickRow(1), chooseLine, true)
-	out, err := s.channelPicker(Outcome{Kind: OutcomePickChannel, GameIDs: []int{4, 5}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := outcomeOf(out); got.Kind != OutcomeOpenRun || got.RunID != "run-c2" || len(st.chooses) != 1 {
-		t.Errorf("outcome = %+v chooses = %+v", got, st.chooses)
 	}
 }
 
@@ -158,7 +152,7 @@ func TestChannelPickerErrors(t *testing.T) {
 		failing := func(grout.ChooseOptions) (engine.Report, error) {
 			return engine.Report{}, &grout.Error{Code: c.code, Err: errors.New(string(c.code))}
 		}
-		st := stubPicker(t, twoChannels, pickRow(0), failing, false)
+		st := stubPicker(t, twoChannels, pickRow(0), failing)
 		out, err := s.channelPicker(Outcome{Kind: OutcomePickChannel, GameIDs: []int{4}})
 		if err != nil {
 			t.Fatalf("%s: %v", c.code, err)
@@ -168,7 +162,7 @@ func TestChannelPickerErrors(t *testing.T) {
 		}
 		st = stubPicker(t, func(grout.GameRef) ([]engine.ChannelInfo, error) {
 			return nil, &grout.Error{Code: c.code, Err: errors.New(string(c.code))}
-		}, pickRow(0), chooseLine, false)
+		}, pickRow(0), chooseLine)
 		out, err = s.channelPicker(Outcome{Kind: OutcomePickChannel, GameIDs: []int{4}})
 		if err != nil || outcomeOf(out).Kind != c.want || len(st.lists) != 0 {
 			t.Errorf("%s list: outcome = %+v err = %v lists = %d", c.code, out, err, len(st.lists))

@@ -95,5 +95,19 @@ func (s *screens) pickChannel(gameID int) (Outcome, bool, error) {
 	if res.err != nil {
 		return s.syncFailed(res.err, "unable to switch the save channel"), true, nil
 	}
-	return s.showRunSummary(res.value)
+	if l, ok := gameLine(res.value, gameID); ok {
+		if err := showSyncLine(l); err != nil {
+			return Outcome{}, true, err
+		}
+	}
+	return Outcome{}, false, nil
+}
+
+func gameLine(r engine.Report, gameID int) (engine.Line, bool) {
+	for _, l := range r.Lines {
+		if l.GameID == gameID {
+			return l, true
+		}
+	}
+	return engine.Line{}, false
 }

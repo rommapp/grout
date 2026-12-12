@@ -24,6 +24,8 @@ type screens struct {
 	platformsCursor           listCursor
 	settingsCursor            listCursor
 	syncMenuCursor            listCursor
+	historyCursor             keyedCursor
+	runCursor                 keyedCursor
 	collections               collectionsView
 	collectionPlatformsCursor listCursor
 	gamesPosition             int
@@ -82,6 +84,9 @@ func (s *screens) funcs() map[Screen]router.ScreenFunc {
 		ScreenSyncNow:             s.syncNow,
 		ScreenResolveConflicts:    s.resolveConflicts,
 		ScreenChannelPicker:       s.channelPicker,
+		ScreenSyncHistory:         s.syncHistoryList,
+		ScreenSyncRun:             s.syncRun,
+		ScreenSyncLine:            s.syncLine,
 	}
 }
 

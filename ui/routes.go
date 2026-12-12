@@ -85,22 +85,39 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeQuit:            exit,
 		},
 		ScreenSyncMenu: {
-			OutcomeSyncNow: to(ScreenSyncNow),
-			OutcomeBack:    back,
+			OutcomeSyncNow:     to(ScreenSyncNow),
+			OutcomeOpenHistory: to(ScreenSyncHistory),
+			OutcomeBack:        back,
 		},
 		ScreenSyncNow: {
 			OutcomeBack:        to(ScreenSyncMenu),
+			OutcomeOpenRun:     to(ScreenSyncRun),
 			OutcomeResolve:     to(ScreenResolveConflicts),
 			OutcomePickChannel: to(ScreenChannelPicker),
 			OutcomeSignedOut:   splash,
 		},
 		ScreenResolveConflicts: {
 			OutcomeBack:      back,
+			OutcomeOpenRun:   to(ScreenSyncRun),
 			OutcomeSignedOut: splash,
 		},
 		ScreenChannelPicker: {
 			OutcomeBack:      back,
+			OutcomeOpenRun:   to(ScreenSyncRun),
 			OutcomeSignedOut: splash,
+		},
+		ScreenSyncHistory: {
+			OutcomeOpenRun:   to(ScreenSyncRun),
+			OutcomeBack:      back,
+			OutcomeSignedOut: splash,
+		},
+		ScreenSyncRun: {
+			OutcomeOpenLine:  to(ScreenSyncLine),
+			OutcomeBack:      back,
+			OutcomeSignedOut: splash,
+		},
+		ScreenSyncLine: {
+			OutcomeBack: back,
 		},
 		ScreenSignOutConfirm: {
 			OutcomeConfirmed: {next: ScreenSignIn, clear: true},

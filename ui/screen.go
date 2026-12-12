@@ -58,6 +58,7 @@ func Screens() []Screen {
 		ScreenMapping, ScreenGameOptions, ScreenGameQR, ScreenBios,
 		ScreenSettings, ScreenGeneralSettings, ScreenCollectionsSettings, ScreenTools, ScreenAdvanced, ScreenInfo,
 		ScreenSyncMenu, ScreenSyncNow, ScreenResolveConflicts, ScreenChannelPicker,
+		ScreenSyncHistory, ScreenSyncRun, ScreenSyncLine,
 	}
 }
 

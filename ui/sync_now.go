@@ -191,6 +191,8 @@ func syncGroupLabel(g grout.SyncGroup) string {
 		return localize("save_sync_skipped", "Skipped")
 	case grout.SyncGroupFailed:
 		return localize("save_sync_failed", "Failed")
+	case grout.SyncGroupUpToDate:
+		return localize("save_sync_up_to_date_group", "Up to date")
 	}
 	return string(g)
 }
