@@ -235,29 +235,9 @@ func (s *screens) screenshotSection(shot *romm.ScreenshotRef) (gaba.Section, boo
 	if shot == nil {
 		return gaba.Section{}, false, func() {}
 	}
-	load := gaba.NewImageLoad()
-	ctx, cancel := context.WithCancel(s.ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		got, err := snapshotScreenshot(s.g, ctx, *shot, func(p library.Progress) {
-			if p.BytesTotal > 0 {
-				load.SetProgress(float64(p.BytesDone) / float64(p.BytesTotal))
-			}
-		})
-		if err != nil || got == "" {
-			if err != nil && ctx.Err() == nil {
-				gaba.GetLogger().Warn("unable to download the snapshot screenshot", "screenshot", shot.ID, "error", err)
-			}
-			load.Fail()
-			return
-		}
-		load.Ready(got)
-	}()
-	stop := func() {
-		cancel()
-		<-done
-	}
+	load, stop := s.backgroundImage(func(ctx context.Context, progress func(library.Progress)) (string, error) {
+		return snapshotScreenshot(s.g, ctx, *shot, progress)
+	}, "unable to download the snapshot screenshot", "screenshot", shot.ID)
 	return gaba.NewLoadingImageSection("", localize("snapshot_loading_screenshot", "Loading screenshot..."), load, screenshotWidth, screenshotHeight, icons.TextAlignCenter), true, stop
 }
 
@@ -331,6 +311,7 @@ func (s *screens) snapshotDetail(input any) (any, error) {
 		sections = append([]gaba.Section{shot}, sections...)
 	}
 	if err := showSnapshotDetail(localize("snapshot_title", "Snapshot Details"), sections); err != nil {
+		s.timeline = nil
 		return nil, err
 	}
 	return Outcome{Kind: OutcomeBack}, nil

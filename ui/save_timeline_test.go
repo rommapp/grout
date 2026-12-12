@@ -404,3 +404,19 @@ func TestTimelineRoutes(t *testing.T) {
 	step(t, tbl, stack, ScreenGameOptions, OutcomeOpenTimeline, ScreenSaveTimeline)
 	step(t, tbl, stack, ScreenSaveTimeline, OutcomeSignedOut, ScreenSplash)
 }
+
+func TestSnapshotDetailErrorDropsTimeline(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	s.timeline = &timelineView{gameID: 7, tl: twoChannelTimeline()}
+	previous := showSnapshotDetail
+	t.Cleanup(func() { showSnapshotDetail = previous })
+	boom := errors.New("draw failed")
+	showSnapshotDetail = func(string, []gaba.Section) error { return boom }
+	sn := timelineSnap(5, 3, "main", "Brick", true, time.Minute)
+	if _, err := s.snapshotDetail(Outcome{Kind: OutcomeOpenSnapshot, Snapshot: &sn}); !errors.Is(err, boom) {
+		t.Fatalf("err = %v", err)
+	}
+	if s.timeline != nil {
+		t.Errorf("timeline kept after a detail error")
+	}
+}
