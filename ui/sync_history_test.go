@@ -271,3 +271,24 @@ func TestReasonSentencesExplainCause(t *testing.T) {
 		t.Errorf("failed push says %q", got)
 	}
 }
+
+func TestStoppedRunsMarked(t *testing.T) {
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	started := now.Add(-5 * time.Minute)
+	counts := map[grout.SyncGroup]int{grout.SyncGroupUploaded: 1}
+	if got := historyRow(grout.SyncRunSummary{Source: history.SourceUI, Started: started, Stopped: true, Counts: counts}, now); got != "5 minutes ago · App · Uploaded 1 · Stopped" {
+		t.Errorf("row = %q", got)
+	}
+	if got := historyRow(grout.SyncRunSummary{Source: history.SourceUI, Started: started, Stopped: true}, now); got != "5 minutes ago · App · Stopped" {
+		t.Errorf("bare row = %q", got)
+	}
+	if got := historyRow(grout.SyncRunSummary{Source: history.SourceUI, Started: started, Counts: counts}, now); got != "5 minutes ago · App · Uploaded 1" {
+		t.Errorf("finished row = %q", got)
+	}
+	if got := runTitle(history.Run{Source: history.SourceCLI, Started: started, Stopped: true}, now); got != "5 minutes ago · CLI · Stopped" {
+		t.Errorf("title = %q", got)
+	}
+	if got := runTitle(history.Run{Source: history.SourceCLI, Started: started}, now); got != "5 minutes ago · CLI" {
+		t.Errorf("finished title = %q", got)
+	}
+}

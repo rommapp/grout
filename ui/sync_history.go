@@ -66,14 +66,21 @@ func historyCounts(counts map[grout.SyncGroup]int) string {
 	return strings.Join(parts, ", ")
 }
 
+func markStopped(row string, stopped bool) string {
+	if !stopped {
+		return row
+	}
+	return localizeWith("sync_history_stopped", "{{.Row}} · Stopped", map[string]any{"Row": row})
+}
+
 func historyRow(r grout.SyncRunSummary, now time.Time) string {
 	data := map[string]any{"Time": relativeTime(now, r.Started), "Source": sourceLabel(r.Source)}
 	counts := historyCounts(r.Counts)
 	if counts == "" {
-		return localizeWith("sync_history_row_bare", "{{.Time}} · {{.Source}}", data)
+		return markStopped(localizeWith("sync_history_row_bare", "{{.Time}} · {{.Source}}", data), r.Stopped)
 	}
 	data["Counts"] = counts
-	return localizeWith("sync_history_row", "{{.Time}} · {{.Source}} · {{.Counts}}", data)
+	return markStopped(localizeWith("sync_history_row", "{{.Time}} · {{.Source}} · {{.Counts}}", data), r.Stopped)
 }
 
 func (s *screens) syncHistoryList(any) (any, error) {
@@ -147,7 +154,7 @@ func runItems(lines []engine.Line) ([]gaba.MenuItem, int) {
 }
 
 func runTitle(r history.Run, now time.Time) string {
-	return localizeWith("sync_run_title", "{{.Time}} · {{.Source}}", map[string]any{"Time": relativeTime(now, r.Started), "Source": sourceLabel(r.Source)})
+	return markStopped(localizeWith("sync_run_title", "{{.Time}} · {{.Source}}", map[string]any{"Time": relativeTime(now, r.Started), "Source": sourceLabel(r.Source)}), r.Stopped)
 }
 
 func (s *screens) syncRun(input any) (any, error) {

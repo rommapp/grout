@@ -344,3 +344,17 @@ func TestSyncNowUnauthorizedSignsOut(t *testing.T) {
 		}
 	}
 }
+
+func TestSummaryStopped(t *testing.T) {
+	if got := summaryTitle(engine.Report{}); got != "Sync Complete" {
+		t.Errorf("title = %q", got)
+	}
+	stopped := engine.Report{Stopped: true, Lines: []engine.Line{upToDateLine(1)}}
+	if got := summaryTitle(stopped); got != "Sync Stopped" {
+		t.Errorf("stopped title = %q", got)
+	}
+	sections := summarySections(stopped)
+	if len(sections) != 1 || sections[0].Description != "Stopped before every game was checked." {
+		t.Errorf("stopped sections = %+v", sections)
+	}
+}

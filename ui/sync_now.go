@@ -37,7 +37,7 @@ var showSyncSummary = func(r engine.Report) (bool, error) {
 	if r.RunID != "" {
 		options.ConfirmButton = icons.VirtualButtonA
 	}
-	res, err := gaba.DetailScreen(localize("save_sync_results_title", "Sync Complete"), options, summaryFooter(r))
+	res, err := gaba.DetailScreen(summaryTitle(r), options, summaryFooter(r))
 	if errors.Is(err, gaba.ErrCancelled) {
 		return false, nil
 	}
@@ -197,8 +197,18 @@ func syncGroupLabel(g grout.SyncGroup) string {
 	return string(g)
 }
 
+func summaryTitle(r engine.Report) string {
+	if r.Stopped {
+		return localize("save_sync_stopped_title", "Sync Stopped")
+	}
+	return localize("save_sync_results_title", "Sync Complete")
+}
+
 func summarySections(r engine.Report) []gaba.Section {
 	rows, upToDate := summaryRows(r)
+	if len(rows) == 0 && r.Stopped {
+		return []gaba.Section{gaba.NewDescriptionSection("", localize("save_sync_stopped", "Stopped before every game was checked."))}
+	}
 	if len(rows) == 0 {
 		return []gaba.Section{gaba.NewDescriptionSection("", localize("save_sync_everything_up_to_date", "Everything is up to date."))}
 	}
