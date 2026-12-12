@@ -327,7 +327,7 @@ func TestInputMappingFlow(t *testing.T) {
 		}
 		o := (*calls)[0]
 		if o.Title != "Grout Input Mapping" || o.InstructionText != "Press and hold each button when prompted." ||
-			o.ReleasedEarlyText != "Released too early!" || o.CompleteText != "Input Mapping Complete!" || o.HoldDuration != 500*time.Millisecond {
+			o.ReleasedEarlyText != "Released too early!" || o.CompleteText != "Input Mapping Complete!" || o.RegisteredText != "Got it! You can let go" || o.HoldDuration != 500*time.Millisecond {
 			t.Errorf("options = %+v", o)
 		}
 	})

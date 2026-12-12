@@ -370,6 +370,7 @@ func (s *screens) inputMappingFlow() OutcomeKind {
 		Title:             localize("input_capture_title", "Grout Input Mapping"),
 		InstructionText:   localize("input_capture_instruction", "Press and hold each button when prompted."),
 		ReleasedEarlyText: localize("input_capture_released_early", "Released too early!"),
+		RegisteredText:    localize("input_capture_registered", "Got it! You can let go"),
 		CompleteText:      localize("input_capture_complete", "Input Mapping Complete!"),
 		HoldDuration:      500 * time.Millisecond,
 	})
