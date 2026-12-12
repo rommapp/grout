@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/router"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	icons "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/router"
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/library"
 	"github.com/rommapp/grout/core/savesync/engine"

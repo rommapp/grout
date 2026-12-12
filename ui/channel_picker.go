@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/romm"
 	"github.com/rommapp/grout/core/savesync/engine"

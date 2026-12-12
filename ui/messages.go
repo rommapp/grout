@@ -3,7 +3,7 @@ package ui
 import (
 	"errors"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/romm"
 )

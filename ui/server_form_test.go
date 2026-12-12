@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	icons "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 )
 
 func TestServerFormFooter(t *testing.T) {

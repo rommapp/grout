@@ -3,8 +3,8 @@ package ui
 import (
 	"time"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	icons "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 )
 
 const kidModeUnlockChord = "kid_mode_unlock"

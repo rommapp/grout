@@ -3,7 +3,7 @@ package ui
 import (
 	"log/slog"
 
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/router"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/router"
 )
 
 type route struct {

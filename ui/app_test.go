@@ -3,8 +3,8 @@ package ui
 import (
 	"testing"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	icons "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 )
 
 func TestProcessOptionsNoCancelByDefault(t *testing.T) {

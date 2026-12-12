@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	icons "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 	"github.com/rommapp/grout/core/library"
 )
 

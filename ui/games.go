@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	icons "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/library"
 )

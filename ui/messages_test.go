@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/i18n"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/i18n"
 	"github.com/rommapp/grout/core/romm"
 	"github.com/rommapp/grout/resources"
 )
