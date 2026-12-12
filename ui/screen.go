@@ -45,6 +45,8 @@ const (
 	ScreenSyncHistory
 	ScreenSyncRun
 	ScreenSyncLine
+	ScreenSaveTimeline
+	ScreenSnapshotDetail
 )
 
 const screenBack Screen = -2
@@ -113,6 +115,8 @@ const (
 	OutcomePickChannel             OutcomeKind = "pick_channel"
 	OutcomeOpenRun                 OutcomeKind = "open_run"
 	OutcomeOpenLine                OutcomeKind = "open_line"
+	OutcomeSyncStatus              OutcomeKind = "sync_status"
+	OutcomeOpenTimeline            OutcomeKind = "open_timeline"
 )
 
 type Outcome struct {

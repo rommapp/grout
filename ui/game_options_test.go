@@ -1,22 +1,275 @@
 package ui
 
 import (
+	"context"
+	"errors"
+	"slices"
 	"testing"
 
+	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/router"
+	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/library"
+	"github.com/rommapp/grout/core/savesync/engine"
+	"github.com/rommapp/grout/core/savesync/history"
 )
 
+type gameOptionsStubs struct {
+	*pickerStubs
+	draws  [][]gaba.ItemWithOptions
+	waits  []string
+	latest []int
+}
+
+func stubGameOptions(t *testing.T, onCard bool, channels func(grout.GameRef) ([]engine.ChannelInfo, error), latest func(int) (engine.Line, bool, error), picks ...func([]gaba.ItemWithOptions) (*gaba.OptionsListResult, error)) *gameOptionsStubs {
+	t.Helper()
+	st := &gameOptionsStubs{pickerStubs: stubPicker(t, channels, pickRow(0), chooseLine)}
+	previousDraw, previousOnCard, previousLatest := drawGameOptions, gameOnCard, latestSyncLine
+	t.Cleanup(func() {
+		drawGameOptions, gameOnCard, latestSyncLine = previousDraw, previousOnCard, previousLatest
+	})
+	gameOnCard = func(*screens, int) bool { return onCard }
+	latestSyncLine = func(_ *grout.Grout, _ context.Context, id int) (engine.Line, history.Run, bool, error) {
+		st.latest = append(st.latest, id)
+		l, ok, err := latest(id)
+		return l, history.Run{}, ok, err
+	}
+	drawGameOptions = func(_ string, _ gaba.OptionListSettings, items []gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
+		st.draws = append(st.draws, slices.Clone(items))
+		n := len(st.draws) - 1
+		if n >= len(picks) {
+			return nil, gaba.ErrCancelled
+		}
+		return picks[n](items)
+	}
+	waitForSync = func(message string, _ gaba.ProcessMessageOptions, finished <-chan struct{}) bool {
+		st.waits = append(st.waits, message)
+		<-finished
+		return false
+	}
+	return st
+}
+
+func noLatest(int) (engine.Line, bool, error) { return engine.Line{}, false, nil }
+
+func optionTexts(items []gaba.ItemWithOptions) []string {
+	texts := make([]string, len(items))
+	for i, item := range items {
+		texts[i] = item.Item.Text
+	}
+	return texts
+}
+
+func selectOption(i int) func([]gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
+	return func(items []gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
+		return &gaba.OptionsListResult{Items: items, Selected: i, Action: gaba.ListActionSelected}, nil
+	}
+}
+
+func startOn(option int) func([]gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
+	return func(items []gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
+		out := slices.Clone(items)
+		out[0].SelectedOption = option
+		return &gaba.OptionsListResult{Items: out, Action: gaba.ListActionConfirmed}, nil
+	}
+}
+
+func optionNames(item gaba.ItemWithOptions) []string {
+	names := make([]string, len(item.Options))
+	for i, o := range item.Options {
+		names[i] = o.DisplayName
+	}
+	return names
+}
+
+func TestGameOptionsRowsOnCard(t *testing.T) {
+	all := []string{"Save Channel", "Sync Status", "Save Timeline", "Show QR Code"}
+	qr := []string{"Show QR Code"}
+	cases := []struct {
+		name   string
+		device string
+		onCard bool
+		kid    bool
+		want   []string
+	}{
+		{"on card", "dev-1", true, false, all},
+		{"not on card", "dev-1", false, false, qr},
+		{"kid mode", "dev-1", true, true, qr},
+		{"no device", "", true, false, qr},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := syncScreens(t, c.device)
+			s.kidMode.Store(c.kid)
+			st := stubGameOptions(t, c.onCard, twoChannels, noLatest)
+			out, err := s.gameOptions(Outcome{GameID: 42, Title: "Zelda"})
+			if err != nil || outcomeOf(out).Kind != OutcomeBack {
+				t.Fatalf("outcome = %+v err = %v", out, err)
+			}
+			if len(st.draws) != 1 || !slices.Equal(optionTexts(st.draws[0]), c.want) {
+				t.Errorf("rows = %v, want %v", optionTexts(st.draws[len(st.draws)-1]), c.want)
+			}
+			if wantLoads := slices.Equal(c.want, all); (len(st.channels) == 1) != wantLoads {
+				t.Errorf("channel loads = %+v", st.channels)
+			}
+		})
+	}
+}
+
+func TestGameOptionsChannelsFail(t *testing.T) {
+	cases := []struct {
+		code grout.Code
+		want OutcomeKind
+	}{
+		{grout.CodeServerUnreachable, OutcomeBack},
+		{grout.CodeForbidden, OutcomeBack},
+		{grout.CodeUnauthorized, OutcomeSignedOut},
+	}
+	for _, c := range cases {
+		s := syncScreens(t, "dev-1")
+		st := stubGameOptions(t, true, func(grout.GameRef) ([]engine.ChannelInfo, error) {
+			return nil, &grout.Error{Code: c.code, Err: errors.New(string(c.code))}
+		}, noLatest)
+		out, err := s.gameOptions(Outcome{GameID: 42})
+		if err != nil || outcomeOf(out).Kind != c.want {
+			t.Errorf("%s outcome = %+v err = %v", c.code, out, err)
+			continue
+		}
+		if c.want == OutcomeSignedOut {
+			if len(st.draws) != 0 || len(st.messages) != 0 {
+				t.Errorf("%s draws = %d messages = %v", c.code, len(st.draws), st.messages)
+			}
+			continue
+		}
+		if len(st.messages) != 1 || len(st.draws) != 1 || !slices.Equal(optionTexts(st.draws[0]), []string{"Show QR Code"}) {
+			t.Errorf("%s messages = %v draws = %+v", c.code, st.messages, st.draws)
+		}
+	}
+}
+
+func TestSaveChannelOptions(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	inUse := func(ref grout.GameRef) ([]engine.ChannelInfo, error) {
+		chs, _ := twoChannels(ref)
+		chs[1].InUse = true
+		return chs, nil
+	}
+	st := stubGameOptions(t, true, inUse, noLatest)
+	if _, err := s.gameOptions(Outcome{GameID: 42}); err != nil {
+		t.Fatal(err)
+	}
+	row := st.draws[0][0]
+	if want := []string{"Automatic", "Main", "Couch", "Empty"}; !slices.Equal(optionNames(row), want) {
+		t.Errorf("options = %v, want %v", optionNames(row), want)
+	}
+	if row.SelectedOption != 2 || row.Options[2].Value != "c2" || row.Options[0].Value != "" {
+		t.Errorf("selected = %d options = %+v", row.SelectedOption, row.Options)
+	}
+
+	st = stubGameOptions(t, true, twoChannels, noLatest)
+	if _, err := s.gameOptions(Outcome{GameID: 42}); err != nil {
+		t.Fatal(err)
+	}
+	if got := st.draws[0][0].SelectedOption; got != 0 {
+		t.Errorf("no choice selected = %d, want Automatic", got)
+	}
+}
+
+func TestSaveChannelStartSyncs(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	st := stubGameOptions(t, true, twoChannels, noLatest, startOn(2))
+	out, err := s.gameOptions(Outcome{GameID: 42, Title: "Zelda"})
+	if err != nil || outcomeOf(out).Kind != OutcomeBack {
+		t.Fatalf("outcome = %+v err = %v", out, err)
+	}
+	if len(st.chooses) != 1 || st.chooses[0] != (grout.ChooseOptions{Ref: grout.GameRef{ID: 42}, ChannelID: "c2", Source: history.SourceUI}) {
+		t.Errorf("chooses = %+v", st.chooses)
+	}
+	if !slices.Equal(st.waits, []string{"Syncing saves..."}) {
+		t.Errorf("waits = %v", st.waits)
+	}
+	if len(st.lines) != 1 || st.lines[0].GameID != 42 || st.lines[0].ChannelID != "c2" {
+		t.Errorf("lines = %+v", st.lines)
+	}
+	if len(st.draws) != 2 || st.draws[1][0].SelectedOption != 2 {
+		t.Errorf("redraw = %+v", st.draws)
+	}
+	if len(st.channels) != 1 {
+		t.Errorf("channel loads = %d", len(st.channels))
+	}
+}
+
+func TestSaveChannelAutomatic(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	st := stubGameOptions(t, true, twoChannels, noLatest, startOn(0))
+	if _, err := s.gameOptions(Outcome{GameID: 42}); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.chooses) != 1 || st.chooses[0].ChannelID != "" || st.chooses[0].Ref.ID != 42 || st.chooses[0].Source != history.SourceUI {
+		t.Errorf("chooses = %+v", st.chooses)
+	}
+}
+
+func TestSaveChannelStartFails(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	st := stubGameOptions(t, true, twoChannels, noLatest, startOn(1))
+	chooseChannel = func(*grout.Grout, context.Context, grout.ChooseOptions) (engine.Report, error) {
+		return engine.Report{}, &grout.Error{Code: grout.CodeUnauthorized, Err: errors.New("401")}
+	}
+	out, err := s.gameOptions(Outcome{GameID: 42})
+	if err != nil || outcomeOf(out).Kind != OutcomeSignedOut || len(st.lines) != 0 {
+		t.Errorf("outcome = %+v err = %v lines = %+v", out, err, st.lines)
+	}
+}
+
 func TestGameOptionsFooter(t *testing.T) {
-	got := gameOptionsFooter()
-	if len(got) != 2 {
-		t.Fatalf("footer = %+v", got)
+	if got, want := footerPairs(gameOptionsFooter(true)), []string{"B Cancel", icons.LeftRight + " Cycle", icons.Start + " Save", "A Select"}; !slices.Equal(got, want) {
+		t.Errorf("save channel footer = %v, want %v", got, want)
 	}
-	if got[0].ButtonName != "B" || got[0].HelpText != "Back" {
-		t.Errorf("first = %+v", got[0])
+	if got, want := footerPairs(gameOptionsFooter(false)), []string{"B Back", "A Select"}; !slices.Equal(got, want) {
+		t.Errorf("footer = %v, want %v", got, want)
 	}
-	if got[1].ButtonName != "A" || got[1].HelpText != "Select" {
-		t.Errorf("second = %+v", got[1])
+}
+
+func TestSyncStatusNotSynced(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	st := stubGameOptions(t, true, twoChannels, noLatest, selectOption(1))
+	out, err := s.gameOptions(Outcome{GameID: 42})
+	if err != nil || outcomeOf(out).Kind != OutcomeBack {
+		t.Fatalf("outcome = %+v err = %v", out, err)
+	}
+	if !slices.Equal(st.latest, []int{42}) || !slices.Equal(st.messages, []string{"Not synced yet."}) || len(st.draws) != 2 {
+		t.Errorf("latest = %v messages = %v draws = %d", st.latest, st.messages, len(st.draws))
+	}
+}
+
+func TestSyncStatusOpensLine(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	stubGameOptions(t, true, twoChannels, func(id int) (engine.Line, bool, error) {
+		return engine.Line{GameID: id, ChannelID: "c1"}, true, nil
+	}, selectOption(1))
+	out, err := s.gameOptions(Outcome{GameID: 42, Title: "Zelda"})
+	got := outcomeOf(out)
+	if err != nil || got.Kind != OutcomeSyncStatus || got.Line == nil || got.Line.GameID != 42 || got.GameID != 42 || got.Title != "Zelda" {
+		t.Errorf("outcome = %+v err = %v", out, err)
+	}
+}
+
+func TestSaveTimelineOutcome(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	stubGameOptions(t, true, twoChannels, noLatest, selectOption(2))
+	out, err := s.gameOptions(Outcome{GameID: 42, Title: "Zelda"})
+	got := outcomeOf(out)
+	if err != nil || got.Kind != OutcomeOpenTimeline || got.GameID != 42 || got.Title != "Zelda" {
+		t.Errorf("outcome = %+v err = %v", out, err)
+	}
+}
+
+func TestGameOptionKinds(t *testing.T) {
+	want := []gameOption{gameOptionSaveChannel, gameOptionSyncStatus, gameOptionTimeline, gameOptionShowQR}
+	if got := gameOptionKinds(); !slices.Equal(got, want) {
+		t.Errorf("kinds = %v", got)
 	}
 }
 
@@ -39,5 +292,13 @@ func TestGameOptionsRoutes(t *testing.T) {
 	}
 	check(ScreenGameOptions, OutcomeShowQR, ScreenGameQR)
 	check(ScreenGameQR, OutcomeBack, ScreenGameOptions)
+	check(ScreenGameOptions, OutcomeSyncStatus, ScreenSyncLine)
+	next, in := tbl.transition(ScreenSyncLine, Outcome{Kind: OutcomeBack}, stack)
+	if got := outcomeOf(in); next != ScreenGameOptions || got.GameID != 42 || got.Title != "Zelda" || got.Query.PlatformID != 3 {
+		t.Errorf("sync line back next = %d input = %+v", next, got)
+	}
 	check(ScreenGameOptions, OutcomeBack, ScreenDetails)
+	if r, ok := routes()[ScreenGameOptions][OutcomeSignedOut]; !ok || r.next != ScreenSplash || !r.clear {
+		t.Errorf("signed out route = %+v %v", r, ok)
+	}
 }

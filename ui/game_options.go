@@ -6,44 +6,205 @@ import (
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/rommapp/grout"
+	"github.com/rommapp/grout/core/savesync/engine"
+	"github.com/rommapp/grout/core/savesync/history"
 )
 
 const gameQRSize = 256
 
-func gameOptionsFooter() []gaba.FooterHelpItem {
+type gameOption string
+
+const (
+	gameOptionSaveChannel gameOption = "save_channel"
+	gameOptionSyncStatus  gameOption = "sync_status"
+	gameOptionTimeline    gameOption = "save_timeline"
+	gameOptionShowQR      gameOption = "show_qr"
+)
+
+func gameOptionKinds() []gameOption {
+	return []gameOption{gameOptionSaveChannel, gameOptionSyncStatus, gameOptionTimeline, gameOptionShowQR}
+}
+
+var drawGameOptions = gaba.OptionsList
+
+var gameOnCard = (*screens).downloaded
+
+var latestSyncLine = (*grout.Grout).LatestSyncLine
+
+func gameOptionsFooter(saveChannel bool) []gaba.FooterHelpItem {
+	if saveChannel {
+		return append(generalFooter(), footerSelect())
+	}
 	return []gaba.FooterHelpItem{footerBack(), footerSelect()}
+}
+
+func saveChannelOptions(channels []engine.ChannelInfo) ([]gaba.Option, int) {
+	options := []gaba.Option{{DisplayName: localize("game_options_automatic", "Automatic"), Value: ""}}
+	selected := 0
+	for _, c := range channels {
+		if c.InUse {
+			selected = len(options)
+		}
+		options = append(options, gaba.Option{DisplayName: c.Label, Value: c.ID})
+	}
+	return options, selected
+}
+
+func clickableOption(text string, kind gameOption) gaba.ItemWithOptions {
+	return gaba.ItemWithOptions{
+		Item:    gaba.MenuItem{Text: text, Metadata: kind},
+		Options: []gaba.Option{{Type: gaba.OptionTypeClickable}},
+	}
+}
+
+func gameOptionItems(channels []engine.ChannelInfo, sync bool) []gaba.ItemWithOptions {
+	var items []gaba.ItemWithOptions
+	if sync {
+		options, selected := saveChannelOptions(channels)
+		items = append(items,
+			gaba.ItemWithOptions{
+				Item:           gaba.MenuItem{Text: localize("game_options_save_channel", "Save Channel"), Metadata: gameOptionSaveChannel},
+				Options:        options,
+				SelectedOption: selected,
+			},
+			clickableOption(localize("game_options_sync_status", "Sync Status"), gameOptionSyncStatus),
+			clickableOption(localize("game_options_save_timeline", "Save Timeline"), gameOptionTimeline),
+		)
+	}
+	return append(items, clickableOption(localize("game_options_show_qr", "Show QR Code"), gameOptionShowQR))
+}
+
+func pickedChannel(items []gaba.ItemWithOptions) (string, bool) {
+	for _, item := range items {
+		if item.Item.Metadata != gameOptionSaveChannel {
+			continue
+		}
+		if item.SelectedOption < 0 || item.SelectedOption >= len(item.Options) {
+			return "", false
+		}
+		id, ok := item.Options[item.SelectedOption].Value.(string)
+		return id, ok
+	}
+	return "", false
 }
 
 func (s *screens) gameOptions(input any) (any, error) {
 	in := outcomeOf(input)
-	back := Outcome{Kind: OutcomeBack, Query: in.Query, Title: in.Title, GameID: in.GameID, Unified: in.Unified}
-	items := []gaba.ItemWithOptions{{
-		Item:    gaba.MenuItem{Text: localize("game_options_show_qr", "Show QR Code"), Selected: true},
-		Options: []gaba.Option{{Type: gaba.OptionTypeClickable}},
-	}}
+	carry := func(kind OutcomeKind) Outcome {
+		return Outcome{Kind: kind, Query: in.Query, Title: in.Title, GameID: in.GameID, Unified: in.Unified}
+	}
+	sync := s.syncAvailable() && gameOnCard(s, in.GameID)
+	var channels []engine.ChannelInfo
+	if sync {
+		var err error
+		channels, err = syncChannels(s.g, s.ctx, grout.GameRef{ID: in.GameID})
+		if s.stopped() {
+			return nil, s.ctx.Err()
+		}
+		if err != nil {
+			if out := s.syncFailed(err, "unable to list the save channels"); out.Kind == OutcomeSignedOut {
+				return out, nil
+			}
+			sync = false
+		}
+	}
+	items := gameOptionItems(channels, sync)
 	settings := gaba.OptionListSettings{
 		UseSmallTitle:   true,
-		FooterHelpItems: gameOptionsFooter(),
+		FooterHelpItems: gameOptionsFooter(sync),
 		StatusBar:       s.statusBar(),
 	}
+	if sync {
+		settings.ListPickerButton = icons.VirtualButtonA
+	}
 	for {
-		res, err := gaba.OptionsList(localize("game_options_title", "Game Options"), settings, items)
+		res, err := drawGameOptions(localize("game_options_title", "Game Options"), settings, items)
 		if errors.Is(err, gaba.ErrCancelled) {
-			return back, nil
+			return carry(OutcomeBack), nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		if res.Action != gaba.ListActionSelected || res.Selected != 0 {
-			continue
+		items = res.Items
+		settings.InitialSelectedIndex = max(res.Selected, 0)
+		settings.VisibleStartIndex = res.VisibleStartIndex
+		switch res.Action {
+		case gaba.ListActionConfirmed:
+			if !sync {
+				continue
+			}
+			if out, done, err := s.saveChannel(in.GameID, items); done || err != nil {
+				return out, err
+			}
+		case gaba.ListActionSelected:
+			if res.Selected < 0 || res.Selected >= len(items) {
+				continue
+			}
+			kind, _ := items[res.Selected].Item.Metadata.(gameOption)
+			if out, done := s.openGameOption(kind, in, carry); done {
+				return out, nil
+			}
 		}
+	}
+}
+
+func (s *screens) openGameOption(kind gameOption, in Outcome, carry func(OutcomeKind) Outcome) (Outcome, bool) {
+	switch kind {
+	case gameOptionSyncStatus:
+		return s.syncStatus(in.GameID, carry)
+	case gameOptionTimeline:
+		return carry(OutcomeOpenTimeline), true
+	case gameOptionShowQR:
 		if _, err := s.g.GamePage(in.GameID); err != nil {
 			gaba.GetLogger().Error("unable to build the game page address", "game", in.GameID, "error", err)
 			showMessage(loadErrorMessage(err, s.hostURL()))
-			continue
+			return Outcome{}, false
 		}
-		return Outcome{Kind: OutcomeShowQR, Query: in.Query, Title: in.Title, GameID: in.GameID, Unified: in.Unified}, nil
+		return carry(OutcomeShowQR), true
 	}
+	return Outcome{}, false
+}
+
+func (s *screens) syncStatus(gameID int, carry func(OutcomeKind) Outcome) (Outcome, bool) {
+	l, _, ok, err := latestSyncLine(s.g, s.ctx, gameID)
+	if err != nil {
+		out := s.syncFailed(err, "unable to read the latest sync line")
+		return out, out.Kind == OutcomeSignedOut
+	}
+	if !ok {
+		showSyncMessage(localize("game_options_not_synced", "Not synced yet."))
+		return Outcome{}, false
+	}
+	out := carry(OutcomeSyncStatus)
+	out.Line = &l
+	return out, true
+}
+
+func (s *screens) saveChannel(gameID int, items []gaba.ItemWithOptions) (Outcome, bool, error) {
+	channelID, ok := pickedChannel(items)
+	if !ok {
+		return Outcome{}, false, nil
+	}
+	ref := grout.GameRef{ID: gameID}
+	res := untilDone(localize("save_sync_syncing", "Syncing saves..."),
+		gaba.ProcessMessageOptions{ShowThemeBackground: true},
+		func() (engine.Report, error) {
+			return chooseChannel(s.g, s.ctx, grout.ChooseOptions{Ref: ref, ChannelID: channelID, Source: history.SourceUI})
+		})
+	if s.stopped() {
+		return Outcome{}, true, s.ctx.Err()
+	}
+	if res.err != nil {
+		out := s.syncFailed(res.err, "unable to switch the save channel")
+		return out, out.Kind == OutcomeSignedOut, nil
+	}
+	if l, ok := gameLine(res.value, gameID); ok {
+		if err := showSyncLine(l); err != nil {
+			return Outcome{}, true, err
+		}
+	}
+	return Outcome{}, false, nil
 }
 
 func (s *screens) gameQR(input any) (any, error) {

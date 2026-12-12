@@ -172,8 +172,10 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeSignedOut: splash,
 		},
 		ScreenGameOptions: {
-			OutcomeShowQR: to(ScreenGameQR),
-			OutcomeBack:   to(ScreenDetails),
+			OutcomeShowQR:     to(ScreenGameQR),
+			OutcomeSyncStatus: to(ScreenSyncLine),
+			OutcomeBack:       to(ScreenDetails),
+			OutcomeSignedOut:  splash,
 		},
 		ScreenGameQR: {
 			OutcomeBack: to(ScreenGameOptions),
