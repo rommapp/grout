@@ -134,6 +134,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 		ScreenSettings: {
 			OutcomeOpenGeneral:             to(ScreenGeneralSettings),
 			OutcomeOpenCollectionsSettings: to(ScreenCollectionsSettings),
+			OutcomeOpenSaveSync:            to(ScreenSaveSyncSettings),
 			OutcomeOpenMappings:            to(ScreenMapping),
 			OutcomeOpenTools:               to(ScreenTools),
 			OutcomeOpenAdvanced:            to(ScreenAdvanced),
@@ -142,6 +143,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 		},
 		ScreenGeneralSettings:     {OutcomeBack: back},
 		ScreenCollectionsSettings: {OutcomeBack: back, OutcomeSignedOut: splash},
+		ScreenSaveSyncSettings:    {OutcomeBack: back, OutcomeSignedOut: splash},
 		ScreenTools:               {OutcomeBack: back, OutcomeSignedOut: splash},
 		ScreenAdvanced:            {OutcomeBack: back, OutcomeExit: exit, OutcomeSignedOut: splash},
 		ScreenInfo: {

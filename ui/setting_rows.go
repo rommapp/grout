@@ -48,6 +48,9 @@ const (
 	settingKeyInputMapping      settingKey = "input_mapping"
 	settingKeyRomStorage        settingKey = "rom_storage"
 	settingKeyResetInputMapping settingKey = "reset_input_mapping"
+
+	settingKeyDeviceName  settingKey = "device_name"
+	settingKeySaveBackups settingKey = "save_backups"
 )
 
 type settingRow struct {

@@ -47,6 +47,7 @@ const (
 	ScreenSyncLine
 	ScreenSaveTimeline
 	ScreenSnapshotDetail
+	ScreenSaveSyncSettings
 )
 
 const screenBack Screen = -2
@@ -61,6 +62,7 @@ func Screens() []Screen {
 		ScreenSettings, ScreenGeneralSettings, ScreenCollectionsSettings, ScreenTools, ScreenAdvanced, ScreenInfo,
 		ScreenSyncMenu, ScreenSyncNow, ScreenResolveConflicts, ScreenChannelPicker,
 		ScreenSyncHistory, ScreenSyncRun, ScreenSyncLine, ScreenSaveTimeline, ScreenSnapshotDetail,
+		ScreenSaveSyncSettings,
 	}
 }
 
@@ -118,6 +120,7 @@ const (
 	OutcomeSyncStatus              OutcomeKind = "sync_status"
 	OutcomeOpenTimeline            OutcomeKind = "open_timeline"
 	OutcomeOpenSnapshot            OutcomeKind = "open_snapshot"
+	OutcomeOpenSaveSync            OutcomeKind = "open_save_sync"
 )
 
 type Outcome struct {

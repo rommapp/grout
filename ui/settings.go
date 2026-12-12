@@ -11,6 +11,7 @@ type settingsEntryKey string
 const (
 	settingsEntryGeneral     settingsEntryKey = "general"
 	settingsEntryCollections settingsEntryKey = "collections"
+	settingsEntrySaveSync    settingsEntryKey = "save_sync"
 	settingsEntryMappings    settingsEntryKey = "directory_mappings"
 	settingsEntryTools       settingsEntryKey = "tools"
 	settingsEntryAdvanced    settingsEntryKey = "advanced"
@@ -23,15 +24,20 @@ type settingsEntry struct {
 	outcome OutcomeKind
 }
 
-func settingsEntries() []settingsEntry {
-	return []settingsEntry{
+func settingsEntries(syncAvailable bool) []settingsEntry {
+	entries := []settingsEntry{
 		{settingsEntryGeneral, localize("settings_general", "General"), OutcomeOpenGeneral},
 		{settingsEntryCollections, localize("settings_collections", "Collections Settings"), OutcomeOpenCollectionsSettings},
+	}
+	if syncAvailable {
+		entries = append(entries, settingsEntry{settingsEntrySaveSync, localize("settings_save_sync", "Save Sync"), OutcomeOpenSaveSync})
+	}
+	return append(entries, []settingsEntry{
 		{settingsEntryMappings, localize("settings_edit_mappings", "Directory Mappings"), OutcomeOpenMappings},
 		{settingsEntryTools, localize("settings_tools", "Tools"), OutcomeOpenTools},
 		{settingsEntryAdvanced, localize("settings_advanced", "Advanced"), OutcomeOpenAdvanced},
 		{settingsEntryInfo, localize("settings_info", "Grout Info"), OutcomeOpenInfo},
-	}
+	}...)
 }
 
 func settingsRootFooter() []gaba.FooterHelpItem {
@@ -39,7 +45,7 @@ func settingsRootFooter() []gaba.FooterHelpItem {
 }
 
 func (s *screens) settings(any) (any, error) {
-	entries := settingsEntries()
+	entries := settingsEntries(s.syncAvailable())
 	items := make([]gaba.MenuItem, len(entries))
 	for i, e := range entries {
 		items[i] = gaba.MenuItem{Text: e.label, Metadata: e}
