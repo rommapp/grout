@@ -1,0 +1,187 @@
+package ui
+
+import (
+	"errors"
+	"strconv"
+	"sync/atomic"
+
+	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	"github.com/rommapp/grout"
+	"github.com/rommapp/grout/core/library"
+	"github.com/rommapp/grout/core/savesync"
+	"github.com/rommapp/grout/core/savesync/engine"
+	"github.com/rommapp/grout/core/savesync/history"
+	uatomic "go.uber.org/atomic"
+)
+
+var runSync = (*grout.Grout).Sync
+
+var pendingConflicts = (*grout.Grout).PendingConflicts
+
+var showSyncMessage = showMessage
+
+var waitForSync = func(message string, opts gaba.ProcessMessageOptions, finished <-chan struct{}) bool {
+	_, err := gaba.ProcessMessage(message, processOptions(opts), func() (bool, error) {
+		<-finished
+		return true, nil
+	})
+	return errors.Is(err, gaba.ErrCancelled)
+}
+
+var showSyncSummary = func(r engine.Report) (bool, error) {
+	options := gaba.DefaultInfoScreenOptions()
+	options.Sections = summarySections(r)
+	options.ShowThemeBackground = false
+	options.ConfirmButton = icons.VirtualButtonUnassigned
+	if r.RunID != "" {
+		options.ConfirmButton = icons.VirtualButtonA
+	}
+	res, err := gaba.DetailScreen(localize("save_sync_results_title", "Sync Complete"), options, summaryFooter(r))
+	if errors.Is(err, gaba.ErrCancelled) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return res.Action == gaba.DetailActionConfirmed, nil
+}
+
+type stopResult[T any] struct {
+	value T
+	err   error
+}
+
+func untilStopped[T any](message, stopping string, opts gaba.ProcessMessageOptions, call func(stop func() bool) (T, error)) stopResult[T] {
+	var flag atomic.Bool
+	var res stopResult[T]
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		res.value, res.err = call(flag.Load)
+	}()
+	opts.CancelButton = icons.VirtualButtonB
+	if waitForSync(message, opts, finished) {
+		flag.Store(true)
+		waitForSync(stopping, gaba.ProcessMessageOptions{ShowThemeBackground: opts.ShowThemeBackground}, finished)
+	}
+	<-finished
+	return res
+}
+
+func (s *screens) syncNow(any) (any, error) {
+	s.pauseBackgroundRefresh()
+	progress := uatomic.NewFloat64(0)
+	res := untilStopped(localize("save_sync_syncing", "Syncing saves..."), localize("save_sync_stopping", "Stopping..."),
+		gaba.ProcessMessageOptions{ShowThemeBackground: true, ShowProgressBar: true, Progress: progress},
+		func(stop func() bool) (engine.Report, error) {
+			return runSync(s.g, s.ctx, grout.SyncOptions{Source: history.SourceUI, Stop: stop}, func(p library.Progress) {
+				if p.Stage == library.StageSync && p.Total > 0 {
+					progress.Store(float64(min(max(p.Done, 0), p.Total)) / float64(p.Total))
+				}
+			})
+		})
+	if s.stopped() {
+		return nil, s.ctx.Err()
+	}
+	if res.err != nil {
+		if grout.CodeOf(res.err) == grout.CodeUnauthorized {
+			return Outcome{Kind: OutcomeSignedOut}, nil
+		}
+		gaba.GetLogger().Error("sync failed", "error", res.err)
+		showSyncMessage(flowErrorMessage(res.err, s.hostURL()))
+		return Outcome{Kind: OutcomeBack}, nil
+	}
+	openRun, err := showSyncSummary(res.value)
+	if err != nil {
+		return nil, err
+	}
+	if openRun && res.value.RunID != "" {
+		return Outcome{Kind: OutcomeOpenRun, RunID: res.value.RunID}, nil
+	}
+	return s.afterSync(res.value), nil
+}
+
+func (s *screens) afterSync(r engine.Report) Outcome {
+	conflicts, err := pendingConflicts(s.g, s.ctx)
+	if err != nil {
+		gaba.GetLogger().Error("unable to read the pending conflicts", "error", err)
+	}
+	if len(conflicts) > 0 {
+		return Outcome{Kind: OutcomeResolve}
+	}
+	if ids := channelChoiceGames(r); len(ids) > 0 {
+		return Outcome{Kind: OutcomePickChannel, GameIDs: ids}
+	}
+	return Outcome{Kind: OutcomeBack}
+}
+
+func channelChoiceGames(r engine.Report) []int {
+	var ids []int
+	seen := map[int]bool{}
+	for _, l := range r.Lines {
+		if l.Reason != savesync.ReasonNeedsChannelChoice || l.GameID == 0 || seen[l.GameID] {
+			continue
+		}
+		seen[l.GameID] = true
+		ids = append(ids, l.GameID)
+	}
+	return ids
+}
+
+type summaryRow struct {
+	group grout.SyncGroup
+	count int
+}
+
+func summaryRows(r engine.Report) ([]summaryRow, int) {
+	counts := map[grout.SyncGroup]int{}
+	for _, l := range r.Lines {
+		counts[grout.GroupOf(l)]++
+	}
+	var rows []summaryRow
+	for _, g := range grout.SyncGroups() {
+		if g != grout.SyncGroupUpToDate && counts[g] > 0 {
+			rows = append(rows, summaryRow{group: g, count: counts[g]})
+		}
+	}
+	return rows, counts[grout.SyncGroupUpToDate]
+}
+
+func syncGroupLabel(g grout.SyncGroup) string {
+	switch g {
+	case grout.SyncGroupUploaded:
+		return localize("save_sync_uploaded", "Uploaded")
+	case grout.SyncGroupDownloaded:
+		return localize("save_sync_downloaded", "Downloaded")
+	case grout.SyncGroupConflict:
+		return localize("save_sync_conflicts", "Conflicts")
+	case grout.SyncGroupSkipped:
+		return localize("save_sync_skipped", "Skipped")
+	case grout.SyncGroupFailed:
+		return localize("save_sync_failed", "Failed")
+	}
+	return string(g)
+}
+
+func summarySections(r engine.Report) []gaba.Section {
+	rows, upToDate := summaryRows(r)
+	if len(rows) == 0 {
+		return []gaba.Section{gaba.NewDescriptionSection("", localize("save_sync_everything_up_to_date", "Everything is up to date."))}
+	}
+	items := make([]gaba.MetadataItem, len(rows))
+	for i, row := range rows {
+		items[i] = gaba.MetadataItem{Label: syncGroupLabel(row.group), Value: strconv.Itoa(row.count)}
+	}
+	return []gaba.Section{
+		gaba.NewInfoSection("", items),
+		gaba.NewDescriptionSection("", localizeWith("save_sync_up_to_date", "Up to date: {{.Count}}", map[string]any{"Count": upToDate})),
+	}
+}
+
+func summaryFooter(r engine.Report) []gaba.FooterHelpItem {
+	if r.RunID == "" {
+		return []gaba.FooterHelpItem{footerBack()}
+	}
+	return []gaba.FooterHelpItem{footerBack(), footerSelect()}
+}

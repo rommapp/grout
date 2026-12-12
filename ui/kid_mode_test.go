@@ -93,10 +93,10 @@ func footerPairs(items []gaba.FooterHelpItem) []string {
 }
 
 func TestKidModePlatformsFooter(t *testing.T) {
-	if got, want := footerPairs(platformsFooter(true)), []string{"B Quit", "A Select"}; !slices.Equal(got, want) {
+	if got, want := footerPairs(platformsFooter(true, false)), []string{"B Quit", "A Select"}; !slices.Equal(got, want) {
 		t.Errorf("kid footer = %v, want %v", got, want)
 	}
-	if got, want := footerPairs(platformsFooter(false)), []string{"X Settings", "A Select"}; !slices.Equal(got, want) {
+	if got, want := footerPairs(platformsFooter(false, false)), []string{"X Settings", "A Select"}; !slices.Equal(got, want) {
 		t.Errorf("footer = %v, want %v", got, want)
 	}
 }
@@ -139,18 +139,18 @@ func TestKidModeDetailsFooter(t *testing.T) {
 
 func TestKidModeListOptions(t *testing.T) {
 	unassigned := icons.VirtualButtonUnassigned
-	kid := platformsListOptions(true, nil)
+	kid := platformsListOptions(true, false, nil)
 	if kid.ActionButton != unassigned || kid.ReorderButton != unassigned {
 		t.Errorf("kid platforms action %v reorder %v", kid.ActionButton, kid.ReorderButton)
 	}
-	if got, want := footerPairs(kid.FooterHelpItems), footerPairs(platformsFooter(true)); !slices.Equal(got, want) {
+	if got, want := footerPairs(kid.FooterHelpItems), footerPairs(platformsFooter(true, false)); !slices.Equal(got, want) {
 		t.Errorf("kid platforms footer = %v", got)
 	}
-	adult := platformsListOptions(false, nil)
+	adult := platformsListOptions(false, false, nil)
 	if adult.ActionButton != icons.VirtualButtonX || adult.ReorderButton != icons.VirtualButtonSelect {
 		t.Errorf("platforms action %v reorder %v", adult.ActionButton, adult.ReorderButton)
 	}
-	if got, want := footerPairs(adult.FooterHelpItems), footerPairs(platformsFooter(false)); !slices.Equal(got, want) {
+	if got, want := footerPairs(adult.FooterHelpItems), footerPairs(platformsFooter(false, false)); !slices.Equal(got, want) {
 		t.Errorf("platforms footer = %v", got)
 	}
 

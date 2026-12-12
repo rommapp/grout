@@ -81,7 +81,16 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeOpenCollections: to(ScreenCollections),
 			OutcomeRetry:           to(ScreenPlatforms),
 			OutcomeOpenSettings:    to(ScreenSettings),
+			OutcomeOpenSync:        to(ScreenSyncMenu),
 			OutcomeQuit:            exit,
+		},
+		ScreenSyncMenu: {
+			OutcomeSyncNow: to(ScreenSyncNow),
+			OutcomeBack:    back,
+		},
+		ScreenSyncNow: {
+			OutcomeBack:      to(ScreenSyncMenu),
+			OutcomeSignedOut: splash,
 		},
 		ScreenSignOutConfirm: {
 			OutcomeConfirmed: {next: ScreenSignIn, clear: true},
@@ -158,7 +167,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 
 func isTransient(s Screen) bool {
 	switch s {
-	case ScreenSplash, ScreenPairing, ScreenRegistering, ScreenRegisterFailed, ScreenSignOutConfirm, ScreenRefreshing, ScreenMapping:
+	case ScreenSplash, ScreenPairing, ScreenRegistering, ScreenRegisterFailed, ScreenSignOutConfirm, ScreenRefreshing, ScreenMapping, ScreenSyncNow:
 		return true
 	}
 	return false

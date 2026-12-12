@@ -23,6 +23,7 @@ type screens struct {
 	covers                    coverFetch
 	platformsCursor           listCursor
 	settingsCursor            listCursor
+	syncMenuCursor            listCursor
 	collections               collectionsView
 	collectionPlatformsCursor listCursor
 	gamesPosition             int
@@ -77,6 +78,8 @@ func (s *screens) funcs() map[Screen]router.ScreenFunc {
 		ScreenTools:               s.tools,
 		ScreenAdvanced:            s.advanced,
 		ScreenInfo:                s.info,
+		ScreenSyncMenu:            s.syncMenu,
+		ScreenSyncNow:             s.syncNow,
 	}
 }
 

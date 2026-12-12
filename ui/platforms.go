@@ -87,7 +87,7 @@ func (s *screens) drawPlatforms(rows []library.Platform, storedCollections int) 
 	for _, p := range rows {
 		items = append(items, gaba.MenuItem{Text: p.Name, Metadata: p})
 	}
-	options := platformsListOptions(s.kidMode.Load(), items)
+	options := platformsListOptions(s.kidMode.Load(), s.syncAvailable(), items)
 	options.StatusBar = s.statusBar()
 	s.platformsCursor.apply(&options)
 
@@ -110,6 +110,8 @@ func (s *screens) drawPlatforms(rows []library.Platform, storedCollections int) 
 	switch sel.Action {
 	case gaba.ListActionTriggered:
 		return Outcome{Kind: OutcomeOpenSettings}, nil
+	case gaba.ListActionSecondaryTriggered:
+		return Outcome{Kind: OutcomeOpenSync}, nil
 	case gaba.ListActionSelected:
 		if len(sel.Selected) == 0 {
 			return Outcome{Kind: OutcomeQuit}, nil
@@ -126,21 +128,28 @@ func (s *screens) drawPlatforms(rows []library.Platform, storedCollections int) 
 	return Outcome{Kind: OutcomeQuit}, nil
 }
 
-func platformsListOptions(kid bool, items []gaba.MenuItem) gaba.ListOptions {
+func platformsListOptions(kid, sync bool, items []gaba.MenuItem) gaba.ListOptions {
 	options := gaba.DefaultListOptions("Grout", items)
 	if !kid {
 		options.ActionButton = buttons.VirtualButtonX
 		options.ReorderButton = buttons.VirtualButtonSelect
 	}
-	options.FooterHelpItems = platformsFooter(kid)
+	if sync && !kid {
+		options.SecondaryActionButton = buttons.VirtualButtonY
+	}
+	options.FooterHelpItems = platformsFooter(kid, sync)
 	return options
 }
 
-func platformsFooter(kid bool) []gaba.FooterHelpItem {
+func platformsFooter(kid, sync bool) []gaba.FooterHelpItem {
 	if kid {
 		return []gaba.FooterHelpItem{footerItem("B", "button_quit", "Quit"), footerSelect()}
 	}
-	return []gaba.FooterHelpItem{footerItem("X", "button_settings", "Settings"), footerSelect()}
+	footer := []gaba.FooterHelpItem{footerItem("X", "button_settings", "Settings")}
+	if sync {
+		footer = append(footer, footerItem("Y", "button_sync", "Sync"))
+	}
+	return append(footer, footerSelect())
 }
 
 func noPlatforms(kid bool) (any, error) {

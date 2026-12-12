@@ -4,6 +4,7 @@ import (
 	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/router"
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/library"
+	"github.com/rommapp/grout/core/savesync/engine"
 )
 
 type Screen = router.Screen
@@ -37,6 +38,13 @@ const (
 	ScreenTools
 	ScreenAdvanced
 	ScreenInfo
+	ScreenSyncMenu
+	ScreenSyncNow
+	ScreenResolveConflicts
+	ScreenChannelPicker
+	ScreenSyncHistory
+	ScreenSyncRun
+	ScreenSyncLine
 )
 
 const screenBack Screen = -2
@@ -49,6 +57,7 @@ func Screens() []Screen {
 		ScreenCollectionPlatforms, ScreenGames, ScreenSearch, ScreenFilters, ScreenDetails,
 		ScreenMapping, ScreenGameOptions, ScreenGameQR, ScreenBios,
 		ScreenSettings, ScreenGeneralSettings, ScreenCollectionsSettings, ScreenTools, ScreenAdvanced, ScreenInfo,
+		ScreenSyncMenu, ScreenSyncNow,
 	}
 }
 
@@ -96,6 +105,13 @@ const (
 	OutcomeOpenAdvanced            OutcomeKind = "open_advanced"
 	OutcomeOpenInfo                OutcomeKind = "open_info"
 	OutcomeExit                    OutcomeKind = "exit"
+	OutcomeOpenSync                OutcomeKind = "open_sync"
+	OutcomeSyncNow                 OutcomeKind = "sync_now"
+	OutcomeOpenHistory             OutcomeKind = "open_history"
+	OutcomeResolve                 OutcomeKind = "resolve"
+	OutcomePickChannel             OutcomeKind = "pick_channel"
+	OutcomeOpenRun                 OutcomeKind = "open_run"
+	OutcomeOpenLine                OutcomeKind = "open_line"
 )
 
 type Outcome struct {
@@ -107,6 +123,9 @@ type Outcome struct {
 	GameID     int
 	Title      string
 	Unified    bool
+	RunID      string
+	Line       *engine.Line
+	GameIDs    []int
 }
 
 func outcomeOf(input any) Outcome {

@@ -94,6 +94,11 @@ func TestRoutes(t *testing.T) {
 		{ScreenMapping, OutcomeSaved, ScreenRefreshing},
 		{ScreenMapping, OutcomeSkipped, ScreenPlatforms},
 		{ScreenMapping, OutcomeQuit, exit},
+		{ScreenPlatforms, OutcomeOpenSync, ScreenSyncMenu},
+		{ScreenSyncMenu, OutcomeSyncNow, ScreenSyncNow},
+		{ScreenSyncMenu, OutcomeBack, exit},
+		{ScreenSyncNow, OutcomeBack, ScreenSyncMenu},
+		{ScreenSyncNow, OutcomeSignedOut, ScreenSplash},
 	}
 	for _, r := range rows {
 		got, _ := newTable().transition(r.from, Outcome{Kind: r.kind}, router.NewStack())
@@ -526,5 +531,20 @@ func TestCollectionsSettingsRoutes(t *testing.T) {
 	next, _ := tbl.transition(ScreenCollectionsSettings, Outcome{Kind: OutcomeSignedOut}, stack)
 	if next != ScreenSplash || !stack.IsEmpty() {
 		t.Errorf("signed out next = %d len = %d", next, stack.Len())
+	}
+}
+
+func TestSyncNowReturnsToSyncMenu(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
+	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenSyncMenu)
+	step(t, tbl, stack, ScreenSyncMenu, OutcomeSyncNow, ScreenSyncNow)
+	step(t, tbl, stack, ScreenSyncNow, OutcomeBack, ScreenSyncMenu)
+	if stack.Len() != 1 || stack.Peek().Screen != ScreenPlatforms {
+		t.Fatalf("stack len = %d", stack.Len())
+	}
+	step(t, tbl, stack, ScreenSyncMenu, OutcomeBack, ScreenPlatforms)
+	if !isTransient(ScreenSyncNow) {
+		t.Errorf("sync now is kept on the stack")
 	}
 }
