@@ -466,7 +466,7 @@ Errors: `not_configured`, `bad_request` (a missing or unknown game, both `game_i
 
 Arguments: none.
 
-Result: `[{ "id", "source", "scope", "started_at", "ended_at", "stopped", "counts": { "uploaded", "downloaded", "conflict", "skipped", "failed", "up_to_date" } }]`, the saved sync runs newest first. `scope` is `game` for a run that named games and `all` otherwise. Times are RFC 3339 in UTC. `stopped` is true for a run stopped between games. `counts` sorts every line of the run into exactly one group: `failed` for a failed line, `conflict` for a conflict, `uploaded` and `downloaded` for a push or download that ran, `up_to_date` for nothing to do or an adopt, and `skipped` for the rest. Grout keeps the 50 newest runs. Does not change anything.
+Result: `[{ "id", "source", "scope", "started_at", "ended_at", "stopped", "counts": { "uploaded", "downloaded", "conflict", "skipped", "failed", "up_to_date" } }]`, the saved sync runs newest first. `scope` is `game` for a run that named games and `all` otherwise. Times are RFC 3339 in UTC. `stopped` is true for a run stopped between games. `counts` sorts every line of the run into exactly one group: `failed` for a failed line, `conflict` for a conflict, `uploaded` and `downloaded` for a push or download that ran, `up_to_date` for nothing to do or an adopt, and `skipped` for the rest. Grout keeps 50 runs: the one just saved and the 49 newest of the rest. Does not change anything.
 
 Errors: `bad_request` (any argument), `cancelled`, `storage`.
 
@@ -482,7 +482,7 @@ Errors: `bad_request` (a missing or unknown `id`, including a run dropped from t
 
 Arguments: none.
 
-Result: `[{ "game_id", "game", "rom_path", "reason", "recorded_at" }]`, every conflict waiting for `sync.resolve`, newest first. `reason` is a sync reason code, and `recorded_at` is RFC 3339 in UTC. `game` and `rom_path` are empty for a game Grout no longer knows. Does not contact RomM.
+Result: `[{ "game_id", "game", "rom_path", "reason", "recorded_at" }]`, every conflict waiting for `sync.resolve` whose game is on the card, newest first. Conflicts for games no longer on the card or in the library are left out but kept, and come back if the game returns. `reason` is a sync reason code, and `recorded_at` is RFC 3339 in UTC. Does not contact RomM.
 
 Errors: `bad_request` (any argument), `cancelled`, `storage`.
 
