@@ -420,3 +420,22 @@ func TestSnapshotDetailErrorDropsTimeline(t *testing.T) {
 		t.Errorf("timeline kept after a detail error")
 	}
 }
+
+func TestTimelinePausesRefresh(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	finished := runningRefresh(t, s)
+	stubTimeline(t, nil, nil, func(gaba.GraphListOptions) (*gaba.GraphListResult, error) {
+		return nil, gaba.ErrCancelled
+	})
+	var after bool
+	saveTimeline = func(_ *grout.Grout, _ context.Context, _ grout.GameRef, _ string) (grout.Timeline, error) {
+		after = finished.Load()
+		return twoChannelTimeline(), nil
+	}
+	if _, err := s.saveTimelineList(Outcome{Kind: OutcomeOpenTimeline, GameID: 7}); err != nil {
+		t.Fatal(err)
+	}
+	if !after {
+		t.Error("timeline loaded before the background refresh finished")
+	}
+}

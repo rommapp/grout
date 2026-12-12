@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
 	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
@@ -196,7 +198,7 @@ func TestSaveChannelStartSyncs(t *testing.T) {
 	if len(st.chooses) != 1 || st.chooses[0] != (grout.ChooseOptions{Ref: grout.GameRef{ID: 42}, ChannelID: "c2", Source: history.SourceUI}) {
 		t.Errorf("chooses = %+v", st.chooses)
 	}
-	if !slices.Equal(st.waits, []string{"Syncing saves..."}) {
+	if !slices.Equal(st.waits, []string{"Loading save channels...", "Syncing saves..."}) {
 		t.Errorf("waits = %v", st.waits)
 	}
 	if len(st.lines) != 1 || st.lines[0].GameID != 42 || st.lines[0].ChannelID != "c2" {
@@ -310,5 +312,55 @@ func TestGameOptionsRoutes(t *testing.T) {
 	check(ScreenGameOptions, OutcomeBack, ScreenDetails)
 	if r, ok := routes()[ScreenGameOptions][OutcomeSignedOut]; !ok || r.next != ScreenSplash || !r.clear {
 		t.Errorf("signed out route = %+v %v", r, ok)
+	}
+}
+
+func runningRefresh(t *testing.T, s *screens) *atomic.Bool {
+	t.Helper()
+	var finished atomic.Bool
+	running := make(chan struct{})
+	if !s.background.start(context.Background(), func(ctx context.Context) error {
+		close(running)
+		<-ctx.Done()
+		time.Sleep(20 * time.Millisecond)
+		finished.Store(true)
+		return ctx.Err()
+	}) {
+		t.Fatal("the background refresh was never paused")
+	}
+	t.Cleanup(s.background.stopAndWait)
+	<-running
+	return &finished
+}
+
+func TestGameOptionsPausesRefresh(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	finished := runningRefresh(t, s)
+	var restarted *atomic.Bool
+	st := stubGameOptions(t, true, twoChannels, noLatest, func(items []gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
+		restarted = runningRefresh(t, s)
+		return startOn(2)(items)
+	})
+	var channelsAfter bool
+	syncChannels = func(_ *grout.Grout, _ context.Context, ref grout.GameRef) ([]engine.ChannelInfo, error) {
+		channelsAfter = finished.Load()
+		return twoChannels(ref)
+	}
+	var chooseAfter bool
+	chooseChannel = func(_ *grout.Grout, _ context.Context, o grout.ChooseOptions) (engine.Report, error) {
+		chooseAfter = restarted.Load()
+		return chooseLine(o)
+	}
+	if _, err := s.gameOptions(Outcome{GameID: 42}); err != nil {
+		t.Fatal(err)
+	}
+	if !channelsAfter {
+		t.Error("channels loaded before the background refresh finished")
+	}
+	if !chooseAfter {
+		t.Error("channel chosen before the background refresh finished")
+	}
+	if want := []string{"Loading save channels...", "Syncing saves..."}; !slices.Equal(st.waits, want) {
+		t.Errorf("waits = %v, want %v", st.waits, want)
 	}
 }

@@ -104,6 +104,7 @@ func timelineTitle(game string) string {
 }
 
 func (s *screens) loadTimeline(ref grout.GameRef, cursor string) (grout.Timeline, bool, error) {
+	s.pauseBackgroundRefresh()
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
 	var tl grout.Timeline
