@@ -249,3 +249,25 @@ func TestHistoryRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestReasonSentencesExplainCause(t *testing.T) {
+	var keys map[string]any
+	if _, err := toml.DecodeFile("../resources/locales/active.en.toml", &keys); err != nil {
+		t.Fatal(err)
+	}
+	for key, v := range keys {
+		value, _ := v.(string)
+		if !strings.HasPrefix(key, "sync_reason_") {
+			continue
+		}
+		for _, claim := range []string{"was uploaded", "was downloaded", "was skipped", "Choose", "Pick"} {
+			if strings.Contains(value, claim) {
+				t.Errorf("%s = %q claims %q", key, value, claim)
+			}
+		}
+	}
+	failed := engine.Line{Game: "Mario", Action: savesync.ActionPush, Reason: savesync.ReasonPushLocalChanged, Outcome: engine.OutcomeFailed, Error: "disk full"}
+	if got := lineSections(failed)[0].Description; strings.Contains(got, "uploaded") {
+		t.Errorf("failed push says %q", got)
+	}
+}
