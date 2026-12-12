@@ -119,6 +119,14 @@ func routes() map[Screen]map[OutcomeKind]route {
 		ScreenSyncLine: {
 			OutcomeBack: back,
 		},
+		ScreenSaveTimeline: {
+			OutcomeOpenSnapshot: to(ScreenSnapshotDetail),
+			OutcomeBack:         back,
+			OutcomeSignedOut:    splash,
+		},
+		ScreenSnapshotDetail: {
+			OutcomeBack: back,
+		},
 		ScreenSignOutConfirm: {
 			OutcomeConfirmed: {next: ScreenSignIn, clear: true},
 			OutcomeCancelled: back,
@@ -172,10 +180,11 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeSignedOut: splash,
 		},
 		ScreenGameOptions: {
-			OutcomeShowQR:     to(ScreenGameQR),
-			OutcomeSyncStatus: to(ScreenSyncLine),
-			OutcomeBack:       to(ScreenDetails),
-			OutcomeSignedOut:  splash,
+			OutcomeShowQR:       to(ScreenGameQR),
+			OutcomeSyncStatus:   to(ScreenSyncLine),
+			OutcomeOpenTimeline: to(ScreenSaveTimeline),
+			OutcomeBack:         to(ScreenDetails),
+			OutcomeSignedOut:    splash,
 		},
 		ScreenGameQR: {
 			OutcomeBack: to(ScreenGameOptions),

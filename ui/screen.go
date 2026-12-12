@@ -60,7 +60,7 @@ func Screens() []Screen {
 		ScreenMapping, ScreenGameOptions, ScreenGameQR, ScreenBios,
 		ScreenSettings, ScreenGeneralSettings, ScreenCollectionsSettings, ScreenTools, ScreenAdvanced, ScreenInfo,
 		ScreenSyncMenu, ScreenSyncNow, ScreenResolveConflicts, ScreenChannelPicker,
-		ScreenSyncHistory, ScreenSyncRun, ScreenSyncLine,
+		ScreenSyncHistory, ScreenSyncRun, ScreenSyncLine, ScreenSaveTimeline, ScreenSnapshotDetail,
 	}
 }
 
@@ -117,6 +117,7 @@ const (
 	OutcomeOpenLine                OutcomeKind = "open_line"
 	OutcomeSyncStatus              OutcomeKind = "sync_status"
 	OutcomeOpenTimeline            OutcomeKind = "open_timeline"
+	OutcomeOpenSnapshot            OutcomeKind = "open_snapshot"
 )
 
 type Outcome struct {
@@ -131,6 +132,7 @@ type Outcome struct {
 	RunID      string
 	Line       *engine.Line
 	GameIDs    []int
+	Snapshot   *grout.TimelineSnapshot
 }
 
 func outcomeOf(input any) Outcome {

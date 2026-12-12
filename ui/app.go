@@ -26,6 +26,7 @@ type screens struct {
 	syncMenuCursor            listCursor
 	historyCursor             keyedCursor
 	runCursor                 keyedCursor
+	timeline                  *timelineView
 	collections               collectionsView
 	collectionPlatformsCursor listCursor
 	gamesPosition             int
@@ -87,6 +88,8 @@ func (s *screens) funcs() map[Screen]router.ScreenFunc {
 		ScreenSyncHistory:         s.syncHistoryList,
 		ScreenSyncRun:             s.syncRun,
 		ScreenSyncLine:            s.syncLine,
+		ScreenSaveTimeline:        s.saveTimelineList,
+		ScreenSnapshotDetail:      s.snapshotDetail,
 	}
 }
 
