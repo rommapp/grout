@@ -2,6 +2,7 @@ package grout
 
 import (
 	"context"
+	"path"
 	"testing"
 	"time"
 
@@ -106,6 +107,40 @@ func TestPendingConflictsListsAll(t *testing.T) {
 	}
 	if n := len(e.srv.Calls()); n != calls {
 		t.Fatalf("http calls %d -> %d", calls, n)
+	}
+}
+
+func TestPendingConflictsOnlyOnCard(t *testing.T) {
+	e := newSyncEnv(t)
+	ctx := context.Background()
+	e.writeSave(t, 1, "local save")
+	seedChannel(e.srv, "c1", 101, []byte("server save"))
+	if _, err := e.g.Sync(ctx, SyncOptions{Source: history.SourceCLI}, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.remove(t, path.Join(e.romDir(t), "game1.gba"))
+	if _, err := e.g.Scan(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.g.PendingConflicts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("conflicts = %+v", got)
+	}
+	if _, err := e.g.Sync(ctx, SyncOptions{Source: history.SourceCLI}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = e.g.PendingConflicts(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("after sync conflicts = %+v err = %v", got, err)
+	}
+	records, err := engine.Records{DB: e.g.saves.DB}.Conflicts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0].GameID != 1 {
+		t.Fatalf("records = %+v", records)
 	}
 }
 

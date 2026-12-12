@@ -174,20 +174,24 @@ func (g *Grout) PendingConflicts(ctx context.Context) ([]PendingConflict, error)
 	lib := g.snapshot()
 	out := make([]PendingConflict, 0, len(conflicts))
 	for _, c := range conflicts {
-		p := PendingConflict{GameID: c.GameID, Reason: c.Reason, RecordedAt: c.RecordedAt}
 		d, ok, err := lib.GameDetail(ctx, c.GameID)
 		if err != nil {
 			return nil, classify(ctx, err, CodeStorage)
 		}
-		if ok {
-			p.Game = d.Name
-			launch, _, err := lib.LaunchFile(ctx, c.GameID)
-			if err != nil && !errors.Is(err, library.ErrUnknownGame) {
-				return nil, classify(ctx, err, CodeStorage)
-			}
-			p.RomPath = launch
+		if !ok {
+			continue
 		}
-		out = append(out, p)
+		launch, local, err := lib.LaunchFile(ctx, c.GameID)
+		if errors.Is(err, library.ErrUnknownGame) {
+			continue
+		}
+		if err != nil {
+			return nil, classify(ctx, err, CodeStorage)
+		}
+		if !local {
+			continue
+		}
+		out = append(out, PendingConflict{GameID: c.GameID, Game: d.Name, RomPath: launch, Reason: c.Reason, RecordedAt: c.RecordedAt})
 	}
 	return out, nil
 }
