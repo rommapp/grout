@@ -99,43 +99,115 @@ func TestSameStartGetsSuffix(t *testing.T) {
 	}
 }
 
-func TestListNewestFirst(t *testing.T) {
+func collect(t *testing.T, s Store) []Run {
+	t.Helper()
+	var runs []Run
+	if err := s.Each(func(r Run) bool {
+		runs = append(runs, r)
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return runs
+}
+
+func TestEachNewestFirst(t *testing.T) {
 	s := Store{Dir: t.TempDir(), Keep: 50}
 	for _, sec := range []int{2, 1, 3} {
 		if _, err := s.Save(run(sec, sec)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	runs, err := s.List()
-	if err != nil {
-		t.Fatal(err)
-	}
+	runs := collect(t, s)
 	if len(runs) != 3 || runs[0].Lines[0].GameID != 3 || runs[1].Lines[0].GameID != 2 || runs[2].Lines[0].GameID != 1 {
 		t.Fatalf("%+v", runs)
 	}
 }
 
-func TestListSkipsUnreadableFiles(t *testing.T) {
+func TestEachStops(t *testing.T) {
+	s := Store{Dir: t.TempDir(), Keep: 50}
+	for _, sec := range []int{1, 2, 3} {
+		if _, err := s.Save(run(sec, sec)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var seen []int
+	if err := s.Each(func(r Run) bool {
+		seen = append(seen, r.Lines[0].GameID)
+		return len(seen) < 2
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(seen, []int{3, 2}) {
+		t.Fatalf("seen %v", seen)
+	}
+}
+
+func TestEachSkipsUnreadableFiles(t *testing.T) {
 	s := Store{Dir: t.TempDir(), Keep: 50}
 	if _, err := s.Save(run(1, 1)); err != nil {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(s.Dir, "20261211T100005.000Z.json"), []byte(`{"id":`), 0o644)
 	os.WriteFile(filepath.Join(s.Dir, "notes.txt"), []byte("x"), 0o644)
-	runs, err := s.List()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(runs) != 1 {
+	if runs := collect(t, s); len(runs) != 1 {
 		t.Fatalf("%d runs", len(runs))
 	}
 }
 
-func TestListMissingDir(t *testing.T) {
+func TestEachMissingDir(t *testing.T) {
 	s := Store{Dir: filepath.Join(t.TempDir(), "none"), Keep: 50}
-	runs, err := s.List()
-	if err != nil || len(runs) != 0 {
-		t.Fatalf("%v %v", runs, err)
+	if runs := collect(t, s); len(runs) != 0 {
+		t.Fatalf("%v", runs)
+	}
+}
+
+func TestSaveKeepsRunFromEarlierClock(t *testing.T) {
+	s := Store{Dir: t.TempDir(), Keep: 2}
+	for _, sec := range []int{10, 20} {
+		if _, err := s.Save(run(sec)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, err := s.Save(run(5))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Read(id); err != nil {
+		t.Fatalf("new run %q: %v", id, err)
+	}
+	ids, err := s.ids()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"20261211T100020.123Z", id}; !reflect.DeepEqual(ids, want) {
+		t.Fatalf("ids %v want %v", ids, want)
+	}
+}
+
+func TestLatestStopsAtFirstHit(t *testing.T) {
+	s := Store{Dir: t.TempDir(), Keep: 50}
+	for _, sec := range []int{1, 2, 3} {
+		if _, err := s.Save(run(sec, 7)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(s.path("20261211T100001.123Z"), 0); err != nil {
+		t.Fatal(err)
+	}
+	var reads []string
+	previous := readFile
+	t.Cleanup(func() { readFile = previous })
+	readFile = func(name string) ([]byte, error) {
+		reads = append(reads, filepath.Base(name))
+		return previous(name)
+	}
+	_, r, ok, err := s.Latest(7)
+	if err != nil || !ok || !r.Started.Equal(at(3)) {
+		t.Fatalf("%+v %v %v", r, ok, err)
+	}
+	if want := []string{"20261211T100003.123Z.json"}; !reflect.DeepEqual(reads, want) {
+		t.Fatalf("reads %v want %v", reads, want)
 	}
 }
 

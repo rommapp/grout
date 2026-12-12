@@ -33,6 +33,15 @@ func newSyncEnv(t *testing.T) *fetchEnv {
 	return e
 }
 
+func historyRuns(g *Grout) ([]history.Run, error) {
+	var runs []history.Run
+	err := g.history.Each(func(r history.Run) bool {
+		runs = append(runs, r)
+		return true
+	})
+	return runs, err
+}
+
 func setDevice(t *testing.T, g *Grout, id string) {
 	t.Helper()
 	err := g.update(func(c *config.Config) error {
@@ -507,7 +516,7 @@ func runFiles(t *testing.T, e *fetchEnv) []string {
 
 func onlyRun(t *testing.T, e *fetchEnv) history.Run {
 	t.Helper()
-	runs, err := e.g.history.List()
+	runs, err := historyRuns(e.g)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -612,7 +621,7 @@ func TestSyncStopSavesPartialRun(t *testing.T) {
 func TestResolveConflictsOneRun(t *testing.T) {
 	e := newSyncEnv(t)
 	conflictBoth(t, e)
-	before, err := e.g.history.List()
+	before, err := historyRuns(e.g)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -632,7 +641,7 @@ func TestResolveConflictsOneRun(t *testing.T) {
 	if !reflect.DeepEqual(dones, []int{1, 2}) {
 		t.Fatalf("dones = %v", dones)
 	}
-	runs, err := e.g.history.List()
+	runs, err := historyRuns(e.g)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -728,7 +737,7 @@ func TestResolveConflictsContinuesPastBadChoice(t *testing.T) {
 		}
 	}
 	conflictBoth(t, e)
-	before, err := e.g.history.List()
+	before, err := historyRuns(e.g)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -756,7 +765,7 @@ func TestResolveConflictsContinuesPastBadChoice(t *testing.T) {
 	if r.Lines[1].Error == "" || r.Lines[1].Game == "" {
 		t.Fatalf("failed line = %+v", r.Lines[1])
 	}
-	runs, err := e.g.history.List()
+	runs, err := historyRuns(e.g)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -781,7 +790,7 @@ func TestResolveConflictsRejectsDuplicates(t *testing.T) {
 func TestResolveConflictsDownloadingGame(t *testing.T) {
 	e := newSyncEnv(t)
 	conflictBoth(t, e)
-	before, err := e.g.history.List()
+	before, err := historyRuns(e.g)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -805,7 +814,7 @@ func TestResolveConflictsDownloadingGame(t *testing.T) {
 	if l := lineFor(t, r, 2); l.Outcome != engine.OutcomeFailed || l.Error != "the game is downloading" {
 		t.Fatalf("line = %+v", l)
 	}
-	runs, err := e.g.history.List()
+	runs, err := historyRuns(e.g)
 	if err != nil {
 		t.Fatal(err)
 	}

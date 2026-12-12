@@ -121,13 +121,13 @@ func (g *Grout) SyncHistory(ctx context.Context) ([]SyncRunSummary, error) {
 		return nil, err
 	}
 	defer end()
-	runs, err := g.history.List()
+	out := []SyncRunSummary{}
+	err = g.history.Each(func(r history.Run) bool {
+		out = append(out, summarize(r))
+		return true
+	})
 	if err != nil {
 		return nil, newError(CodeStorage, err)
-	}
-	out := make([]SyncRunSummary, 0, len(runs))
-	for _, r := range runs {
-		out = append(out, summarize(r))
 	}
 	return out, nil
 }

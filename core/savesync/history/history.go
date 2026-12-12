@@ -55,6 +55,8 @@ type Store struct {
 
 var ErrUnknownRun = errors.New("unknown sync run")
 
+var readFile = os.ReadFile
+
 const idLayout = "20060102T150405.000Z"
 
 var idPattern = regexp.MustCompile(`^\d{8}T\d{6}\.\d{3}Z(-\d+)?$`)
@@ -119,44 +121,53 @@ func (s Store) Save(r Run) (string, error) {
 		os.Remove(tmp.Name())
 		return "", err
 	}
-	s.prune()
+	s.prune(id)
 	return id, nil
 }
 
-func (s Store) prune() {
+func (s Store) prune(keep string) {
 	if s.Keep <= 0 {
 		return
 	}
 	ids, err := s.ids()
-	if err != nil || len(ids) <= s.Keep {
+	if err != nil {
 		return
 	}
-	for _, id := range ids[s.Keep:] {
+	kept := 1
+	for _, id := range ids {
+		if id == keep {
+			continue
+		}
+		if kept < s.Keep {
+			kept++
+			continue
+		}
 		os.Remove(s.path(id))
 	}
 }
 
-func (s Store) List() ([]Run, error) {
+func (s Store) Each(fn func(Run) bool) error {
 	ids, err := s.ids()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	runs := make([]Run, 0, len(ids))
 	for _, id := range ids {
 		r, err := s.Read(id)
 		if err != nil {
 			continue
 		}
-		runs = append(runs, r)
+		if !fn(r) {
+			return nil
+		}
 	}
-	return runs, nil
+	return nil
 }
 
 func (s Store) Read(id string) (Run, error) {
 	if !idPattern.MatchString(id) {
 		return Run{}, ErrUnknownRun
 	}
-	data, err := os.ReadFile(s.path(id))
+	data, err := readFile(s.path(id))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return Run{}, ErrUnknownRun
@@ -171,16 +182,20 @@ func (s Store) Read(id string) (Run, error) {
 }
 
 func (s Store) Latest(gameID int) (engine.Line, Run, bool, error) {
-	runs, err := s.List()
+	var line engine.Line
+	var found Run
+	var ok bool
+	err := s.Each(func(r Run) bool {
+		for _, l := range r.Lines {
+			if l.GameID == gameID {
+				line, found, ok = l, r, true
+				return false
+			}
+		}
+		return true
+	})
 	if err != nil {
 		return engine.Line{}, Run{}, false, err
 	}
-	for _, r := range runs {
-		for _, l := range r.Lines {
-			if l.GameID == gameID {
-				return l, r, true, nil
-			}
-		}
-	}
-	return engine.Line{}, Run{}, false, nil
+	return line, found, ok, nil
 }
