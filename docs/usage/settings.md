@@ -198,6 +198,18 @@ Backups are stored in a `.backup/` directory within each platform's save directo
 opening Grout. Takes effect when you leave Grout. See
 [Syncing on Game Launch](save-sync.md#syncing-on-game-launch-muos) for how it works.
 
+### Sync on Startup
+
+*muOS only.* When set to **True**, every game's saves are synced in the background once the system has booted. Needs
+**User Init Scripts** turned on in muOS's advanced settings. Takes effect when you leave Grout. See
+[Syncing on Startup and Shutdown](save-sync.md#syncing-on-startup-and-shutdown-muos).
+
+### Sync on Shutdown
+
+*muOS only, on versions newer than 2606.* When set to **True**, the saves you changed are uploaded while the system
+powers off. Nothing is downloaded. Needs **User Init Scripts** turned on in muOS's advanced settings. See
+[Syncing on Startup and Shutdown](save-sync.md#syncing-on-startup-and-shutdown-muos).
+
 ---
 
 ## Tools

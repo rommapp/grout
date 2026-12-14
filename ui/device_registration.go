@@ -75,7 +75,7 @@ func (s *SaveSyncSettingsScreen) drawUnregistered(input SaveSyncSettingsInput) (
 
 func (s *SaveSyncSettingsScreen) drawRegistered(input SaveSyncSettingsInput) (SaveSyncSettingsOutput, error) {
 	output := SaveSyncSettingsOutput{Config: input.Config, Host: input.Host}
-	rows := saveSyncRows(input.Host, cfw.GetCFW() == cfw.MuOS)
+	rows := saveSyncRows(input.Host, cfw.ActiveSyncHooks())
 
 	result, err := gaba.OptionsList(
 		localize("settings_save_sync", "Save Sync"),
@@ -117,9 +117,10 @@ func (s *SaveSyncSettingsScreen) drawRegistered(input SaveSyncSettingsInput) (Sa
 	}
 }
 
-// saveSyncRows lists the screen's rows. launchHooks offers syncing around
-// each game, which only firmware with launch hooks grout installs can do.
-func saveSyncRows(host settings.Host, launchHooks bool) []settingRow {
+// saveSyncRows lists the screen's rows. Syncing around each game, at startup
+// or at shutdown is offered only where the firmware runs a hook grout
+// installs for that moment.
+func saveSyncRows(host settings.Host, hooks cfw.SyncHooks) []settingRow {
 	// The name sits on the row rather than behind it, since it is the thing
 	// the row changes.
 	deviceName := clickableRow("device_name", "save_sync_device_name", "Device Name")
@@ -136,17 +137,32 @@ func saveSyncRows(host settings.Host, launchHooks bool) []settingRow {
 		},
 	}
 
-	if launchHooks {
-		rows = append(rows, settingRow{
-			key: "sync_on_game_launch", label: localize("save_sync_on_game_launch", "Sync on Game Launch"),
-			options: trueFalse(),
-			get:     func(c settings.Config) any { return c.SyncOnGameLaunch },
-			set:     assign(func(c *settings.Config, v bool) { c.SyncOnGameLaunch = v }),
-			def:     false,
-		})
+	if hooks.GameLaunch {
+		rows = append(rows, syncToggleRow("sync_on_game_launch", "save_sync_on_game_launch", "Sync on Game Launch",
+			func(c *settings.Config) *bool { return &c.SyncOnGameLaunch }))
+	}
+	if hooks.Startup {
+		rows = append(rows, syncToggleRow("sync_on_startup", "save_sync_on_startup", "Sync on Startup",
+			func(c *settings.Config) *bool { return &c.SyncOnStartup }))
+	}
+	if hooks.Shutdown {
+		rows = append(rows, syncToggleRow("sync_on_shutdown", "save_sync_on_shutdown", "Sync on Shutdown",
+			func(c *settings.Config) *bool { return &c.SyncOnShutdown }))
 	}
 
 	return append(rows, clickableRow("save_mapping", "sync_menu_save_mapping", "Save Mapping"))
+}
+
+// syncToggleRow is an on/off row for one of the moments saves sync at without
+// opening grout. field points at the setting it changes.
+func syncToggleRow(key, labelID, label string, field func(*settings.Config) *bool) settingRow {
+	return settingRow{
+		key: key, label: localize(labelID, label),
+		options: trueFalse(),
+		get:     func(c settings.Config) any { return *field(&c) },
+		set:     assign(func(c *settings.Config, v bool) { *field(c) = v }),
+		def:     false,
+	}
 }
 
 // renameDevice changes what the server calls this device.

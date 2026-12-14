@@ -92,6 +92,12 @@ type Config struct {
 	// after it exits, through the firmware's launch hooks (muOS only). The
 	// muOS launch script installs or removes the hooks to match it.
 	SyncOnGameLaunch bool `json:"sync_on_game_launch,omitempty"`
+	// SyncOnStartup syncs every save once the system has booted, and
+	// SyncOnShutdown uploads changed saves while it powers off, both through
+	// the firmware's user hooks (muOS only). Like SyncOnGameLaunch, the muOS
+	// launch script installs or removes the hooks to match.
+	SyncOnStartup  bool `json:"sync_on_startup,omitempty"`
+	SyncOnShutdown bool `json:"sync_on_shutdown,omitempty"`
 
 	PlatformsBinding map[string]string `json:"-"`
 }
@@ -123,6 +129,8 @@ func (c Config) ToLoggable() any {
 		"gamelist_omits_region":   c.GamelistOmitsRegion,
 		"log_level":               c.LogLevel,
 		"sync_on_game_launch":     c.SyncOnGameLaunch,
+		"sync_on_startup":         c.SyncOnStartup,
+		"sync_on_shutdown":        c.SyncOnShutdown,
 	}
 }
 

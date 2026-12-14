@@ -54,13 +54,9 @@ export LD_LIBRARY_PATH=$CUR_DIR/lib:$LD_LIBRARY_PATH
 
 ./grout
 
-# Sync on Game Launch (Settings > Save Sync): add or remove grout's hooks in
-# muOS's core.json to match the setting. Done on every exit, so a muOS update
-# that replaces core.json gets the hooks back the next time grout is opened.
+# Sync on Game Launch, Startup and Shutdown (Settings > Save Sync): add or
+# remove grout's muOS hooks to match the settings. Done on every exit, so a
+# muOS update that replaces them gets them back the next time grout is opened.
 if [ -x ./hooks/install.sh ]; then
-    if [ "$(jq -r '.sync_on_game_launch // false' config.json 2>/dev/null)" = "true" ]; then
-        ./hooks/install.sh enable
-    else
-        ./hooks/install.sh disable
-    fi
+    ./hooks/install.sh
 fi
