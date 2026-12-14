@@ -139,7 +139,8 @@
     "SEGACD"
   ],
   "sfam": [
-    "SFC"
+    "SFC",
+    "SUPA"
   ],
   "sg1000": [
     "SG1000"
@@ -149,7 +150,8 @@
     "SMS"
   ],
   "snes": [
-    "SFC"
+    "SFC",
+    "SUPA"
   ],
   "supergrafx": [],
   "supervision": [],

@@ -68,8 +68,8 @@ This table shows the mappings of RomM Fs Slug to MinUI's platform folders.
 | SG-1000                       | sg1000                     | Sega SG-1000 (SG1000)                           |
 | Sharp X1                      | x1                         | *(none)*                                        |
 | Sharp X68000                  | sharp-x68000               | *(none)*                                        |
-| Super Famicom                 | sfam                       | Super Nintendo Entertainment System (SFC)       |
-| Super Nintendo                | snes                       | Super Nintendo Entertainment System (SFC)       |
+| Super Famicom                 | sfam                       | Super Nintendo Entertainment System (SFC), Super Nintendo Entertainment System (SUPA) |
+| Super Nintendo                | snes                       | Super Nintendo Entertainment System (SFC), Super Nintendo Entertainment System (SUPA) |
 | Supervision                   | supervision                | *(none)*                                        |
 | TIC-80                        | tic-80                     | *(none)*                                        |
 | TurboGrafx-16                 | tg16                       | TurboGrafx-16 (PCE)                             |

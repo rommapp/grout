@@ -125,7 +125,8 @@
     "Sega CD (SEGACD)"
   ],
   "sfam": [
-    "Super Nintendo Entertainment System (SFC)"
+    "Super Nintendo Entertainment System (SFC)",
+    "Super Nintendo Entertainment System (SUPA)"
   ],
   "sg1000": [
     "Sega SG-1000 (SG1000)"
@@ -135,7 +136,8 @@
     "Sega Master System (SMS)"
   ],
   "snes": [
-    "Super Nintendo Entertainment System (SFC)"
+    "Super Nintendo Entertainment System (SFC)",
+    "Super Nintendo Entertainment System (SUPA)"
   ],
   "supergrafx": [],
   "supervision": [],

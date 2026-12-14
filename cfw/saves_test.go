@@ -1,6 +1,7 @@
 package cfw
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -57,5 +58,34 @@ func TestFirmwares_PSPSaveDirectory(t *testing.T) {
 		if !slices.Contains(folders, "psp/PSP/SAVEDATA") {
 			t.Errorf("%s psp save directories = %v, want psp/PSP/SAVEDATA", c, folders)
 		}
+	}
+}
+
+// NextUI and MinUI run SNES through two paks, SFC (snes9x) and SUPA
+// (supafaust), each with its own save folder. A rom in the SUPA folder keeps
+// its saves in Saves/SUPA, and SNES offers both folders in the save mapping
+// (issue #330).
+func TestTaggedFirmwares_SNESSupafaustSaveDirectory(t *testing.T) {
+	for _, c := range []CFW{NextUI, MinUI} {
+		t.Run(string(c), func(t *testing.T) {
+			t.Setenv(EnvVar, string(c))
+			base := t.TempDir()
+			t.Setenv("BASE_PATH", base)
+
+			for _, slug := range []string{"snes", "sfam"} {
+				if got, want := EmulatorFoldersForFSSlug(slug), []string{"SFC", "SUPA"}; !slices.Equal(got, want) {
+					t.Errorf("%s save folders = %q, want %q", slug, got, want)
+				}
+			}
+
+			rom := filepath.Join(base, "Roms", "Super Nintendo Entertainment System (SUPA)", "Mario.sfc")
+			if got, want := GetSaveDirectoryForRomPath("snes", rom), filepath.Join(BaseSavePath(), "SUPA"); got != want {
+				t.Errorf("SUPA rom save dir = %q, want %q", got, want)
+			}
+			rom = filepath.Join(base, "Roms", "Super Nintendo Entertainment System (SFC)", "Mario.sfc")
+			if got, want := GetSaveDirectoryForRomPath("snes", rom), filepath.Join(BaseSavePath(), "SFC"); got != want {
+				t.Errorf("SFC rom save dir = %q, want %q", got, want)
+			}
+		})
 	}
 }
