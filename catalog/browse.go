@@ -154,11 +154,25 @@ func entryName(config settings.Config, game romm.Rom) string {
 		return textmatch.PrepareRomName(game.Name, game.Regions)
 	}
 
-	fileName := game.FsNameNoExt
-	if fileName == "" {
-		fileName = game.FsName
+	return textmatch.ListRomName(game.Name, taggedFileName(game), game.Regions)
+}
+
+// taggedFileName is the file name whose tags describe a game. A rom in a folder
+// of its own has fs_name naming the folder, which often carries no tags, so
+// when the folder holds a single version that file speaks for the game. A
+// multi-disc game, or a folder of several versions, has no one file that does,
+// and keeps the folder's name.
+func taggedFileName(game romm.Rom) string {
+	if !game.HasMultipleFiles {
+		if versions := game.PlayableFiles(); len(versions) == 1 && versions[0].FileName != "" {
+			return versions[0].FileName
+		}
 	}
-	return textmatch.ListRomName(game.Name, fileName, game.Regions)
+
+	if game.FsNameNoExt != "" {
+		return game.FsNameNoExt
+	}
+	return game.FsName
 }
 
 func entriesFor(request BrowseRequest, games []romm.Rom) []GameEntry {
