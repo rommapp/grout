@@ -264,10 +264,7 @@ func transitionSaveSyncSettings(ctx *transitionContext, result any) (router.Scre
 	}
 
 	if r.Action == ui.SaveSyncSettingsActionSaveMapping {
-		ctx.stack.Push(ScreenSaveSyncSettings, ui.SaveSyncSettingsInput{
-			Config: ctx.state.Config,
-			Host:   ctx.state.Host,
-		}, nil)
+		ctx.stack.Push(ScreenSaveSyncSettings, buildSaveSyncSettingsInput(ctx.state), nil)
 		return ScreenSaveMapping, ui.SaveMappingInput{
 			Config: ctx.state.Config,
 		}
@@ -669,10 +666,7 @@ func transitionSettings(ctx *transitionContext, result any) (router.Screen, any)
 
 	case ui.SettingsActionSaveSync:
 		ctx.stack.Push(ScreenSettings, pushInput, r)
-		return ScreenSaveSyncSettings, ui.SaveSyncSettingsInput{
-			Config: ctx.state.Config,
-			Host:   ctx.state.Host,
-		}
+		return ScreenSaveSyncSettings, buildSaveSyncSettingsInput(ctx.state)
 
 	case ui.SettingsActionSaved, ui.SettingsActionBack:
 		ctx.showCollections = catalog.ShowCollections(*ctx.state.Config, ctx.state.Host)
@@ -805,6 +799,16 @@ func transitionPlatformMapping(ctx *transitionContext, result any) (router.Scree
 		handlePlatformMappingUpdateUI(ctx.state, r)
 	}
 	return popOrExit(ctx.stack)
+}
+
+// buildSaveSyncSettingsInput hands the screen which moments the firmware can
+// sync at without grout, so the screen never asks the device itself.
+func buildSaveSyncSettingsInput(state *AppState) ui.SaveSyncSettingsInput {
+	return ui.SaveSyncSettingsInput{
+		Config:    state.Config,
+		Host:      state.Host,
+		SyncHooks: cfw.ActiveFirmware().SyncHooks(),
+	}
 }
 
 func buildInfoInput(state *AppState) ui.InfoInput {

@@ -17,6 +17,9 @@ import (
 type SaveSyncSettingsInput struct {
 	Config *settings.Config
 	Host   settings.Host
+	// SyncHooks are the moments the firmware can sync at without grout. Each
+	// one gets its setting row.
+	SyncHooks cfw.SyncHooks
 }
 
 type SaveSyncSettingsOutput struct {
@@ -75,7 +78,7 @@ func (s *SaveSyncSettingsScreen) drawUnregistered(input SaveSyncSettingsInput) (
 
 func (s *SaveSyncSettingsScreen) drawRegistered(input SaveSyncSettingsInput) (SaveSyncSettingsOutput, error) {
 	output := SaveSyncSettingsOutput{Config: input.Config, Host: input.Host}
-	rows := saveSyncRows(input.Host, cfw.ActiveSyncHooks())
+	rows := saveSyncRows(input.Host, input.SyncHooks)
 
 	result, err := gaba.OptionsList(
 		localize("settings_save_sync", "Save Sync"),

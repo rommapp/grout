@@ -18,8 +18,8 @@ CONFIG="$APP_DIR/config.json"
 
 command -v jq >/dev/null 2>&1 || exit 0
 
-SETTING() {
-	[ "$(jq -r ".$1 // false" "$CONFIG" 2>/dev/null)" = "true" ]
+setting() {
+    [ "$(jq -r ".$1 // false" "$CONFIG" 2>/dev/null)" = "true" ]
 }
 
 CHANGED=0
@@ -33,60 +33,60 @@ CORE_JSON="/opt/muos/share/info/manifest/core.json"
 # should grout have moved to the other card.
 CORE_COMMON='
 def at_cores(f):
-	if type == "object" then map_values(
-		if type == "object" then map_values(
-			if type == "object" then map_values(
-				if type == "object" then f else . end
-			) else . end
-		) else . end
-	) else . end;
+    if type == "object" then map_values(
+        if type == "object" then map_values(
+            if type == "object" then map_values(
+                if type == "object" then f else . end
+            ) else . end
+        ) else . end
+    ) else . end;
 def ours($mine; $script):
-	. == $mine or ((. // "") | (contains("Grout") and endswith("/hooks/" + $script)));
+    . == $mine or ((. // "") | (contains("Grout") and endswith("/hooks/" + $script)));
 '
 
 CORE_ENABLE="$CORE_COMMON"'
 at_cores(
-	(if (.prep // "") == "" or (.prep | ours($prep; "prep.sh")) then .prep = $prep else . end)
-	| (if (.done // "") == "" or (.done | ours($done; "done.sh")) then .done = $done else . end)
+    (if (.prep // "") == "" or (.prep | ours($prep; "prep.sh")) then .prep = $prep else . end)
+    | (if (.done // "") == "" or (.done | ours($done; "done.sh")) then .done = $done else . end)
 )'
 
 CORE_DISABLE="$CORE_COMMON"'
 at_cores(
-	(if (.prep | ours($prep; "prep.sh")) then del(.prep) else . end)
-	| (if (.done | ours($done; "done.sh")) then del(.done) else . end)
+    (if (.prep | ours($prep; "prep.sh")) then del(.prep) else . end)
+    | (if (.done | ours($done; "done.sh")) then del(.done) else . end)
 )'
 
 # A core that already has a prep or done step of its own is left alone. The
 # first change keeps a copy of the original next to it, as
 # core.json.grout-backup.
-CORE_HOOKS() {
-	[ -f "$CORE_JSON" ] || return 0
+core_hooks() {
+    [ -f "$CORE_JSON" ] || return 0
 
-	PROGRAM="$1"
-	PREP="$HOOK_DIR/prep.sh"
-	DONE="$HOOK_DIR/done.sh"
+    PROGRAM="$1"
+    PREP="$HOOK_DIR/prep.sh"
+    DONE="$HOOK_DIR/done.sh"
 
-	# Nothing to change: leave the file, and its formatting, as it is.
-	if jq -e --arg prep "$PREP" --arg done "$DONE" "($PROGRAM) as \$new | \$new == ." "$CORE_JSON" >/dev/null 2>&1; then
-		return 0
-	fi
+    # Nothing to change: leave the file, and its formatting, as it is.
+    if jq -e --arg prep "$PREP" --arg done "$DONE" "($PROGRAM) as \$new | \$new == ." "$CORE_JSON" >/dev/null 2>&1; then
+        return 0
+    fi
 
-	TMP="$CORE_JSON.grout-tmp"
-	if ! jq --arg prep "$PREP" --arg done "$DONE" "$PROGRAM" "$CORE_JSON" >"$TMP" 2>/dev/null || [ ! -s "$TMP" ]; then
-		rm -f "$TMP"
-		echo "Could not update $CORE_JSON" >&2
-		return 1
-	fi
+    TMP="$CORE_JSON.grout-tmp"
+    if ! jq --arg prep "$PREP" --arg done "$DONE" "$PROGRAM" "$CORE_JSON" >"$TMP" 2>/dev/null || [ ! -s "$TMP" ]; then
+        rm -f "$TMP"
+        echo "Could not update $CORE_JSON" >&2
+        return 1
+    fi
 
-	[ -f "$CORE_JSON.grout-backup" ] || cp "$CORE_JSON" "$CORE_JSON.grout-backup"
-	mv "$TMP" "$CORE_JSON"
-	CHANGED=1
+    [ -f "$CORE_JSON.grout-backup" ] || cp "$CORE_JSON" "$CORE_JSON.grout-backup"
+    mv "$TMP" "$CORE_JSON"
+    CHANGED=1
 }
 
-if SETTING sync_on_game_launch || SETTING sync_on_startup; then
-	CORE_HOOKS "$CORE_ENABLE" && echo "Launch hooks: on"
+if setting sync_on_game_launch || setting sync_on_startup; then
+    core_hooks "$CORE_ENABLE" && echo "Launch hooks: on"
 else
-	CORE_HOOKS "$CORE_DISABLE" && echo "Launch hooks: off"
+    core_hooks "$CORE_DISABLE" && echo "Launch hooks: off"
 fi
 
 # --- Startup and shutdown: user hook scripts ---------------------------------
@@ -99,48 +99,48 @@ STORE="/run/muos/storage"
 HOOK_NAME="grout-sync.sh"
 
 if [ -f /opt/muos/script/system/hook.sh ]; then
-	STARTUP_DIR="$STORE/hook/startup"
-	SHUTDOWN_DIR="$STORE/hook/shutdown"
-	STALE_DIR="$STORE/init"
+    STARTUP_DIR="$STORE/hook/startup"
+    SHUTDOWN_DIR="$STORE/hook/shutdown"
+    STALE_DIR="$STORE/init"
 else
-	STARTUP_DIR="$STORE/init"
-	SHUTDOWN_DIR=""
-	STALE_DIR=""
+    STARTUP_DIR="$STORE/init"
+    SHUTDOWN_DIR=""
+    STALE_DIR=""
 fi
 
-# PLACE_HOOK DIR PHASE: a script that runs sync.sh for PHASE. muOS passes its
+# place_hook DIR PHASE: a script that runs sync.sh for PHASE. muOS passes its
 # own arguments (the shutdown action), which grout-sync has no use for.
-PLACE_HOOK() {
-	CONTENT=$(printf '#!/bin/sh\n# Added by Grout (Settings > Save Sync), which removes it when the setting is off.\nexec "%s/sync.sh" %s\n' "$HOOK_DIR" "$2")
+place_hook() {
+    CONTENT=$(printf '#!/bin/sh\n# Added by Grout (Settings > Save Sync), which removes it when the setting is off.\nexec "%s/sync.sh" %s\n' "$HOOK_DIR" "$2")
 
-	[ -f "$1/$HOOK_NAME" ] && [ "$(cat "$1/$HOOK_NAME")" = "$CONTENT" ] && return 0
-	mkdir -p "$1" || return 1
-	printf '%s\n' "$CONTENT" >"$1/$HOOK_NAME" || return 1
-	chmod a+x "$1/$HOOK_NAME"
-	CHANGED=1
+    [ -f "$1/$HOOK_NAME" ] && [ "$(cat "$1/$HOOK_NAME")" = "$CONTENT" ] && return 0
+    mkdir -p "$1" || return 1
+    printf '%s\n' "$CONTENT" >"$1/$HOOK_NAME" || return 1
+    chmod a+x "$1/$HOOK_NAME"
+    CHANGED=1
 }
 
-REMOVE_HOOK() {
-	[ -n "$1" ] && [ -f "$1/$HOOK_NAME" ] || return 0
-	rm -f "$1/$HOOK_NAME"
-	CHANGED=1
+remove_hook() {
+    [ -n "$1" ] && [ -f "$1/$HOOK_NAME" ] || return 0
+    rm -f "$1/$HOOK_NAME"
+    CHANGED=1
 }
 
 if [ -d "$STORE" ]; then
-	# A muOS update moves startup scripts from init/ to hook/startup/.
-	REMOVE_HOOK "$STALE_DIR"
+    # A muOS update moves startup scripts from init/ to hook/startup/.
+    remove_hook "$STALE_DIR"
 
-	if SETTING sync_on_startup; then
-		PLACE_HOOK "$STARTUP_DIR" startup && echo "Startup hook: on"
-	else
-		REMOVE_HOOK "$STARTUP_DIR" && echo "Startup hook: off"
-	fi
+    if setting sync_on_startup; then
+        place_hook "$STARTUP_DIR" startup && echo "Startup hook: on"
+    else
+        remove_hook "$STARTUP_DIR" && echo "Startup hook: off"
+    fi
 
-	if [ -n "$SHUTDOWN_DIR" ] && SETTING sync_on_shutdown; then
-		PLACE_HOOK "$SHUTDOWN_DIR" shutdown && echo "Shutdown hook: on"
-	else
-		REMOVE_HOOK "$SHUTDOWN_DIR" && echo "Shutdown hook: off"
-	fi
+    if [ -n "$SHUTDOWN_DIR" ] && setting sync_on_shutdown; then
+        place_hook "$SHUTDOWN_DIR" shutdown && echo "Shutdown hook: on"
+    else
+        remove_hook "$SHUTDOWN_DIR" && echo "Shutdown hook: off"
+    fi
 fi
 
 [ "$CHANGED" -eq 1 ] && sync

@@ -67,7 +67,6 @@ var layerRules = []struct {
 
 	{"grout/ui", UI},
 	{"grout/app", Cmd},
-	{"grout/cmd", Cmd},
 
 	// Leaf utilities.
 	{"grout/archive", Pkg},
