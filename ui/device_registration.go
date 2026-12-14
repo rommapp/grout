@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"grout/cfw"
 	"grout/romm"
 	"grout/saves"
 	"grout/settings"
@@ -74,7 +75,7 @@ func (s *SaveSyncSettingsScreen) drawUnregistered(input SaveSyncSettingsInput) (
 
 func (s *SaveSyncSettingsScreen) drawRegistered(input SaveSyncSettingsInput) (SaveSyncSettingsOutput, error) {
 	output := SaveSyncSettingsOutput{Config: input.Config, Host: input.Host}
-	rows := saveSyncRows(input.Host)
+	rows := saveSyncRows(input.Host, cfw.GetCFW() == cfw.MuOS)
 
 	result, err := gaba.OptionsList(
 		localize("settings_save_sync", "Save Sync"),
@@ -116,13 +117,15 @@ func (s *SaveSyncSettingsScreen) drawRegistered(input SaveSyncSettingsInput) (Sa
 	}
 }
 
-func saveSyncRows(host settings.Host) []settingRow {
+// saveSyncRows lists the screen's rows. launchHooks offers syncing around
+// each game, which only firmware with launch hooks grout installs can do.
+func saveSyncRows(host settings.Host, launchHooks bool) []settingRow {
 	// The name sits on the row rather than behind it, since it is the thing
 	// the row changes.
 	deviceName := clickableRow("device_name", "save_sync_device_name", "Device Name")
 	deviceName.display = host.DeviceName
 
-	return []settingRow{
+	rows := []settingRow{
 		deviceName,
 		{
 			key: "backup_limit", label: localize("save_sync_backup_limit", "Save Backups"),
@@ -131,8 +134,19 @@ func saveSyncRows(host settings.Host) []settingRow {
 			set:     assign(func(c *settings.Config, v int) { c.SaveBackupLimit = v }),
 			def:     0,
 		},
-		clickableRow("save_mapping", "sync_menu_save_mapping", "Save Mapping"),
 	}
+
+	if launchHooks {
+		rows = append(rows, settingRow{
+			key: "sync_on_game_launch", label: localize("save_sync_on_game_launch", "Sync on Game Launch"),
+			options: trueFalse(),
+			get:     func(c settings.Config) any { return c.SyncOnGameLaunch },
+			set:     assign(func(c *settings.Config, v bool) { c.SyncOnGameLaunch = v }),
+			def:     false,
+		})
+	}
+
+	return append(rows, clickableRow("save_mapping", "sync_menu_save_mapping", "Save Mapping"))
 }
 
 // renameDevice changes what the server calls this device.

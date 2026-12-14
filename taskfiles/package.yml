@@ -26,7 +26,9 @@ tasks:
       - cp build64/grout scripts/muOS/mux_launch.sh scripts/muOS/mux_lang.ini README.md LICENSE dist/muOS/Grout
       - cp -R build64/lib/* dist/muOS/Grout/lib/
       - cp -R scripts/muOS/glyph dist/muOS/Grout/
-      - chmod a+x dist/muOS/Grout/grout dist/muOS/Grout/mux_launch.sh
+      - cp build64/grout-sync dist/muOS/Grout/
+      - cp -R scripts/muOS/hooks dist/muOS/Grout/
+      - chmod a+x dist/muOS/Grout/grout dist/muOS/Grout/grout-sync dist/muOS/Grout/mux_launch.sh dist/muOS/Grout/hooks/*.sh
       - cd dist/muOS && zip -qr ../Grout.muxapp Grout
     silent: true
 

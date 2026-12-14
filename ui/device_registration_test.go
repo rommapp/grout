@@ -8,7 +8,7 @@ import (
 
 func TestSaveSyncRows_KeysAreUniqueAndPresent(t *testing.T) {
 	seen := make(map[string]bool)
-	for _, row := range saveSyncRows(settings.Host{}) {
+	for _, row := range saveSyncRows(settings.Host{}, true) {
 		if row.key == "" {
 			t.Errorf("%q has no key", row.label)
 		}
@@ -23,7 +23,7 @@ func TestSaveSyncRows_KeysAreUniqueAndPresent(t *testing.T) {
 // not also be treated as navigation. Device name is neither: the screen
 // handles it itself, so it is deliberately absent from the destinations.
 func TestSaveSyncRows_ValueAndNavigationRowsAreDistinct(t *testing.T) {
-	for _, row := range saveSyncRows(settings.Host{}) {
+	for _, row := range saveSyncRows(settings.Host{}, true) {
 		_, leads := saveSyncDestinations[row.key]
 
 		if !row.leadsSomewhere() && leads {
@@ -35,7 +35,7 @@ func TestSaveSyncRows_ValueAndNavigationRowsAreDistinct(t *testing.T) {
 // The row shows the name the device is registered under, so the user can see
 // what they are about to change.
 func TestSaveSyncRows_DeviceNameIsShown(t *testing.T) {
-	rows := saveSyncRows(settings.Host{DeviceName: "Living Room RG35XX"})
+	rows := saveSyncRows(settings.Host{DeviceName: "Living Room RG35XX"}, true)
 	items := settingItems(rows, settings.Config{})
 
 	for i, row := range rows {
@@ -59,7 +59,7 @@ func TestSaveSyncRows_BackupLimitRoundTrips(t *testing.T) {
 		before := settings.Config{SaveBackupLimit: limit}
 		after := before
 
-		rows := saveSyncRows(settings.Host{})
+		rows := saveSyncRows(settings.Host{}, true)
 		applySettingRows(rows, &after, settingItems(rows, before))
 
 		if after.SaveBackupLimit != limit {
@@ -71,7 +71,7 @@ func TestSaveSyncRows_BackupLimitRoundTrips(t *testing.T) {
 // Zero means no limit, which is also what an unset config holds, so the row
 // has to show that rather than fall through to the first entry.
 func TestSaveSyncRows_UnsetLimitShowsNoLimit(t *testing.T) {
-	rows := saveSyncRows(settings.Host{})
+	rows := saveSyncRows(settings.Host{}, true)
 	items := settingItems(rows, settings.Config{})
 
 	for i, row := range rows {
@@ -84,4 +84,29 @@ func TestSaveSyncRows_UnsetLimitShowsNoLimit(t *testing.T) {
 		return
 	}
 	t.Fatal("no backup limit row")
+}
+
+// The launch sync setting has to survive the screen both ways.
+func TestSaveSyncRows_SyncOnGameLaunchRoundTrips(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		before := settings.Config{SyncOnGameLaunch: enabled}
+		after := settings.Config{SyncOnGameLaunch: !enabled}
+
+		rows := saveSyncRows(settings.Host{}, true)
+		applySettingRows(rows, &after, settingItems(rows, before))
+
+		if after.SyncOnGameLaunch != enabled {
+			t.Errorf("%v came back as %v", enabled, after.SyncOnGameLaunch)
+		}
+	}
+}
+
+// Firmware without launch hooks has nothing to run the sync, so the row would
+// promise something that never happens.
+func TestSaveSyncRows_SyncOnGameLaunchOnlyWithHooks(t *testing.T) {
+	for _, row := range saveSyncRows(settings.Host{}, false) {
+		if row.key == "sync_on_game_launch" {
+			t.Fatal("offered launch sync without launch hooks")
+		}
+	}
 }

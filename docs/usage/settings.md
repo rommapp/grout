@@ -192,6 +192,12 @@ Controls how many backup copies of local saves are retained when a newer save is
 
 Backups are stored in a `.backup/` directory within each platform's save directory.
 
+### Sync on Game Launch
+
+*muOS only.* When set to **True**, a game's saves are synced right before it starts and right after it exits, without
+opening Grout. Takes effect when you leave Grout. See
+[Syncing on Game Launch](save-sync.md#syncing-on-game-launch-muos) for how it works.
+
 ---
 
 ## Tools

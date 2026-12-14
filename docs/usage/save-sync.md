@@ -145,6 +145,35 @@ control how many backups are kept per game in **Settings > Save Sync > Save Back
 
 ---
 
+## Syncing on Game Launch (muOS)
+
+On muOS, Grout can sync a game's saves on its own, right before the game starts and right after it exits. Turn it on in
+**Settings > Save Sync > Sync on Game Launch**. The change takes effect when you leave Grout.
+
+When it's on:
+
+- **Before the game starts**, a newer save from RomM is downloaded (your local save is backed up first, as usual).
+- **After the game exits**, the save you just made is uploaded.
+- Only that game's save files are synced, so the delay stays short however large your library is. Save states are
+  not synced.
+- If the device isn't connected to a network, the game starts right away and nothing is synced.
+- If it is connected but RomM doesn't answer within 5 seconds, the game goes on without syncing. Run **Sync Now** later
+  to catch up. The same goes for the sync after the game exits.
+- Nothing is asked while you play: a **conflict**, or a first download with several **save slots** to choose from, is
+  left alone and offered again the next time you run **Sync Now** from Grout.
+- Games that aren't in your RomM library are skipped.
+
+What happened on each launch is written to `logs/sync.log` in Grout's folder.
+
+> [!NOTE]
+> Grout adds a `prep` and a `done` step to each core in muOS's `core.json`
+> (`/opt/muos/share/info/manifest/core.json`). A copy of the original is kept next to it as `core.json.grout-backup`.
+> A core that already has a `prep` or `done` step of its own keeps it, so that half of the sync is skipped for that
+> core. Turning the setting off takes Grout's steps out again. Each time you leave Grout the steps are checked, so they
+> come back after a muOS update replaces `core.json`.
+
+---
+
 ## Sync Results
 
 After syncing, you'll see a summary showing:
