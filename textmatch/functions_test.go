@@ -120,3 +120,30 @@ func TestNameCleaner(t *testing.T) {
 		})
 	}
 }
+
+// A games list must tell apart files that share a name and region, so every
+// tag the file carries is shown, square brackets included.
+func TestListRomName(t *testing.T) {
+	tests := []struct {
+		name     string
+		romName  string
+		fileName string
+		regions  []string
+		want     string
+	}{
+		{"translation in square brackets", "Chrono Trigger", "Chrono Trigger (USA) [T+Por]", []string{"USA"}, "Chrono Trigger (USA) [T+Por]"},
+		{"translation in round brackets", "Mother 3", "Mother 3 (Japan) (Translated En)", []string{"Japan"}, "Mother 3 (Japan) (Translated En)"},
+		{"tags keep their file order", "Sonic", "Sonic [!] (USA, Europe) (Rev 1)", []string{"USA", "Europe"}, "Sonic [!] (USA, Europe) (Rev 1)"},
+		{"file without tags falls back to regions", "Sonic", "Sonic", []string{"USA"}, "Sonic (USA)"},
+		{"no file name falls back to regions", "Sonic", "", []string{"USA"}, "Sonic (USA)"},
+		{"tags in the name are not shown twice", "Sonic (USA) [b]", "Sonic (USA) [b]", nil, "Sonic (USA) [b]"},
+		{"colon still becomes a dash", "Metroid: Zero Mission", "Metroid - Zero Mission (USA)", nil, "Metroid - Zero Mission (USA)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ListRomName(tt.romName, tt.fileName, tt.regions); got != tt.want {
+				t.Errorf("ListRomName(%q, %q, %v) = %q, want %q", tt.romName, tt.fileName, tt.regions, got, tt.want)
+			}
+		})
+	}
+}

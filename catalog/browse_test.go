@@ -135,6 +135,36 @@ func TestBrowse_UnifiedCollectionNamesThePlatform(t *testing.T) {
 	}
 }
 
+// The file's tags only reach the list when the setting asks for them, so a
+// translation can be told apart from the original it shares a name with.
+func TestBrowse_FileTagsFollowTheSetting(t *testing.T) {
+	game := romm.Rom{
+		ID: 1, Name: "Chrono Trigger", Regions: []string{"USA"},
+		FsNameNoExt: "Chrono Trigger (USA) [T+Por]", PlatformFSSlug: "snes",
+	}
+	platform := romm.Platform{ID: 3, Name: "SNES"}
+
+	tests := []struct {
+		name string
+		show bool
+		want string
+	}{
+		{"regions only by default", false, "Chrono Trigger (USA)"},
+		{"every file tag when shown", true, "Chrono Trigger (USA) [T+Por]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			list := Browse(BrowseRequest{
+				Games: []romm.Rom{game}, Platform: platform,
+				Config: settings.Config{ShowFileTags: tt.show},
+			})
+			if got := list.Entries[0].Name; got != tt.want {
+				t.Errorf("name = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestBrowse_Title(t *testing.T) {
 	tests := []struct {
 		name       string

@@ -147,6 +147,20 @@ func collectionTitle(collection romm.Collection, platform romm.Platform) string 
 	return fmt.Sprintf("%s - %s", collection.Name, platform.Name)
 }
 
+// entryName is a game's readable name with its regions, or with every tag of
+// its file when the config asks for them.
+func entryName(config settings.Config, game romm.Rom) string {
+	if !config.ShowFileTags {
+		return textmatch.PrepareRomName(game.Name, game.Regions)
+	}
+
+	fileName := game.FsNameNoExt
+	if fileName == "" {
+		fileName = game.FsName
+	}
+	return textmatch.ListRomName(game.Name, fileName, game.Regions)
+}
+
 func entriesFor(request BrowseRequest, games []romm.Rom) []GameEntry {
 	// A collection with no platform picked mixes them, so each row says which
 	// one it came from.
@@ -155,7 +169,7 @@ func entriesFor(request BrowseRequest, games []romm.Rom) []GameEntry {
 
 	entries := make([]GameEntry, 0, len(games))
 	for _, game := range games {
-		name := textmatch.PrepareRomName(game.Name, game.Regions)
+		name := entryName(request.Config, game)
 		if unified {
 			name = fmt.Sprintf("[%s] %s", game.PlatformFSSlug, name)
 		}
