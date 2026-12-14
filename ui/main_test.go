@@ -6,7 +6,7 @@ import (
 
 	"grout/resources"
 
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/i18n"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/i18n"
 )
 
 // Localize panics with no bundle behind it, so anything in this package that

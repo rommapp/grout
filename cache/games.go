@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 	"golang.org/x/text/unicode/norm"
 )
 

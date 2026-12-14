@@ -8,7 +8,7 @@ import (
 
 	"grout/settings"
 
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 )
 
 // serverForm asks for the address of a RomM server. First-run login and the

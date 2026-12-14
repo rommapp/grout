@@ -6,7 +6,7 @@ import (
 
 	"grout/romm"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 )
 
 func labelled(facts []gaba.MetadataItem, label string) (string, bool) {

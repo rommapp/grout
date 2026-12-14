@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"grout/romm"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 )
 
 func (cm *Manager) GetCollections() ([]romm.Collection, error) {

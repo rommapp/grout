@@ -3,7 +3,7 @@ package ui
 import (
 	"grout/settings"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 )
 
 // autosaveSlot is grout's canonical default slot. It's shown by its real name in slot

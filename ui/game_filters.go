@@ -7,8 +7,8 @@ import (
 	"grout/catalog"
 	"grout/romm"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	gabaconst "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	gabaconst "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 )
 
 type GameFiltersInput struct {

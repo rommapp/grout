@@ -5,8 +5,8 @@ import (
 
 	"grout/saves"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	buttons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	buttons "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 )
 
 type SyncHistoryInput struct {

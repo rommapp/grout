@@ -5,8 +5,8 @@ import (
 
 	"grout/settings"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/i18n"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/i18n"
 )
 
 // ApplyRuntimeSettings pushes the settings that change how the running app

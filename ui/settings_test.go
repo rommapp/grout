@@ -7,7 +7,7 @@ import (
 
 	"grout/settings"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 )
 
 // freshConfig is what a first launch holds: an empty file with the settings
