@@ -12,3 +12,7 @@ dependencies = [
     "pillow>=13.0.0",
     "pymdown-extensions>=11.0.1",
 ]
+
+[tool.uv]
+# Only resolve versions published at least 7 days ago.
+exclude-newer = "7 days"
