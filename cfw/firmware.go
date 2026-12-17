@@ -107,6 +107,10 @@ type Firmware struct {
 	// rescanLibrary, when set, asks a frontend that indexes its library to pick
 	// up games just downloaded. Leaf only lists what its last scan found.
 	rescanLibrary func() error
+
+	// syncHooks, when set, reports the moments the firmware runs a hook grout
+	// installs to sync saves without being opened.
+	syncHooks func() SyncHooks
 }
 
 func (f *Firmware) IsBasedOnEmulationStation() bool {
@@ -167,6 +171,25 @@ func (f *Firmware) Display() DisplayQuirks {
 		return DisplayQuirks{}
 	}
 	return f.display()
+}
+
+// SyncHooks says at which moments the firmware runs a hook grout installs, so
+// saves can sync without opening grout.
+type SyncHooks struct {
+	// GameLaunch: right before a game starts and right after it exits.
+	GameLaunch bool
+	// Startup: once the system has booted.
+	Startup bool
+	// Shutdown: while the system powers off or reboots.
+	Shutdown bool
+}
+
+// SyncHooks reports the moments saves can sync at without opening grout.
+func (f *Firmware) SyncHooks() SyncHooks {
+	if f == nil || f.syncHooks == nil {
+		return SyncHooks{}
+	}
+	return f.syncHooks()
 }
 
 // Packaging describes a firmware's release archive. The asset names must match
@@ -288,6 +311,11 @@ var firmwares = map[CFW]*Firmware{
 		gamelist:          GamelistMuOSText,
 		inputMapping:      muos.GetInputMappingBytes,
 		packaging:         Packaging{Asset: "Grout.muxapp", LaunchScript: "Grout/mux_launch.sh", InstallDepth: 2},
+		// Games run the prep and done steps of core.json, and startup the User
+		// Init Scripts. Only newer muOS has a shutdown hook.
+		syncHooks: func() SyncHooks {
+			return SyncHooks{GameLaunch: true, Startup: true, Shutdown: muos.HasShutdownHook()}
+		},
 	},
 	NextUI: {
 		id:                 NextUI,

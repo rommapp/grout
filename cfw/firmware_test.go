@@ -164,6 +164,9 @@ func TestFirmware_NilIsSafe(t *testing.T) {
 	if f.SavesBesideRoms() || f.KeepsRomExtInSaves() || f.IsBasedOnEmulationStation() {
 		t.Error("nil firmware should claim no capabilities")
 	}
+	if f.SyncHooks() != (SyncHooks{}) {
+		t.Error("nil firmware should offer no sync hooks")
+	}
 	if f.BIOSFilePaths("x", "psx") != nil {
 		t.Error("nil firmware should return no BIOS paths")
 	}
@@ -173,6 +176,23 @@ func TestFirmware_NilIsSafe(t *testing.T) {
 
 	if Lookup("NOT_A_FIRMWARE") != nil {
 		t.Error("an unknown firmware should have no entry")
+	}
+}
+
+// grout installs sync hooks on muOS alone. A firmware claiming one would show
+// a setting that installs nothing.
+func TestFirmwares_SyncHooksAreMuOSOnly(t *testing.T) {
+	for id, f := range firmwares {
+		hooks := f.SyncHooks()
+		if id == MuOS {
+			if !hooks.GameLaunch || !hooks.Startup {
+				t.Errorf("muOS offers %+v, want game launch and startup", hooks)
+			}
+			continue
+		}
+		if hooks != (SyncHooks{}) {
+			t.Errorf("%s offers %+v, but grout installs no hooks there", id, hooks)
+		}
 	}
 }
 

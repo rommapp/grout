@@ -686,6 +686,18 @@ other = "Fehler"
 hash = "sha1-88465343e322e1fe1f7d5b05618035c8c0f2f90b"
 other = "Alles ist aktuell!\nViel Spaß beim Spielen!"
 
+[save_sync_on_game_launch]
+hash = "sha1-5555f8de636e1b65f2088de51fb47f177f91496e"
+other = "Sync beim Spielstart"
+
+[save_sync_on_shutdown]
+hash = "sha1-39ad017481feb54efefba8b078862e872d1d66e8"
+other = "Sync beim Ausschalten"
+
+[save_sync_on_startup]
+hash = "sha1-90e885471ae66d2e74662620be864b888235f710"
+other = "Sync beim Systemstart"
+
 [save_sync_register_device]
 hash = "sha1-b4e192913ffbf1b6cd918a611a502cb47d846f7e"
 other = "Register Device"

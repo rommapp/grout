@@ -22,6 +22,7 @@ tasks:
       - docker create --name {{.CONTAINER_NAME}}-{{.BUILD_DIR}} --label {{.LABEL}} {{.IMAGE_TAG}} >/dev/null 2>&1
       - echo "Extracting {{.BUILD_DIR}}..."
       - docker cp {{.CONTAINER_NAME}}-{{.BUILD_DIR}}:/build/grout {{.BUILD_DIR}}/grout
+      - 'docker cp {{.CONTAINER_NAME}}-{{.BUILD_DIR}}:/build/grout-sync {{.BUILD_DIR}}/grout-sync 2>/dev/null || true'
       - 'if [ -n "{{.LIB_PATH}}" ]; then docker cp {{.CONTAINER_NAME}}-{{.BUILD_DIR}}:{{.LIB_PATH}} {{.BUILD_DIR}}/lib/libSDL2_gfx-1.0.so.0; fi'
       # NextUI's h700 build has SDL_ttf 2.0.10, which cannot draw icons above
       # U+FFFF. Kept out of lib/ so only the NextUI package ships it.

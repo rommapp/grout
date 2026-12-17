@@ -53,3 +53,10 @@ export CFW=MUOS
 export LD_LIBRARY_PATH=$CUR_DIR/lib:$LD_LIBRARY_PATH
 
 ./grout
+
+# Sync on Game Launch, Startup and Shutdown (Settings > Save Sync): add or
+# remove grout's muOS hooks to match the settings. Done on every exit, so a
+# muOS update that replaces them gets them back the next time grout is opened.
+if [ -x ./hooks/install.sh ]; then
+    ./hooks/install.sh
+fi

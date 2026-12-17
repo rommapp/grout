@@ -20,6 +20,12 @@ type ClientSaveState struct {
 type SyncNegotiatePayload struct {
 	DeviceID string            `json:"device_id"`
 	Saves    []ClientSaveState `json:"saves"`
+	// RomIDs scopes the negotiation to these ROMs, widened by the server with
+	// every ROM a save is sent for, so an empty list means those ROMs alone.
+	// The server treats a ROM left out as outside the negotiation, never as
+	// deleted. Nil (sent as null) asks about the whole library; servers older
+	// than the field ignore it, so callers still filter the plan they get back.
+	RomIDs []int `json:"rom_ids"`
 }
 
 // SyncOperationSchema is one operation the orchestrator wants the client to perform.

@@ -145,6 +145,69 @@ control how many backups are kept per game in **Settings > Save Sync > Save Back
 
 ---
 
+## Syncing on Game Launch (muOS)
+
+On muOS, Grout can sync a game's saves on its own, right before the game starts and right after it exits. Turn it on in
+**Settings > Save Sync > Sync on Game Launch**. The change takes effect when you leave Grout.
+
+When it's on:
+
+- **Before the game starts**, a newer save from RomM is downloaded (your local save is backed up first, as usual).
+- **After the game exits**, the save you just made is uploaded.
+- Only that game's save files are synced, so the delay stays short however large your library is. Save states are
+  not synced.
+- If the device isn't connected to a network, the game starts right away and nothing is synced.
+- If it is connected but RomM doesn't answer within 5 seconds, the game goes on without syncing. Run **Sync Now** later
+  to catch up. The same goes for the sync after the game exits.
+- Nothing is asked while you play: a **conflict**, or a first download with several **save slots** to choose from, is
+  left alone and offered again the next time you run **Sync Now** from Grout.
+- Games that aren't in your RomM library are skipped.
+
+What happened on each launch is written to `logs/sync.log` in Grout's folder.
+
+> [!NOTE]
+> Grout adds a `prep` and a `done` step to each core in muOS's `core.json`
+> (`/opt/muos/share/info/manifest/core.json`). A copy of the original is kept next to it as `core.json.grout-backup`.
+> A core that already has a `prep` or `done` step of its own keeps it, so that half of the sync is skipped for that
+> core. Turning the setting off takes Grout's steps out again. Each time you leave Grout the steps are checked, so they
+> come back after a muOS update replaces `core.json`.
+
+---
+
+## Syncing on Startup and Shutdown (muOS)
+
+On muOS, Grout can also sync when the system starts and when it shuts down, without opening Grout. Turn each one on in
+**Settings > Save Sync**: **Sync on Startup** and **Sync on Shutdown**. The changes take effect when you leave Grout.
+
+> [!IMPORTANT]
+> muOS runs these only with **Settings > Advanced > User Init Scripts** turned on in muOS.
+
+**Sync on Startup** runs in the background once the system has booted:
+
+- It waits up to a minute for Wi-Fi to connect, then gives RomM 5 seconds to answer. If either doesn't happen, nothing is
+  synced until the next time.
+- It syncs every game, like **Sync Now**: newer saves from RomM are downloaded and your changed saves are uploaded.
+- If you start a game before it's done, that game's save is left alone: the emulator is still using it.
+
+**Sync on Shutdown** uploads the saves you changed while the system powers off:
+
+- Nothing is downloaded: muOS gives a shutdown step only about 10 seconds, and a download cut short could leave a broken
+  save. Newer saves from RomM come down on the next startup or launch.
+- If the device isn't connected to a network, it powers off right away. If RomM doesn't answer within 5 seconds, it
+  powers off without syncing.
+- **muOS 2606 has no shutdown step for apps to use**, so the option only shows up on a muOS version that has one.
+
+As with launch syncing, nothing is asked: conflicts and save slot choices wait for the next **Sync Now**, and what
+happened is written to `logs/sync.log` in Grout's folder.
+
+> [!NOTE]
+> Grout puts a `grout-sync.sh` script in muOS's user scripts on the SD card: `MUOS/init` on muOS 2606, and
+> `MUOS/hook/startup` and `MUOS/hook/shutdown` on newer muOS. Turning a setting off removes its script. With
+> **Sync on Startup** on, Grout also adds the launch steps described in
+> [Syncing on Game Launch](#syncing-on-game-launch-muos), only to know which game is being played.
+
+---
+
 ## Sync Results
 
 After syncing, you'll see a summary showing:
