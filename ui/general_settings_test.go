@@ -16,6 +16,7 @@ import (
 func fullConfig() settings.Config {
 	config := settings.Config{
 		ShowBoxArt:                   true,
+		ShowFileTags:                 true,
 		DownloadedGames:              settings.DownloadedGamesModeFilter,
 		UnzipDownloads:               true,
 		DownloadArt:                  true,
@@ -47,6 +48,7 @@ func settingsDiff(before, after settings.Config) string {
 	}
 
 	compare("ShowBoxArt", before.ShowBoxArt, after.ShowBoxArt)
+	compare("ShowFileTags", before.ShowFileTags, after.ShowFileTags)
 	compare("DownloadedGames", before.DownloadedGames, after.DownloadedGames)
 	compare("UnzipDownloads", before.UnzipDownloads, after.UnzipDownloads)
 	compare("DownloadArt", before.DownloadArt, after.DownloadArt)

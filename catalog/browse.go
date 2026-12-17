@@ -147,6 +147,34 @@ func collectionTitle(collection romm.Collection, platform romm.Platform) string 
 	return fmt.Sprintf("%s - %s", collection.Name, platform.Name)
 }
 
+// entryName is a game's readable name with its regions, or with every tag of
+// its file when the config asks for them.
+func entryName(config settings.Config, game romm.Rom) string {
+	if !config.ShowFileTags {
+		return textmatch.PrepareRomName(game.Name, game.Regions)
+	}
+
+	return textmatch.ListRomName(game.Name, taggedFileName(game), game.Regions)
+}
+
+// taggedFileName is the file name whose tags describe a game. A rom in a folder
+// of its own has fs_name naming the folder, which often carries no tags, so
+// when the folder holds a single version that file speaks for the game. A
+// multi-disc game, or a folder of several versions, has no one file that does,
+// and keeps the folder's name.
+func taggedFileName(game romm.Rom) string {
+	if !game.HasMultipleFiles {
+		if versions := game.PlayableFiles(); len(versions) == 1 && versions[0].FileName != "" {
+			return versions[0].FileName
+		}
+	}
+
+	if game.FsNameNoExt != "" {
+		return game.FsNameNoExt
+	}
+	return game.FsName
+}
+
 func entriesFor(request BrowseRequest, games []romm.Rom) []GameEntry {
 	// A collection with no platform picked mixes them, so each row says which
 	// one it came from.
@@ -155,7 +183,7 @@ func entriesFor(request BrowseRequest, games []romm.Rom) []GameEntry {
 
 	entries := make([]GameEntry, 0, len(games))
 	for _, game := range games {
-		name := textmatch.PrepareRomName(game.Name, game.Regions)
+		name := entryName(request.Config, game)
 		if unified {
 			name = fmt.Sprintf("[%s] %s", game.PlatformFSSlug, name)
 		}

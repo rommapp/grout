@@ -91,6 +91,32 @@ func nameCleaner(name string, stripTag bool) (string, string) {
 	return cleaned, foundTag
 }
 
+// fileTagRegex finds every tag a file name carries, round or square:
+// "(USA)", "(Rev 1)", "[T+Por]", "[!]".
+var fileTagRegex = regexp.MustCompile(`\([^()]*\)|\[[^\[\]]*\]`)
+
+// FileTags returns the tags of a file name in the order they appear, each kept
+// with its own brackets, so "Game (USA) [T+Por]" gives "(USA) [T+Por]".
+func FileTags(fileName string) string {
+	return strings.Join(fileTagRegex.FindAllString(fileName, -1), " ")
+}
+
+// ListRomName is the name a games list shows: the rom's readable name followed
+// by every tag its file carries, so translations, hacks and dumps that share a
+// name and region can be told apart. A file with no tags falls back to the
+// regions, as PrepareRomName does.
+func ListRomName(name, fileName string, regions []string) string {
+	tags := FileTags(fileName)
+	if tags == "" {
+		return PrepareRomName(name, regions)
+	}
+
+	// The file's tags replace any the name carries, square ones included, so
+	// none is shown twice.
+	cleanedName, _ := nameCleaner(fileTagRegex.ReplaceAllString(name, ""), true)
+	return cleanedName + " " + tags
+}
+
 func PrepareRomName(name string, regions []string) string {
 	r := strings.Join(regions, ", ")
 
