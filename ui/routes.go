@@ -124,9 +124,11 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeSignedOut:   splash,
 		},
 		ScreenSyncLine: {
-			OutcomeOpenRun:   {next: ScreenSyncRun, replace: true},
-			OutcomeBack:      back,
-			OutcomeSignedOut: splash,
+			OutcomeOpenRun:     {next: ScreenSyncRun, replace: true},
+			OutcomeResolve:     to(ScreenResolveConflicts),
+			OutcomePickChannel: to(ScreenChannelPicker),
+			OutcomeBack:        back,
+			OutcomeSignedOut:   splash,
 		},
 		ScreenSaveTimeline: {
 			OutcomeOpenSnapshot: to(ScreenSnapshotDetail),

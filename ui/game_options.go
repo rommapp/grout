@@ -206,7 +206,7 @@ func (s *screens) saveChannel(gameID int, items []gaba.ItemWithOptions) (Outcome
 		return out, out.Kind == OutcomeSignedOut, nil
 	}
 	if l, ok := gameLine(res.value, gameID); ok {
-		if err := showSyncLine(l); err != nil {
+		if _, err := showSyncLine(l, false); err != nil {
 			return Outcome{}, true, err
 		}
 	}

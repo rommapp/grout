@@ -20,17 +20,35 @@ var syncHistory = (*grout.Grout).SyncHistory
 
 var syncHistoryRun = (*grout.Grout).SyncHistoryRun
 
-var showSyncLine = func(l engine.Line) error {
+var showSyncLine = func(l engine.Line, migrate bool) (bool, error) {
 	options := gaba.DefaultInfoScreenOptions()
 	options.Sections = lineSections(l)
 	options.ShowThemeBackground = false
 	options.ShowScrollbar = true
 	options.ConfirmButton = icons.VirtualButtonUnassigned
-	_, err := gaba.DetailScreen(lineTitle(l), options, []gaba.FooterHelpItem{footerBack()})
-	if errors.Is(err, gaba.ErrCancelled) {
-		return nil
+	if migrate {
+		options.ConfirmButton = icons.VirtualButtonA
 	}
-	return err
+	res, err := gaba.DetailScreen(lineTitle(l), options, lineFooter(migrate))
+	if errors.Is(err, gaba.ErrCancelled) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return migrate && res.Action == gaba.DetailActionConfirmed, nil
+}
+
+func lineFooter(migrate bool) []gaba.FooterHelpItem {
+	footer := []gaba.FooterHelpItem{footerBack()}
+	if migrate {
+		footer = append(footer, footerItem("A", "button_migrate", "Migrate"))
+	}
+	return footer
+}
+
+func canMigrate(l engine.Line) bool {
+	return l.Reason == savesync.ReasonSkipLegacySaves && l.MigratedFrom == nil && l.GameID != 0
 }
 
 type keyedCursor struct {
@@ -291,10 +309,16 @@ func lineSections(l engine.Line) []gaba.Section {
 }
 
 func (s *screens) syncLine(input any) (any, error) {
-	if l := outcomeOf(input).Line; l != nil {
-		if err := showSyncLine(*l); err != nil {
-			return nil, err
-		}
+	l := outcomeOf(input).Line
+	if l == nil {
+		return Outcome{Kind: OutcomeBack}, nil
 	}
-	return Outcome{Kind: OutcomeBack}, nil
+	migrate, err := showSyncLine(*l, canMigrate(*l))
+	if err != nil {
+		return nil, err
+	}
+	if !migrate {
+		return Outcome{Kind: OutcomeBack}, nil
+	}
+	return s.runSyncScreen(grout.SyncOptions{GameID: l.GameID, Migrate: true, Source: history.SourceUI}, localize("legacy_migrating", "Migrating saves..."))
 }

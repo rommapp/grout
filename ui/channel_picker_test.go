@@ -42,9 +42,9 @@ func stubPicker(t *testing.T, channels func(grout.GameRef) ([]engine.ChannelInfo
 		st.lists = append(st.lists, o)
 		return pick(o)
 	}
-	showSyncLine = func(l engine.Line) error {
+	showSyncLine = func(l engine.Line, _ bool) (bool, error) {
 		st.lines = append(st.lines, l)
-		return nil
+		return false, nil
 	}
 	showSyncMessage = func(m string) { st.messages = append(st.messages, m) }
 	waitForSync = func(_ string, _ gaba.ProcessMessageOptions, finished <-chan struct{}) bool {

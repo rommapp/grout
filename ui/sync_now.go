@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"slices"
 	"sync/atomic"
 
 	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
@@ -94,13 +95,21 @@ func (s *screens) runSyncScreen(opts grout.SyncOptions, message string) (any, er
 		return s.syncFailed(res.err, "sync failed"), nil
 	}
 	if opts.Migrate {
-		s.legacy = nil
+		s.forgetLegacy(opts.GameID)
 	}
 	if res.value.RunID != "" && len(runItems(res.value.Lines)) > 0 {
 		return Outcome{Kind: OutcomeOpenRun, RunID: res.value.RunID, FromSync: true}, nil
 	}
 	showSyncMessage(noRunMessage(res.value))
 	return s.afterSync(res.value.Lines), nil
+}
+
+func (s *screens) forgetLegacy(gameID int) {
+	if gameID == 0 {
+		s.legacy = nil
+		return
+	}
+	s.legacy = slices.DeleteFunc(s.legacy, func(g engine.LegacyGame) bool { return g.GameID == gameID })
 }
 
 func noRunMessage(r engine.Report) string {

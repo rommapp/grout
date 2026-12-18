@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -325,7 +326,7 @@ func TestSyncLineScreen(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	var shown []engine.Line
 	previous := showSyncLine
-	showSyncLine = func(l engine.Line) error { shown = append(shown, l); return nil }
+	showSyncLine = func(l engine.Line, _ bool) (bool, error) { shown = append(shown, l); return false, nil }
 	t.Cleanup(func() { showSyncLine = previous })
 	l := pushLine(3)
 	out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})
@@ -390,6 +391,9 @@ func TestReasonSentencesExplainCause(t *testing.T) {
 			}
 		}
 	}
+	if got, want := keys["sync_reason_skip_legacy_saves"], "RomM has legacy saves for this game. They need to be migrated before they can sync to this device."; got != want {
+		t.Errorf("skip legacy sentence = %q, want %q", got, want)
+	}
 	failed := engine.Line{Game: "Mario", Action: savesync.ActionPush, Reason: savesync.ReasonPushLocalChanged, Outcome: engine.OutcomeFailed, Error: "disk full"}
 	if got := lineSections(failed)[0].Description; strings.Contains(got, "uploaded") {
 		t.Errorf("failed push says %q", got)
@@ -408,5 +412,116 @@ func TestStoppedRunsMarked(t *testing.T) {
 	}
 	if got := historyRow(grout.SyncRunSummary{Source: history.SourceUI, Started: started, Counts: counts}, now); got != "5 minutes ago · App · Uploaded 1" {
 		t.Errorf("finished row = %q", got)
+	}
+}
+
+func stubLine(t *testing.T, migrate bool) *[]bool {
+	t.Helper()
+	var offered []bool
+	previous := showSyncLine
+	showSyncLine = func(_ engine.Line, m bool) (bool, error) {
+		offered = append(offered, m)
+		return migrate && m, nil
+	}
+	t.Cleanup(func() { showSyncLine = previous })
+	return &offered
+}
+
+func legacyLine(id int) engine.Line {
+	return engine.Line{GameID: id, Action: savesync.ActionSkip, Reason: savesync.ReasonSkipLegacySaves, Outcome: engine.OutcomeSkipped}
+}
+
+func TestLineOffersMigrateOnlyForLegacy(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	offered := stubLine(t, false)
+	from := 414
+	migrated := legacyLine(3)
+	migrated.MigratedFrom = &from
+	untracked := legacyLine(0)
+	cases := []struct {
+		line engine.Line
+		want bool
+	}{
+		{legacyLine(3), true},
+		{migrated, false},
+		{untracked, false},
+		{pushLine(3), false},
+	}
+	for _, c := range cases {
+		if got := canMigrate(c.line); got != c.want {
+			t.Errorf("canMigrate(%+v) = %v, want %v", c.line, got, c.want)
+		}
+		*offered = nil
+		l := c.line
+		out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})
+		if err != nil || outcomeOf(out).Kind != OutcomeBack {
+			t.Fatalf("outcome = %+v err = %v", out, err)
+		}
+		if want := []bool{c.want}; !slices.Equal(*offered, want) {
+			t.Errorf("line %+v offered = %v, want %v", c.line, *offered, want)
+		}
+	}
+	if got, want := footerPairs(lineFooter(true)), []string{"B Back", "A Migrate"}; !slices.Equal(got, want) {
+		t.Errorf("migrate footer = %v, want %v", got, want)
+	}
+	if got, want := footerPairs(lineFooter(false)), []string{"B Back"}; !slices.Equal(got, want) {
+		t.Errorf("footer = %v, want %v", got, want)
+	}
+}
+
+func TestLineMigrateOpensRun(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	s.legacy = legacy(3, 5)
+	stubLine(t, true)
+	from := 414
+	st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
+		return engine.Report{RunID: "r2", Lines: []engine.Line{{GameID: 3, Action: savesync.ActionDownload, Reason: savesync.ReasonDownloadFirstSync, Outcome: engine.OutcomeDone, MigratedFrom: &from}}}, nil
+	}, false, nil)
+	l := legacyLine(3)
+	out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})
+	if got := outcomeOf(out); err != nil || got.Kind != OutcomeOpenRun || got.RunID != "r2" || !got.FromSync {
+		t.Fatalf("outcome = %+v err = %v", out, err)
+	}
+	if len(st.options) != 1 {
+		t.Fatalf("options = %+v", st.options)
+	}
+	if o := st.options[0]; o.GameID != 3 || !o.Migrate || o.Source != history.SourceUI {
+		t.Errorf("options = %+v", o)
+	}
+	if want := []string{"Migrating saves..."}; !slices.Equal(st.waits, want) {
+		t.Errorf("waits = %v, want %v", st.waits, want)
+	}
+	if len(s.legacy) != 1 || s.legacy[0].GameID != 5 {
+		t.Errorf("legacy = %v", s.legacy)
+	}
+}
+
+func TestLineMigrateFailureReturnsBack(t *testing.T) {
+	cases := []struct {
+		code grout.Code
+		want OutcomeKind
+		msg  bool
+	}{
+		{grout.CodeServerUnreachable, OutcomeBack, true},
+		{grout.CodeUnauthorized, OutcomeSignedOut, false},
+	}
+	for _, c := range cases {
+		s := syncScreens(t, "dev-1")
+		s.legacy = legacy(3, 5)
+		stubLine(t, true)
+		st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
+			return engine.Report{}, &grout.Error{Code: c.code, Err: errors.New("boom")}
+		}, false, nil)
+		l := legacyLine(3)
+		out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})
+		if err != nil || outcomeOf(out).Kind != c.want {
+			t.Fatalf("%s: outcome = %+v err = %v", c.code, out, err)
+		}
+		if got := len(st.messages) > 0; got != c.msg {
+			t.Errorf("%s: messages = %v", c.code, st.messages)
+		}
+		if len(s.legacy) != 2 {
+			t.Errorf("%s: legacy = %v", c.code, s.legacy)
+		}
 	}
 }

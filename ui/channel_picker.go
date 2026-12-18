@@ -96,7 +96,7 @@ func (s *screens) pickChannel(gameID int) (Outcome, bool, error) {
 		return s.syncFailed(res.err, "unable to switch the save channel"), true, nil
 	}
 	if l, ok := gameLine(res.value, gameID); ok {
-		if err := showSyncLine(l); err != nil {
+		if _, err := showSyncLine(l, false); err != nil {
 			return Outcome{}, true, err
 		}
 	}
