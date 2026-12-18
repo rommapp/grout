@@ -30,6 +30,7 @@ var askMigrate = func(count int) (bool, error) {
 }
 
 func (s *screens) legacyCheck(any) (any, error) {
+	s.pauseBackgroundRefresh()
 	res := untilDone(localize("legacy_checking", "Checking saves..."),
 		gaba.ProcessMessageOptions{ShowThemeBackground: true},
 		func() ([]engine.LegacyGame, error) {

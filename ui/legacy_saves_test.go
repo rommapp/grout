@@ -282,3 +282,26 @@ func TestMigrateRoutes(t *testing.T) {
 		t.Errorf("legacy screens are not transient")
 	}
 }
+
+func TestLegacyCheckStopsBackgroundRefresh(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	stubLegacy(t, nil, nil, true)
+	s.background.start(s.ctx, func(ctx context.Context) error {
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	ran := false
+	legacyGames = func(*grout.Grout, context.Context) ([]engine.LegacyGame, error) {
+		ran = true
+		if s.background.running() {
+			t.Error("background refresh still running during the legacy check")
+		}
+		return nil, nil
+	}
+	if _, err := s.legacyCheck(Outcome{}); err != nil {
+		t.Fatal(err)
+	}
+	if !ran {
+		t.Fatal("legacy check did not run")
+	}
+}
