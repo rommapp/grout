@@ -60,6 +60,26 @@ func (b *backgroundRefresh) stopAndWait() {
 	b.done = nil
 }
 
+func (b *backgroundRefresh) running() bool {
+	if b.done == nil {
+		return false
+	}
+	select {
+	case <-b.done:
+		return false
+	default:
+		return true
+	}
+}
+
+func (b *backgroundRefresh) yield() bool {
+	if !b.running() {
+		return false
+	}
+	b.stopAndWait()
+	return true
+}
+
 func (s *screens) startBackgroundRefresh() {
 	if s.background.started {
 		return
@@ -84,6 +104,12 @@ func (s *screens) stopBackgroundRefresh() {
 func (s *screens) pauseBackgroundRefresh() {
 	s.background.stopAndWait()
 	s.refreshIcon.SetText("")
+}
+
+func (s *screens) yieldBackgroundRefresh() {
+	if s.background.yield() {
+		s.refreshIcon.SetText("")
+	}
 }
 
 func logRefresh(what string, res *grout.RefreshResult, err error) {

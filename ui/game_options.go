@@ -97,7 +97,7 @@ func (s *screens) gameOptions(input any) (any, error) {
 	sync := s.syncAvailable() && gameOnCard(s, in.GameID)
 	var channels []engine.ChannelInfo
 	if sync {
-		s.pauseBackgroundRefresh()
+		s.yieldBackgroundRefresh()
 		res := untilDone(localize("game_options_loading_channels", "Loading save channels..."),
 			gaba.ProcessMessageOptions{ShowThemeBackground: true},
 			func() ([]engine.ChannelInfo, error) {
@@ -192,7 +192,7 @@ func (s *screens) saveChannel(gameID int, items []gaba.ItemWithOptions) (Outcome
 		return Outcome{}, false, nil
 	}
 	ref := grout.GameRef{ID: gameID}
-	s.pauseBackgroundRefresh()
+	s.yieldBackgroundRefresh()
 	res := untilDone(localize("save_sync_syncing", "Syncing saves..."),
 		gaba.ProcessMessageOptions{ShowThemeBackground: true},
 		func() (engine.Report, error) {

@@ -364,3 +364,15 @@ func TestGameOptionsPausesRefresh(t *testing.T) {
 		t.Errorf("waits = %v, want %v", st.waits, want)
 	}
 }
+
+func TestGameOptionsKeepsFinishedRefresh(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	finishedRefresh(t, &s.background)
+	stubGameOptions(t, true, twoChannels, noLatest, startOn(2))
+	if _, err := s.gameOptions(Outcome{GameID: 42}); err != nil {
+		t.Fatal(err)
+	}
+	if !s.background.started {
+		t.Error("opening Game Options reset a finished background refresh")
+	}
+}

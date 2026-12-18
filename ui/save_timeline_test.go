@@ -439,3 +439,20 @@ func TestTimelinePausesRefresh(t *testing.T) {
 		t.Error("timeline loaded before the background refresh finished")
 	}
 }
+
+func TestTimelineKeepsFinishedRefresh(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	finishedRefresh(t, &s.background)
+	stubTimeline(t, nil, nil, func(gaba.GraphListOptions) (*gaba.GraphListResult, error) {
+		return nil, gaba.ErrCancelled
+	})
+	saveTimeline = func(_ *grout.Grout, _ context.Context, _ grout.GameRef, _ string) (grout.Timeline, error) {
+		return twoChannelTimeline(), nil
+	}
+	if _, err := s.saveTimelineList(Outcome{Kind: OutcomeOpenTimeline, GameID: 7}); err != nil {
+		t.Fatal(err)
+	}
+	if !s.background.started {
+		t.Error("opening the timeline reset a finished background refresh")
+	}
+}

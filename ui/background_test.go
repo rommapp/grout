@@ -117,3 +117,51 @@ func TestBackgroundRefreshStopAndWait(t *testing.T) {
 	b.stopAndWait()
 	b.stopAndWait()
 }
+
+func finishedRefresh(t *testing.T, b *backgroundRefresh) {
+	t.Helper()
+	if !b.start(context.Background(), func(context.Context) error { return nil }) {
+		t.Fatal("refresh did not start")
+	}
+	<-b.done
+}
+
+func TestBackgroundRefreshYieldKeepsFinishedRun(t *testing.T) {
+	var b backgroundRefresh
+	finishedRefresh(t, &b)
+	b.yield()
+	if b.start(context.Background(), func(context.Context) error { return nil }) {
+		t.Error("a finished refresh ran again after yield")
+	}
+}
+
+func TestBackgroundRefreshYieldKeepsSkip(t *testing.T) {
+	var b backgroundRefresh
+	b.skip()
+	b.yield()
+	if b.start(context.Background(), func(context.Context) error { return nil }) {
+		t.Error("a skipped refresh ran after yield")
+	}
+}
+
+func TestBackgroundRefreshYieldStopsRunning(t *testing.T) {
+	var b backgroundRefresh
+	var finished atomic.Bool
+	running := make(chan struct{})
+	b.start(context.Background(), func(ctx context.Context) error {
+		close(running)
+		<-ctx.Done()
+		time.Sleep(20 * time.Millisecond)
+		finished.Store(true)
+		return ctx.Err()
+	})
+	<-running
+	b.yield()
+	if !finished.Load() {
+		t.Fatal("yield returned before the running refresh stopped")
+	}
+	if !b.start(context.Background(), func(context.Context) error { return nil }) {
+		t.Error("an interrupted refresh did not run again")
+	}
+	b.stopAndWait()
+}
