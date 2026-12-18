@@ -38,6 +38,9 @@ func Run(ctx context.Context, g *grout.Grout) error {
 	if err := initI18n(); err != nil {
 		return err
 	}
+	if err := setLanguage(g.Settings().Language); err != nil {
+		gaba.GetLogger().Error("unable to apply the language", "language", g.Settings().Language, "error", err)
+	}
 	mapping := setupInputMapping(g, g.Firmware())
 	gaba.Init(gabaOptions(g.Firmware(), g.Settings().SwapFaceButtons))
 	defer gaba.Close()
@@ -54,12 +57,10 @@ func Run(ctx context.Context, g *grout.Grout) error {
 func (s *screens) funcs() map[Screen]router.ScreenFunc {
 	return map[Screen]router.ScreenFunc{
 		ScreenSplash:              s.splash,
+		ScreenLanguage:            s.language,
 		ScreenServerForm:          s.serverForm,
 		ScreenSignIn:              s.signIn,
 		ScreenPairing:             s.pairing,
-		ScreenCodeEntry:           s.codeEntry,
-		ScreenRegistering:         s.registering,
-		ScreenRegisterFailed:      s.registerFailed,
 		ScreenUnreachable:         s.unreachable,
 		ScreenTooOld:              s.tooOld,
 		ScreenPlatforms:           s.platforms,

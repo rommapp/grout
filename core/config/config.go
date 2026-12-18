@@ -56,7 +56,7 @@ type Config struct {
 	ApiTimeout                   DurationSeconds             `json:"api_timeout"`
 	DownloadTimeout              DurationSeconds             `json:"download_timeout"`
 	LogLevel                     LogLevel                    `json:"log_level,omitempty"`
-	Language                     string                      `json:"language,omitempty"`
+	Language                     Language                    `json:"language,omitempty"`
 	CollectionView               CollectionView              `json:"collection_view,omitempty"`
 	KidMode                      bool                        `json:"kid_mode,omitempty"`
 	ReleaseChannel               ReleaseChannel              `json:"release_channel,omitempty"`
@@ -81,7 +81,7 @@ func applyDefaults(c *Config) {
 		c.DownloadTimeout = DurationSeconds(60 * time.Minute)
 	}
 	if c.Language == "" {
-		c.Language = "en"
+		c.Language = LanguageEnglish
 	}
 	if c.LogLevel == "" {
 		c.LogLevel = LogLevelError

@@ -43,7 +43,7 @@ func (s *screens) pairing(input any) (any, error) {
 	}, s.g.PairWait)
 	result := wait.value
 	if wait.err == nil && result.Outcome == auth.OutcomeApproved {
-		return Outcome{Kind: OutcomeSignedIn, DeviceName: name}, nil
+		return s.pairingApproved(result.DeviceID, name)
 	}
 	if !wait.done || s.cancelledCall(wait.err) {
 		return Outcome{Kind: OutcomeCancelled, DeviceName: name}, nil
@@ -53,11 +53,21 @@ func (s *screens) pairing(input any) (any, error) {
 	}
 	switch result.Outcome {
 	case auth.OutcomeDenied:
-		showMessage(localize("login_error_pairing_denied", "Pairing was denied on the server."))
+		notify(localize("login_error_pairing_denied", "Pairing was denied on the server."))
 	case auth.OutcomeExpired:
-		showMessage(localize("login_error_pairing_expired", "The pairing request expired.\nPlease try again."))
+		notify(localize("login_error_pairing_expired", "The pairing request expired.\nPlease try again."))
 	default:
-		showMessage(unexpectedMessage())
+		notify(unexpectedMessage())
+	}
+	return Outcome{Kind: OutcomeFailed, DeviceName: name}, nil
+}
+
+func (s *screens) pairingApproved(deviceID, name string) (any, error) {
+	res := runSignIn(s, func(ctx context.Context) (OutcomeKind, error) {
+		return s.finishSignIn(ctx, deviceID, name)
+	})
+	if out, done, err := s.signInResult(res, name); done {
+		return out, err
 	}
 	return Outcome{Kind: OutcomeFailed, DeviceName: name}, nil
 }
@@ -66,11 +76,8 @@ func (s *screens) pairingFailed(err error, name string) (any, error) {
 	if s.stopped() {
 		return nil, err
 	}
-	if grout.CodeOf(err) == grout.CodeServerUnreachable {
-		return Outcome{Kind: OutcomeUnreachable, Err: err, DeviceName: name}, nil
-	}
 	gaba.GetLogger().Error("pairing failed", "error", err)
-	showMessage(unexpectedMessage())
+	notify(signInFailureMessage(err, s.hostURL()))
 	return Outcome{Kind: OutcomeFailed, DeviceName: name}, nil
 }
 

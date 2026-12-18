@@ -22,3 +22,16 @@ func TestRomStoragesOrder(t *testing.T) {
 		t.Fatalf("rom storages = %v", got)
 	}
 }
+
+func TestLanguagesOrder(t *testing.T) {
+	want := []Language{LanguageEnglish, LanguageGerman, LanguageSpanish, LanguageFrench, LanguageItalian, LanguagePortuguese, LanguageRussian, LanguageJapanese}
+	if got := Languages(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("languages = %v", got)
+	}
+	codes := []string{"en", "de", "es", "fr", "it", "pt", "ru", "ja"}
+	for i, l := range Languages() {
+		if string(l) != codes[i] {
+			t.Errorf("language %d = %q, want %q", i, l, codes[i])
+		}
+	}
+}

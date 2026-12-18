@@ -473,3 +473,20 @@ func TestUpdateSettingsRejectsOddBackupLimit(t *testing.T) {
 		wantCode(t, err, CodeBadRequest)
 	}
 }
+
+func TestUpdateSettingsLanguage(t *testing.T) {
+	g := openTest(t)
+	before := g.Settings()
+	_, err := g.UpdateSettings(SettingsPatch{Language: ptr(config.Language("xx"))})
+	wantCode(t, err, CodeBadRequest)
+	if after := g.Settings(); !reflect.DeepEqual(after, before) {
+		t.Fatalf("settings changed: %+v", after)
+	}
+	got, err := g.UpdateSettings(SettingsPatch{Language: ptr(config.LanguageGerman)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Language != config.LanguageGerman || g.Settings().Language != config.LanguageGerman {
+		t.Fatalf("language = %q", got.Language)
+	}
+}

@@ -17,23 +17,48 @@ const (
 	schemeHTTPS = "https://"
 )
 
+var notify = showMessage
+
 func (s *screens) serverForm(input any) (any, error) {
-	root := serverFormIsRoot(outcomeOf(input))
+	in := outcomeOf(input)
+	root := serverFormIsRoot(in)
+	if in.Kind == OutcomeApplied {
+		gaba.GetLogger().Debug("No RomM Host Configured, starting login flow")
+	}
 	var host config.Host
 	if cfg := s.g.Settings(); len(cfg.Hosts) > 0 {
 		host = cfg.Hosts[0]
 	}
 	for {
-		updated, err := drawServerForm(host, root)
+		edited, err := drawServerFormFn(host, root)
 		if errors.Is(err, gaba.ErrCancelled) {
 			return Outcome{Kind: OutcomeCancelled}, nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		if err := s.g.SetHost(updated); err != nil {
-			showMessage(setHostMessage(err))
-			host = updated
+		host = edited
+		res := validateHost(s, edited)
+		if s.stopped() {
+			return nil, s.ctx.Err()
+		}
+		if !res.done {
+			return Outcome{Kind: OutcomeQuit}, nil
+		}
+		if res.err != nil {
+			gaba.GetLogger().Error("server check failed", "error", res.err)
+			notify(hostCheckMessage(res.err, edited.URL(), res.value.ServerVersion))
+			continue
+		}
+		if res.value.SignInAccepted {
+			if err := moveHost(s.g, edited); err != nil {
+				notify(flowErrorMessage(err, edited.URL()))
+				continue
+			}
+			return Outcome{Kind: OutcomeRetry}, nil
+		}
+		if err := setHost(s.g, edited); err != nil {
+			notify(setHostMessage(err))
 			continue
 		}
 		return Outcome{Kind: OutcomeSaved}, nil
@@ -158,5 +183,5 @@ func boolIndex(b bool) int {
 }
 
 func serverFormIsRoot(in Outcome) bool {
-	return in.Kind == OutcomeNoServer || in.Kind == OutcomeCancelled
+	return in.Kind == OutcomeCancelled
 }

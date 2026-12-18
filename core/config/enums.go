@@ -102,3 +102,20 @@ const SaveBackupsUnlimited = -1
 func SaveBackupChoices() []int {
 	return []int{5, 10, 15, SaveBackupsUnlimited}
 }
+
+type Language string
+
+const (
+	LanguageEnglish    Language = "en"
+	LanguageGerman     Language = "de"
+	LanguageSpanish    Language = "es"
+	LanguageFrench     Language = "fr"
+	LanguageItalian    Language = "it"
+	LanguagePortuguese Language = "pt"
+	LanguageRussian    Language = "ru"
+	LanguageJapanese   Language = "ja"
+)
+
+func Languages() []Language {
+	return []Language{LanguageEnglish, LanguageGerman, LanguageSpanish, LanguageFrench, LanguageItalian, LanguagePortuguese, LanguageRussian, LanguageJapanese}
+}

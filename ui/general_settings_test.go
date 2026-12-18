@@ -28,7 +28,7 @@ func TestGeneralRowsOrder(t *testing.T) {
 		"Box Art", "Downloaded Games", "Archived Downloads", "Download Art", "Download Art Kind",
 		"Download Screenshot Preview", "Download Splash Art", "Download Game Thumbnail", "Download Marquee Image",
 		"Download Game Video", "Download Game Bezel", "Download Game Manual", "Download Game Box back",
-		"Download Game Fan Art", "Region in Gamelist Names", "Swap Face Buttons",
+		"Download Game Fan Art", "Region in Gamelist Names", "Language", "Swap Face Buttons",
 	}
 	if !reflect.DeepEqual(labels, want) {
 		t.Errorf("labels = %v, want %v", labels, want)
@@ -256,5 +256,61 @@ func TestGeneralFooter(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got[0], footerCancel()) || !reflect.DeepEqual(got[2], footerSave()) {
 		t.Errorf("footer = %v", got)
+	}
+}
+
+func stubSetLanguage(t *testing.T) *[]config.Language {
+	t.Helper()
+	calls := &[]config.Language{}
+	previous := setLanguage
+	setLanguage = func(l config.Language) error {
+		*calls = append(*calls, l)
+		return nil
+	}
+	t.Cleanup(func() { setLanguage = previous })
+	return calls
+}
+
+func stubLanguageSave(t *testing.T) {
+	t.Helper()
+	previous := updateSettings
+	updateSettings = func(g *grout.Grout, p grout.SettingsPatch) (config.Config, error) {
+		cfg := g.Settings()
+		if p.Language != nil {
+			cfg.Language = *p.Language
+		}
+		return cfg, nil
+	}
+	t.Cleanup(func() { updateSettings = previous })
+}
+
+func TestGeneralSaveAppliesLanguage(t *testing.T) {
+	s := testScreens(t)
+	calls := stubSetLanguage(t)
+	stubLanguageSave(t)
+	stubDrawTable(t, func(items []gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
+		pick(items, settingKeyLanguage, 1)
+		return &gaba.OptionsListResult{Items: items, Action: gaba.ListActionConfirmed}, nil
+	})
+	if _, err := s.generalSettings(nil); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(*calls, []config.Language{config.LanguageGerman}) {
+		t.Errorf("language calls = %v, want [de]", *calls)
+	}
+}
+
+func TestGeneralSaveUnchangedLanguage(t *testing.T) {
+	s := testScreens(t)
+	calls := stubSetLanguage(t)
+	stubLanguageSave(t)
+	stubDrawTable(t, func(items []gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
+		return &gaba.OptionsListResult{Items: items, Action: gaba.ListActionConfirmed}, nil
+	})
+	if _, err := s.generalSettings(nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(*calls) != 0 {
+		t.Errorf("language calls = %v, want none", *calls)
 	}
 }

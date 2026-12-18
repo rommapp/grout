@@ -4,12 +4,43 @@ import (
 	"sync/atomic"
 
 	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/i18n"
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/firmware"
 )
 
 var setFlipFaceButtons = gaba.SetFlipFaceButtons
+
+var setLanguage = func(l config.Language) error { return i18n.SetWithCode(string(l)) }
+
+func languageName(l config.Language) string {
+	switch l {
+	case config.LanguageGerman:
+		return localize("settings_language_german", "Deutsch")
+	case config.LanguageSpanish:
+		return localize("settings_language_spanish", "Español")
+	case config.LanguageFrench:
+		return localize("settings_language_french", "Français")
+	case config.LanguageItalian:
+		return localize("settings_language_italian", "Italiano")
+	case config.LanguagePortuguese:
+		return localize("settings_language_portuguese", "Português")
+	case config.LanguageRussian:
+		return localize("settings_language_russian", "Русский")
+	case config.LanguageJapanese:
+		return localize("settings_language_japanese", "日本語")
+	}
+	return localize("settings_language_english", "English")
+}
+
+func languageOptions() []gaba.Option {
+	options := make([]gaba.Option, 0, len(config.Languages()))
+	for _, l := range config.Languages() {
+		options = append(options, gaba.Option{DisplayName: languageName(l), Value: l})
+	}
+	return options
+}
 
 func artKindOption(id, fallback string, kind config.ArtKind) gaba.Option {
 	return gaba.Option{DisplayName: localize(id, fallback), Value: kind}
@@ -181,6 +212,13 @@ func generalRows(fw *firmware.Firmware, cfg config.Config) []settingRow {
 			visible: gamelist,
 		},
 		{
+			key: settingKeyLanguage, label: localize("settings_language", "Language"),
+			options: languageOptions(),
+			get:     func(c config.Config) any { return c.Language },
+			set:     func(p *grout.SettingsPatch, v any) { l := v.(config.Language); p.Language = &l },
+			def:     config.LanguageEnglish,
+		},
+		{
 			key: settingKeySwapFaceButtons, label: localize("settings_swap_face_buttons", "Swap Face Buttons"),
 			options: []gaba.Option{
 				{DisplayName: localize("common_false", "False"), Value: false},
@@ -204,6 +242,11 @@ func (s *screens) generalSettings(any) (any, error) {
 	}
 	if res.action == tableSaved && res.before.SwapFaceButtons != res.after.SwapFaceButtons {
 		setFlipFaceButtons(res.after.SwapFaceButtons)
+	}
+	if res.action == tableSaved && res.before.Language != res.after.Language {
+		if err := setLanguage(res.after.Language); err != nil {
+			gaba.GetLogger().Error("unable to apply the language", "language", res.after.Language, "error", err)
+		}
 	}
 	return Outcome{Kind: OutcomeBack}, nil
 }

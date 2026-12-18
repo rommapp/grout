@@ -40,6 +40,8 @@ type SettingsPatch struct {
 	MuOSRomStorage  *config.RomStorage
 
 	SaveBackupLimit *int
+
+	Language *config.Language
 }
 
 type AdditionalDownloadsPatch struct {
@@ -87,6 +89,9 @@ func setIf[T any](dst *T, v *T) {
 func (p SettingsPatch) validate() error {
 	if p.DownloadedGames != nil && !slices.Contains(config.DownloadedGamesModes(), *p.DownloadedGames) {
 		return badSetting("unknown downloaded games mode %q", *p.DownloadedGames)
+	}
+	if p.Language != nil && !slices.Contains(config.Languages(), *p.Language) {
+		return badSetting("unknown language %q", *p.Language)
 	}
 	if p.LogLevel != nil && !slices.Contains(config.LogLevels(), *p.LogLevel) {
 		return badSetting("unknown log level %q", *p.LogLevel)
@@ -169,6 +174,7 @@ func (p SettingsPatch) apply(c *config.Config) {
 	setIf(&c.CollectionView, p.CollectionView)
 	setIf(&c.MuOSRomStorage, p.MuOSRomStorage)
 	setIf(&c.SaveBackupLimit, p.SaveBackupLimit)
+	setIf(&c.Language, p.Language)
 }
 
 func (g *Grout) UpdateSettings(p SettingsPatch) (config.Config, error) {

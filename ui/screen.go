@@ -14,9 +14,6 @@ const (
 	ScreenServerForm
 	ScreenSignIn
 	ScreenPairing
-	ScreenCodeEntry
-	ScreenRegistering
-	ScreenRegisterFailed
 	ScreenUnreachable
 	ScreenTooOld
 	ScreenPlatforms
@@ -48,21 +45,21 @@ const (
 	ScreenSaveTimeline
 	ScreenSnapshotDetail
 	ScreenSaveSyncSettings
+	ScreenLanguage
 )
 
 const screenBack Screen = -2
 
 func Screens() []Screen {
 	return []Screen{
-		ScreenSplash, ScreenServerForm, ScreenSignIn, ScreenPairing, ScreenCodeEntry,
-		ScreenRegistering, ScreenRegisterFailed, ScreenUnreachable, ScreenTooOld,
+		ScreenSplash, ScreenServerForm, ScreenSignIn, ScreenPairing, ScreenUnreachable, ScreenTooOld,
 		ScreenPlatforms, ScreenSignOutConfirm, ScreenRefreshing, ScreenCollections,
 		ScreenCollectionPlatforms, ScreenGames, ScreenSearch, ScreenFilters, ScreenDetails,
 		ScreenMapping, ScreenGameOptions, ScreenGameQR, ScreenBios,
 		ScreenSettings, ScreenGeneralSettings, ScreenCollectionsSettings, ScreenTools, ScreenAdvanced, ScreenInfo,
 		ScreenSyncMenu, ScreenSyncNow, ScreenResolveConflicts, ScreenChannelPicker,
 		ScreenSyncHistory, ScreenSyncRun, ScreenSyncLine, ScreenSaveTimeline, ScreenSnapshotDetail,
-		ScreenSaveSyncSettings,
+		ScreenSaveSyncSettings, ScreenLanguage,
 	}
 }
 
@@ -77,12 +74,9 @@ const (
 	OutcomeSaved                   OutcomeKind = "saved"
 	OutcomeCancelled               OutcomeKind = "cancelled"
 	OutcomePair                    OutcomeKind = "pair"
-	OutcomeCode                    OutcomeKind = "code"
 	OutcomeChangeServer            OutcomeKind = "change_server"
-	OutcomeSignedIn                OutcomeKind = "signed_in"
 	OutcomeNeedsRegistration       OutcomeKind = "needs_registration"
 	OutcomeFailed                  OutcomeKind = "failed"
-	OutcomeRegistered              OutcomeKind = "registered"
 	OutcomeRetry                   OutcomeKind = "retry"
 	OutcomeQuit                    OutcomeKind = "quit"
 	OutcomeSignOut                 OutcomeKind = "sign_out"

@@ -29,6 +29,7 @@ const (
 	settingKeyFanArt            settingKey = "fan_art"
 	settingKeyGamelistRegion    settingKey = "gamelist_region"
 	settingKeySwapFaceButtons   settingKey = "swap_face_buttons"
+	settingKeyLanguage          settingKey = "language"
 
 	settingKeyCollections        settingKey = "collections"
 	settingKeySmartCollections   settingKey = "smart_collections"

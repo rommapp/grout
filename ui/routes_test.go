@@ -17,35 +17,32 @@ func TestRoutes(t *testing.T) {
 		kind OutcomeKind
 		next Screen
 	}{
-		{ScreenSplash, OutcomeNoServer, ScreenServerForm},
+		{ScreenSplash, OutcomeNoServer, ScreenLanguage},
+		{ScreenLanguage, OutcomeApplied, ScreenServerForm},
+		{ScreenLanguage, OutcomeQuit, exit},
 		{ScreenSplash, OutcomeSignedOut, ScreenSignIn},
 		{ScreenSplash, OutcomeUnreachable, ScreenUnreachable},
 		{ScreenSplash, OutcomeTooOld, ScreenTooOld},
 		{ScreenSplash, OutcomeReady, ScreenPlatforms},
 		{ScreenSplash, OutcomeNeedsRefresh, ScreenRefreshing},
-		{ScreenSplash, OutcomeNeedsRegistration, ScreenRegistering},
+		{ScreenSplash, OutcomeNeedsRegistration, ScreenSignIn},
 		{ScreenSplash, OutcomeCancelled, exit},
 		{ScreenSplash, OutcomeQuit, exit},
-		{ScreenServerForm, OutcomeSaved, ScreenSplash},
+		{ScreenServerForm, OutcomeSaved, ScreenSignIn},
+		{ScreenServerForm, OutcomeRetry, ScreenSplash},
+		{ScreenServerForm, OutcomeQuit, exit},
+		{ScreenSignIn, OutcomeQuit, exit},
+		{ScreenPairing, OutcomeQuit, exit},
 		{ScreenServerForm, OutcomeCancelled, exit},
 		{ScreenSignIn, OutcomePair, ScreenPairing},
-		{ScreenSignIn, OutcomeCode, ScreenCodeEntry},
-		{ScreenSignIn, OutcomeChangeServer, ScreenServerForm},
-		{ScreenSignIn, OutcomeCancelled, ScreenServerForm},
-		{ScreenPairing, OutcomeSignedIn, ScreenSplash},
+		{ScreenSignIn, OutcomeNeedsMapping, ScreenMapping},
+		{ScreenSignIn, OutcomeNeedsRefresh, ScreenRefreshing},
+		{ScreenSignIn, OutcomeReady, ScreenPlatforms},
+		{ScreenPairing, OutcomeNeedsMapping, ScreenMapping},
+		{ScreenPairing, OutcomeNeedsRefresh, ScreenRefreshing},
+		{ScreenPairing, OutcomeReady, ScreenPlatforms},
 		{ScreenPairing, OutcomeFailed, ScreenSignIn},
 		{ScreenPairing, OutcomeCancelled, ScreenSignIn},
-		{ScreenPairing, OutcomeUnreachable, ScreenUnreachable},
-		{ScreenCodeEntry, OutcomeSignedIn, ScreenSplash},
-		{ScreenCodeEntry, OutcomeNeedsRegistration, ScreenRegistering},
-		{ScreenCodeEntry, OutcomeRetry, ScreenCodeEntry},
-		{ScreenCodeEntry, OutcomeCancelled, ScreenSignIn},
-		{ScreenCodeEntry, OutcomeUnreachable, ScreenUnreachable},
-		{ScreenRegistering, OutcomeRegistered, ScreenSplash},
-		{ScreenRegistering, OutcomeFailed, ScreenRegisterFailed},
-		{ScreenRegistering, OutcomeCancelled, ScreenSignIn},
-		{ScreenRegisterFailed, OutcomeRetry, ScreenRegistering},
-		{ScreenRegisterFailed, OutcomeCancelled, ScreenSignIn},
 		{ScreenUnreachable, OutcomeRetry, ScreenSplash},
 		{ScreenUnreachable, OutcomeChangeServer, ScreenServerForm},
 		{ScreenUnreachable, OutcomeQuit, exit},
@@ -251,15 +248,39 @@ func step(t *testing.T, tbl *table, stack *router.Stack, from Screen, kind Outco
 
 func reachSignIn(t *testing.T, tbl *table, stack *router.Stack) {
 	t.Helper()
-	step(t, tbl, stack, ScreenSplash, OutcomeNoServer, ScreenServerForm)
-	step(t, tbl, stack, ScreenServerForm, OutcomeSaved, ScreenSplash)
-	step(t, tbl, stack, ScreenSplash, OutcomeSignedOut, ScreenSignIn)
+	step(t, tbl, stack, ScreenSplash, OutcomeNoServer, ScreenLanguage)
+	step(t, tbl, stack, ScreenLanguage, OutcomeApplied, ScreenServerForm)
+	step(t, tbl, stack, ScreenServerForm, OutcomeSaved, ScreenSignIn)
 }
 
-func TestFirstLaunchCancelReachesServerForm(t *testing.T) {
+func stepIn(t *testing.T, tbl *table, stack *router.Stack, from Screen, kind OutcomeKind, want Screen) Outcome {
+	t.Helper()
+	return outcomeOf(step(t, tbl, stack, from, kind, want))
+}
+
+func TestFirstLaunchBackChain(t *testing.T) {
 	tbl, stack := newTable(), router.NewStack()
 	reachSignIn(t, tbl, stack)
-	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
+	form := stepIn(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
+	if form.Kind != OutcomeApplied || serverFormIsRoot(form) {
+		t.Fatalf("server form input = %+v", form)
+	}
+	step(t, tbl, stack, ScreenServerForm, OutcomeCancelled, ScreenLanguage)
+	step(t, tbl, stack, ScreenLanguage, OutcomeQuit, router.ScreenExit)
+}
+
+func TestResignInBackReachesRootServerForm(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	step(t, tbl, stack, ScreenSplash, OutcomeSignedOut, ScreenSignIn)
+	form := stepIn(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
+	if !serverFormIsRoot(form) || !stack.IsEmpty() {
+		t.Fatalf("server form input = %+v, stack len = %d", form, stack.Len())
+	}
+	step(t, tbl, stack, ScreenServerForm, OutcomeSaved, ScreenSignIn)
+	again := stepIn(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
+	if !serverFormIsRoot(again) {
+		t.Fatalf("server form input = %+v", again)
+	}
 	step(t, tbl, stack, ScreenServerForm, OutcomeCancelled, router.ScreenExit)
 }
 
@@ -269,27 +290,6 @@ func TestCancelAfterFailedPairingLeavesSignIn(t *testing.T) {
 	step(t, tbl, stack, ScreenSignIn, OutcomePair, ScreenPairing)
 	step(t, tbl, stack, ScreenPairing, OutcomeFailed, ScreenSignIn)
 	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
-}
-
-func TestCancelAfterCodeEntryLeavesSignIn(t *testing.T) {
-	tbl, stack := newTable(), router.NewStack()
-	reachSignIn(t, tbl, stack)
-	step(t, tbl, stack, ScreenSignIn, OutcomeCode, ScreenCodeEntry)
-	step(t, tbl, stack, ScreenCodeEntry, OutcomeCancelled, ScreenSignIn)
-	step(t, tbl, stack, ScreenSignIn, OutcomeCancelled, ScreenServerForm)
-}
-
-func TestCodeRetryDoesNotGrowStack(t *testing.T) {
-	tbl, stack := newTable(), router.NewStack()
-	reachSignIn(t, tbl, stack)
-	step(t, tbl, stack, ScreenSignIn, OutcomeCode, ScreenCodeEntry)
-	before := stack.Len()
-	for i := 0; i < 3; i++ {
-		step(t, tbl, stack, ScreenCodeEntry, OutcomeRetry, ScreenCodeEntry)
-	}
-	if stack.Len() != before {
-		t.Errorf("stack len = %d, want %d", stack.Len(), before)
-	}
 }
 
 func TestUnreachableRetryLoopDoesNotGrowStack(t *testing.T) {
@@ -456,31 +456,6 @@ func TestSearchAppliedStillForwards(t *testing.T) {
 	}
 }
 
-func TestSignInGoesThroughSplash(t *testing.T) {
-	stack := router.NewStack()
-	stack.Push(ScreenSignIn, nil, nil)
-	next, _ := newTable().transition(ScreenCodeEntry, Outcome{Kind: OutcomeSignedIn}, stack)
-	if next != ScreenSplash || !stack.IsEmpty() {
-		t.Errorf("next = %d len = %d", next, stack.Len())
-	}
-}
-
-func TestServerFormSavedClearsStack(t *testing.T) {
-	tbl, stack := newTable(), router.NewStack()
-	step(t, tbl, stack, ScreenSplash, OutcomeNoServer, ScreenServerForm)
-	step(t, tbl, stack, ScreenServerForm, OutcomeSaved, ScreenSplash)
-	step(t, tbl, stack, ScreenSplash, OutcomeSignedOut, ScreenSignIn)
-	step(t, tbl, stack, ScreenSignIn, OutcomeChangeServer, ScreenServerForm)
-	step(t, tbl, stack, ScreenServerForm, OutcomeCancelled, ScreenSignIn)
-}
-
-func TestChangeServerBackReturnsToSignIn(t *testing.T) {
-	tbl, stack := newTable(), router.NewStack()
-	reachSignIn(t, tbl, stack)
-	step(t, tbl, stack, ScreenSignIn, OutcomeChangeServer, ScreenServerForm)
-	step(t, tbl, stack, ScreenServerForm, OutcomeCancelled, ScreenSignIn)
-}
-
 func TestDetailsRoutes(t *testing.T) {
 	tbl, stack := newTable(), router.NewStack()
 	q := library.Query{PlatformID: 3}
@@ -567,5 +542,32 @@ func TestSyncNowReturnsToSyncMenu(t *testing.T) {
 	step(t, tbl, stack, ScreenSyncMenu, OutcomeBack, ScreenPlatforms)
 	if !isTransient(ScreenSyncNow) {
 		t.Errorf("sync now is kept on the stack")
+	}
+}
+
+func TestSignInSuccessClearsStack(t *testing.T) {
+	for _, kind := range []OutcomeKind{OutcomeNeedsMapping, OutcomeNeedsRefresh, OutcomeReady} {
+		for _, from := range []Screen{ScreenSignIn, ScreenPairing} {
+			tbl, stack := newTable(), router.NewStack()
+			reachSignIn(t, tbl, stack)
+			if from == ScreenPairing {
+				step(t, tbl, stack, ScreenSignIn, OutcomePair, ScreenPairing)
+			}
+			tbl.transition(from, Outcome{Kind: kind}, stack)
+			if !stack.IsEmpty() {
+				t.Errorf("%d + %s left stack len %d", from, kind, stack.Len())
+			}
+		}
+	}
+}
+
+func TestRemovedSignInScreensAreGone(t *testing.T) {
+	for _, s := range Screens() {
+		if _, ok := newTable().routes[s]; !ok {
+			t.Errorf("screen %d has no routes", s)
+		}
+	}
+	if got, want := len(Screens()), int(ScreenLanguage)+1; got != want {
+		t.Errorf("screens = %d, want %d", got, want)
 	}
 }

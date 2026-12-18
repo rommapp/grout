@@ -7,8 +7,9 @@ import (
 )
 
 type route struct {
-	next  Screen
-	clear bool
+	next     Screen
+	clear    bool
+	fallback Screen
 }
 
 func routes() map[Screen]map[OutcomeKind]route {
@@ -17,50 +18,46 @@ func routes() map[Screen]map[OutcomeKind]route {
 	to := func(s Screen) route { return route{next: s} }
 	platforms := route{next: ScreenPlatforms, clear: true}
 	splash := route{next: ScreenSplash, clear: true}
+	mapping := route{next: ScreenMapping, clear: true}
+	refreshing := route{next: ScreenRefreshing, clear: true}
 	return map[Screen]map[OutcomeKind]route{
 		ScreenSplash: {
-			OutcomeNoServer:          to(ScreenServerForm),
+			OutcomeNoServer:          to(ScreenLanguage),
 			OutcomeSignedOut:         to(ScreenSignIn),
 			OutcomeUnreachable:       to(ScreenUnreachable),
 			OutcomeTooOld:            to(ScreenTooOld),
-			OutcomeNeedsRegistration: to(ScreenRegistering),
+			OutcomeNeedsRegistration: to(ScreenSignIn),
 			OutcomeReady:             platforms,
 			OutcomeNeedsRefresh:      to(ScreenRefreshing),
 			OutcomeNeedsMapping:      to(ScreenMapping),
 			OutcomeCancelled:         exit,
 			OutcomeQuit:              exit,
 		},
+		ScreenLanguage: {
+			OutcomeApplied: to(ScreenServerForm),
+			OutcomeQuit:    exit,
+		},
 		ScreenServerForm: {
-			OutcomeSaved:     splash,
+			OutcomeSaved:     to(ScreenSignIn),
+			OutcomeRetry:     splash,
 			OutcomeCancelled: back,
+			OutcomeQuit:      exit,
 		},
 		ScreenSignIn: {
 			OutcomePair:         to(ScreenPairing),
-			OutcomeCode:         to(ScreenCodeEntry),
-			OutcomeChangeServer: to(ScreenServerForm),
-			OutcomeCancelled:    {next: ScreenServerForm, clear: true},
+			OutcomeNeedsMapping: mapping,
+			OutcomeNeedsRefresh: refreshing,
+			OutcomeReady:        platforms,
+			OutcomeCancelled:    {next: screenBack, fallback: ScreenServerForm},
+			OutcomeQuit:         exit,
 		},
 		ScreenPairing: {
-			OutcomeSignedIn:    splash,
-			OutcomeFailed:      to(ScreenSignIn),
-			OutcomeCancelled:   to(ScreenSignIn),
-			OutcomeUnreachable: to(ScreenUnreachable),
-		},
-		ScreenCodeEntry: {
-			OutcomeSignedIn:          splash,
-			OutcomeNeedsRegistration: to(ScreenRegistering),
-			OutcomeRetry:             to(ScreenCodeEntry),
-			OutcomeCancelled:         to(ScreenSignIn),
-			OutcomeUnreachable:       to(ScreenUnreachable),
-		},
-		ScreenRegistering: {
-			OutcomeRegistered: splash,
-			OutcomeFailed:     to(ScreenRegisterFailed),
-			OutcomeCancelled:  to(ScreenSignIn),
-		},
-		ScreenRegisterFailed: {
-			OutcomeRetry:     to(ScreenRegistering),
-			OutcomeCancelled: to(ScreenSignIn),
+			OutcomeNeedsMapping: mapping,
+			OutcomeNeedsRefresh: refreshing,
+			OutcomeReady:        platforms,
+			OutcomeFailed:       to(ScreenSignIn),
+			OutcomeCancelled:    to(ScreenSignIn),
+			OutcomeQuit:         exit,
 		},
 		ScreenUnreachable: {
 			OutcomeRetry:        {next: ScreenSplash, clear: true},
@@ -207,7 +204,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 
 func isTransient(s Screen) bool {
 	switch s {
-	case ScreenSplash, ScreenPairing, ScreenRegistering, ScreenRegisterFailed, ScreenSignOutConfirm, ScreenRefreshing, ScreenMapping, ScreenSyncNow, ScreenResolveConflicts, ScreenChannelPicker:
+	case ScreenSplash, ScreenPairing, ScreenSignOutConfirm, ScreenRefreshing, ScreenMapping, ScreenSyncNow, ScreenResolveConflicts, ScreenChannelPicker:
 		return true
 	}
 	return false
@@ -237,6 +234,11 @@ func (t *table) transition(from Screen, result any, stack *router.Stack) (Screen
 		return router.ScreenExit, nil
 	case screenBack:
 		entry := stack.Pop()
+		if entry == nil && r.fallback != 0 {
+			stack.Clear()
+			t.last[r.fallback] = outcome
+			return r.fallback, outcome
+		}
 		if entry == nil {
 			return router.ScreenExit, nil
 		}
