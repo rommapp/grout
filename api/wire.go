@@ -729,6 +729,7 @@ const (
 	SyncReasonNeedsSigilChoice          = SyncReason(savesync.ReasonNeedsSigilChoice)
 	SyncReasonUntracked                 = SyncReason(savesync.ReasonUntracked)
 	SyncReasonUnsupported               = SyncReason(savesync.ReasonUnsupported)
+	SyncReasonSkipLegacySaves           = SyncReason(savesync.ReasonSkipLegacySaves)
 	SyncReasonFailed                    = SyncReason(savesync.ReasonFailed)
 )
 

@@ -48,4 +48,5 @@ Every save sync decision returns one of these reason codes.
 | `needs-sigil-choice` | sigil found more than one place the save could be: alternates, profiles or an ambiguous card. |
 | `untracked` | The file on the card matches no game in RomM. |
 | `unsupported` | The current is a multi-file or folder save in the other format, which Grout cannot place. |
+| `skip-legacy-saves` | The channel has no current and RomM holds saves for the game from before channels. |
 | `failed` | Reading, sending or placing the save failed; the line says why. |

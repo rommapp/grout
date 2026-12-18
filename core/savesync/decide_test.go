@@ -107,13 +107,13 @@ func TestEveryReasonHasDescriptionAndAction(t *testing.T) {
 			t.Fatalf("%s: %q %q", r, r.Description(), r.Action())
 		}
 	}
-	if len(Reasons()) != 18 {
+	if len(Reasons()) != 19 {
 		t.Fatalf("%d reasons", len(Reasons()))
 	}
 }
 
 func TestSkipReasonsSkip(t *testing.T) {
-	for _, r := range []Reason{ReasonNeedsChannelChoice, ReasonNeedsSigilChoice, ReasonUntracked, ReasonUnsupported, ReasonFailed} {
+	for _, r := range []Reason{ReasonNeedsChannelChoice, ReasonNeedsSigilChoice, ReasonUntracked, ReasonUnsupported, ReasonSkipLegacySaves, ReasonFailed} {
 		if r.Action() != ActionSkip {
 			t.Fatalf("%s: %q", r, r.Action())
 		}

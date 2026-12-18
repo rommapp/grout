@@ -35,6 +35,7 @@ const (
 	ReasonNeedsSigilChoice          Reason = "needs-sigil-choice"
 	ReasonUntracked                 Reason = "untracked"
 	ReasonUnsupported               Reason = "unsupported"
+	ReasonSkipLegacySaves           Reason = "skip-legacy-saves"
 	ReasonFailed                    Reason = "failed"
 )
 
@@ -62,6 +63,7 @@ var reasons = []reasonInfo{
 	{ReasonNeedsSigilChoice, ActionSkip, "sigil found more than one place the save could be: alternates, profiles or an ambiguous card."},
 	{ReasonUntracked, ActionSkip, "The file on the card matches no game in RomM."},
 	{ReasonUnsupported, ActionSkip, "The current is a multi-file or folder save in the other format, which Grout cannot place."},
+	{ReasonSkipLegacySaves, ActionSkip, "The channel has no current and RomM holds saves for the game from before channels."},
 	{ReasonFailed, ActionSkip, "Reading, sending or placing the save failed; the line says why."},
 }
 

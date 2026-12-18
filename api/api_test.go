@@ -290,7 +290,7 @@ func TestSyncContractListsMatchCore(t *testing.T) {
 		SyncReasonAdoptMatchesCurrent, SyncReasonDownloadFirstSync, SyncReasonDownloadLocalMissing,
 		SyncReasonDownloadServerAhead, SyncReasonConflictFirstSync, SyncReasonConflictBothChanged,
 		SyncReasonConflictMoved, SyncReasonConflictMovedFromOlder, SyncReasonConflictHardcoreDowngrade,
-		SyncReasonNeedsChannelChoice, SyncReasonNeedsSigilChoice, SyncReasonUntracked, SyncReasonUnsupported,
+		SyncReasonNeedsChannelChoice, SyncReasonNeedsSigilChoice, SyncReasonUntracked, SyncReasonUnsupported, SyncReasonSkipLegacySaves,
 		SyncReasonFailed,
 	}
 	if !reflect.DeepEqual(strs(SyncReasons()), strs(reasons)) {

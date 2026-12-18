@@ -413,6 +413,7 @@ sync_reason_nothing_no_save = "There is no save for this game on this device or 
 sync_reason_nothing_up_to_date = "This device's save matches the server's latest save."
 sync_reason_push_empty_channel = "The server has no save on this channel yet, so this device's save is the newest."
 sync_reason_push_local_changed = "You played since the last sync, so this device's save is newer than the server's."
+sync_reason_skip_legacy_saves = "RomM has saves for this game from an older version of Grout. Migrate them from the Sync menu."
 sync_reason_unsupported = "The server's save is in a format Grout cannot place on this device."
 sync_reason_untracked = "This file does not match any game in RomM."
 sync_run_empty = "No games in this run."
