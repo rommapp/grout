@@ -203,3 +203,61 @@ func TestNewestLegacyTieBreaksOnID(t *testing.T) {
 		t.Fatalf("legacy %+v", got)
 	}
 }
+
+func TestLegacyGuardIgnoresForeignChannelCurrent(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "data")
+	foreign := channelFor("ch-x", "default", 5, r.snapshot(t, 4, "theirs"))
+	foreign.IsOwn = false
+	r.srv.Channel = []romm.Channel{foreign}
+	r.srv.SaveList = []romm.Save{legacySave(414, 1, legacyNewer)}
+	line := oneLine(t, r.run(t, []Game{gbaGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Reason != savesync.ReasonSkipLegacySaves || line.Outcome != OutcomeSkipped {
+		t.Fatalf("line %+v", line)
+	}
+	if len(r.srv.SavesCalls) != 1 {
+		t.Fatalf("saves calls %v", r.srv.SavesCalls)
+	}
+	if len(r.srv.PushCalls) != 0 {
+		t.Fatalf("pushes %d", len(r.srv.PushCalls))
+	}
+}
+
+func TestMigrateIntoExistingEmptyOwnChannel(t *testing.T) {
+	r := newRunEnv(t)
+	empty := channelFor("ch-1", "default", 5, nil)
+	copied := channelFor("ch-1", "default", 5, r.snapshot(t, 20, "copied"))
+	r.srv.ChannelsSeq = [][]romm.Channel{{empty}, {copied}}
+	r.srv.SaveList = []romm.Save{legacySave(414, 1, legacyNewer)}
+	r.srv.Pushes = []pushResult{{R: written(20)}}
+	line := oneLine(t, r.run(t, []Game{gbaGame()}, RunOptions{Phase: PhaseAll, Migrate: true}))
+	if len(r.srv.PushCalls) != 1 {
+		t.Fatalf("pushes %d", len(r.srv.PushCalls))
+	}
+	m := r.srv.PushCalls[0].Manifest
+	if m.ChannelID != "ch-1" || m.Label != "" || m.ExpectedCurrentID != nil || m.Save == nil || m.Save.CopyOf != 414 {
+		t.Fatalf("manifest %+v save %+v", m, m.Save)
+	}
+	if line.Reason != savesync.ReasonDownloadFirstSync || line.MigratedFrom == nil || *line.MigratedFrom != 414 {
+		t.Fatalf("line %+v", line)
+	}
+}
+
+func TestSyncAfterMigrateSettles(t *testing.T) {
+	r := newRunEnv(t)
+	copied := channelFor("ch-1", "default", 5, r.snapshot(t, 20, "copied"))
+	r.srv.ChannelsSeq = [][]romm.Channel{nil, nil, {copied}}
+	r.srv.SaveList = []romm.Save{legacySave(414, 1, legacyNewer)}
+	r.srv.Pushes = []pushResult{{R: written(20)}}
+	r.run(t, []Game{gbaGame()}, RunOptions{Phase: PhaseAll, Migrate: true})
+	r.srv.ChannelsSeq = nil
+	r.srv.Channel = []romm.Channel{copied}
+	r.srv.PushCalls = nil
+	line := oneLine(t, r.run(t, []Game{gbaGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Reason != savesync.ReasonNothingUpToDate {
+		t.Fatalf("line %+v", line)
+	}
+	if len(r.srv.PushCalls) != 0 {
+		t.Fatalf("pushes %d", len(r.srv.PushCalls))
+	}
+}

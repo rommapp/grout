@@ -49,7 +49,7 @@ func romFileIDs(games []Game) []int {
 
 func legacyCandidate(g Game, channels []romm.Channel) bool {
 	for _, c := range channelsFor(channels, g.RomFileID) {
-		if c.Current != nil {
+		if c.IsOwn && c.Current != nil {
 			return false
 		}
 	}
