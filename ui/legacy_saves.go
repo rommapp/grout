@@ -13,7 +13,7 @@ var legacyGames = (*grout.Grout).LegacyGames
 
 var askMigrate = func(count int) (bool, error) {
 	_, err := gaba.ConfirmationMessage(
-		localizeWith("legacy_prompt", "{{.Count}} games have saves from an older version of Grout.\nMove them to snapshots?", map[string]any{"Count": count}),
+		legacyPrompt(count),
 		[]gaba.FooterHelpItem{
 			footerItem("B", "button_not_now", "Not Now"),
 			footerItem("A", "button_migrate", "Migrate"),
@@ -64,6 +64,13 @@ func (s *screens) legacyCheck(any) (any, error) {
 		gaba.GetLogger().Error("unable to store the dismissed legacy prompt", "error", err)
 	}
 	return Outcome{Kind: OutcomeSkipped}, nil
+}
+
+func legacyPrompt(count int) string {
+	if count == 1 {
+		return localize("legacy_prompt_one", "1 game has a legacy RomM save.\nIt needs to be migrated before\nit can sync to this device.")
+	}
+	return localizeWith("legacy_prompt", "{{.Count}} games have legacy RomM saves.\nThey need to be migrated before\nthey can sync to this device.", map[string]any{"Count": count})
 }
 
 func legacyIDs(games []engine.LegacyGame) []int {

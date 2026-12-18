@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
@@ -139,14 +140,38 @@ func TestLegacyCheckAllDismissedNoPrompt(t *testing.T) {
 	}
 }
 
-func TestLegacyPromptIsTwoLines(t *testing.T) {
+func TestLegacyPromptText(t *testing.T) {
+	for _, c := range []struct {
+		count int
+		want  string
+	}{
+		{1, "1 game has a legacy RomM save.\nIt needs to be migrated before\nit can sync to this device."},
+		{3, "3 games have legacy RomM saves.\nThey need to be migrated before\nthey can sync to this device."},
+	} {
+		got := legacyPrompt(c.count)
+		if got != c.want {
+			t.Errorf("legacyPrompt(%d) = %q, want %q", c.count, got, c.want)
+		}
+	}
+	for _, line := range strings.Split(legacyPrompt(999), "\n") {
+		if len(line) > 36 {
+			t.Errorf("line %q is %d characters, wraps on the device", line, len(line))
+		}
+	}
+}
+
+func TestLegacyPromptStrings(t *testing.T) {
 	var keys map[string]any
 	if _, err := toml.DecodeFile("../resources/locales/active.en.toml", &keys); err != nil {
 		t.Fatal(err)
 	}
-	want := "{{.Count}} games have saves from an older version of Grout.\nMove them to snapshots?"
-	if got, _ := keys["legacy_prompt"].(string); got != want {
-		t.Errorf("legacy_prompt = %q", got)
+	for key, want := range map[string]string{
+		"legacy_prompt":     "{{.Count}} games have legacy RomM saves.\nThey need to be migrated before\nthey can sync to this device.",
+		"legacy_prompt_one": "1 game has a legacy RomM save.\nIt needs to be migrated before\nit can sync to this device.",
+	} {
+		if got, _ := keys[key].(string); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
 	}
 	for key, value := range map[string]string{
 		"button_not_now":     "Not Now",
