@@ -55,6 +55,7 @@ var methods = []method{
 	{"exit_actions.list", exitActionsList},
 	{"exit_actions.run", exitActionsRun},
 	{"sync.run", syncRun},
+	{"sync.legacy", syncLegacy},
 	{"sync.resolve", syncResolve},
 	{"sync.choose_channel", syncChooseChannel},
 	{"sync.channels", syncChannels},
@@ -693,11 +694,22 @@ func syncRun(ctx context.Context, s *Server, args []byte, emit func(Event)) (any
 	if !slices.Contains(engine.Phases(), phase) {
 		return nil, badRequest(fmt.Errorf("unknown sync phase %q", a.Phase))
 	}
-	rep, err := s.g.Sync(ctx, grout.SyncOptions{GameID: a.GameID, RomPath: a.RomPath, Phase: phase, DryRun: a.DryRun, Source: history.Source(a.Source)}, progress(emit))
+	rep, err := s.g.Sync(ctx, grout.SyncOptions{GameID: a.GameID, RomPath: a.RomPath, Phase: phase, DryRun: a.DryRun, Migrate: a.Migrate, Source: history.Source(a.Source)}, progress(emit))
 	if len(rep.Lines) == 0 && err != nil {
 		return nil, err
 	}
 	return toSyncReport(rep), err
+}
+
+func syncLegacy(ctx context.Context, s *Server, args []byte, _ func(Event)) (any, error) {
+	if err := noArgs(args); err != nil {
+		return nil, err
+	}
+	games, err := s.g.LegacyGames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return toSyncLegacy(games), nil
 }
 
 func checkSyncRef(id int, romPath string) error {

@@ -138,6 +138,20 @@ func (s ManifestSave) MarshalJSON() ([]byte, error) {
 	}{s.Hash, s.Shape, s.Format})
 }
 
+func (s *ManifestSave) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		Hash   string     `json:"hash"`
+		Shape  SaveShape  `json:"shape"`
+		Format SaveFormat `json:"format"`
+		CopyOf int        `json:"copy_of"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	*s = ManifestSave(raw)
+	return nil
+}
+
 type Manifest struct {
 	RomFileID                int           `json:"rom_file_id"`
 	ChannelID                string        `json:"channel_id"`

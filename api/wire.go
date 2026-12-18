@@ -638,6 +638,7 @@ type SyncArgs struct {
 	RomPath string     `json:"rom_path"`
 	Phase   string     `json:"phase"`
 	DryRun  bool       `json:"dry_run"`
+	Migrate bool       `json:"migrate"`
 	Source  SyncSource `json:"source"`
 }
 
@@ -762,6 +763,7 @@ type SyncLine struct {
 	SavePath      string      `json:"save_path"`
 	Backup        string      `json:"backup"`
 	Error         string      `json:"error"`
+	MigratedFrom  *int        `json:"migrated_from"`
 }
 
 type SyncReport struct {
@@ -818,6 +820,7 @@ func toSyncLines(ls []engine.Line) []SyncLine {
 			SavePath:      l.SavePath,
 			Backup:        l.Backup,
 			Error:         l.Error,
+			MigratedFrom:  l.MigratedFrom,
 		})
 	}
 	return lines
@@ -825,6 +828,26 @@ func toSyncLines(ls []engine.Line) []SyncLine {
 
 func toSyncReport(r engine.Report) SyncReport {
 	return SyncReport{Phase: string(r.Phase), DryRun: r.DryRun, RunID: r.RunID, Lines: toSyncLines(r.Lines)}
+}
+
+type SyncLegacyGame struct {
+	GameID    int    `json:"game_id"`
+	Game      string `json:"game"`
+	RomFileID int    `json:"rom_file_id"`
+	SaveID    int    `json:"save_id"`
+	SavedAt   string `json:"saved_at"`
+}
+
+type SyncLegacyResult struct {
+	Games []SyncLegacyGame `json:"games"`
+}
+
+func toSyncLegacy(games []engine.LegacyGame) SyncLegacyResult {
+	out := make([]SyncLegacyGame, 0, len(games))
+	for _, g := range games {
+		out = append(out, SyncLegacyGame{GameID: g.GameID, Game: g.Game, RomFileID: g.RomFileID, SaveID: g.SaveID, SavedAt: wireTime(g.SavedAt)})
+	}
+	return SyncLegacyResult{Games: out}
 }
 
 func toSyncChannels(chs []engine.ChannelInfo) SyncChannelsResult {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/md5"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/url"
 	"reflect"
@@ -461,5 +462,81 @@ func TestFakeServerSavesByRom(t *testing.T) {
 	}
 	if q := f.CallsTo("/api/saves")[1].Query; q != "rom_ids=1&rom_ids=2" {
 		t.Fatalf("query = %q", q)
+	}
+}
+
+func copyManifest(channel string, copyOf int) romm.Manifest {
+	return romm.Manifest{RomFileID: 42, ChannelID: channel, Label: "default", Save: &romm.ManifestSave{CopyOf: copyOf}}
+}
+
+func TestFakePushCopyOf(t *testing.T) {
+	f := New(t)
+	ctx := context.Background()
+	legacy := []byte("legacy bytes")
+	f.AddSave(1, romm.Save{ID: 414, FileName: "old.sav"}, legacy)
+	res, err := f.Client.Push(ctx, "dev", copyManifest("c1", 414), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Kind != romm.PushWritten || res.Snapshot.Save == nil {
+		t.Fatalf("res = %+v", res)
+	}
+	save := res.Snapshot.Save
+	sum := md5.Sum(legacy)
+	if save.ID == 414 || save.Format != "" || save.Shape != "" || save.ContentHash != hex.EncodeToString(sum[:]) || save.FileName != "old.sav" {
+		t.Fatalf("save = %+v", save)
+	}
+	if string(f.Saves[save.ID]) != string(legacy) || string(f.Saves[414]) != string(legacy) {
+		t.Fatalf("saves = %q %q", f.Saves[save.ID], f.Saves[414])
+	}
+	chans, err := f.Client.Channels(ctx, "dev", []int{42})
+	if err != nil || len(chans) != 1 || chans[0].ID != "c1" || chans[0].Current == nil || chans[0].Current.ID != res.Snapshot.ID {
+		t.Fatalf("channels = %+v err = %v", chans, err)
+	}
+}
+
+func TestFakePushCopyOfExpectedCurrent(t *testing.T) {
+	f := New(t)
+	ctx := context.Background()
+	f.AddSave(1, romm.Save{ID: 414, FileName: "old.sav"}, []byte("legacy"))
+	data := []byte("save one")
+	first, err := f.Client.Push(ctx, "dev", saveManifest("c1", data, false), pushPart("a.srm", data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.Client.Push(ctx, "dev", copyManifest("c1", 414), nil)
+	if err != nil || res.Kind != romm.PushMoved || res.Current.ID != first.Snapshot.ID {
+		t.Fatalf("res = %+v err = %v", res, err)
+	}
+	m := copyManifest("c1", 414)
+	id := first.Snapshot.ID
+	m.ExpectedCurrentID = &id
+	res, err = f.Client.Push(ctx, "dev", m, nil)
+	if err != nil || res.Kind != romm.PushWritten || res.Snapshot.ParentSnapshotID == nil || *res.Snapshot.ParentSnapshotID != id {
+		t.Fatalf("res = %+v err = %v", res, err)
+	}
+}
+
+func TestFakePushCopyOfUnknown(t *testing.T) {
+	f := New(t)
+	_, err := f.Client.Push(context.Background(), "dev", copyManifest("c1", 999), nil)
+	var se *romm.StatusError
+	if !errors.As(err, &se) || se.Code != 404 {
+		t.Fatalf("err = %v", err)
+	}
+	if len(f.Channels) != 0 {
+		t.Fatalf("channels = %+v", f.Channels)
+	}
+}
+
+func TestFakePushCopyOfUnknownChannel(t *testing.T) {
+	f := New(t)
+	f.AddSave(1, romm.Save{ID: 414}, []byte("legacy"))
+	m := copyManifest("nope", 414)
+	m.Label = ""
+	_, err := f.Client.Push(context.Background(), "dev", m, nil)
+	var se *romm.StatusError
+	if !errors.As(err, &se) || se.Code != 404 {
+		t.Fatalf("err = %v", err)
 	}
 }

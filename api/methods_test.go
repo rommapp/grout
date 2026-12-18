@@ -58,6 +58,7 @@ var tableMethods = []string{
 	"exit_actions.list",
 	"exit_actions.run",
 	"sync.run",
+	"sync.legacy",
 	"sync.resolve",
 	"sync.choose_channel",
 	"sync.channels",
@@ -392,6 +393,12 @@ func TestEveryMethodRoundTrip(t *testing.T) {
 		check func(t *testing.T, raw json.RawMessage)
 	}{`{"game_id":1,"dry_run":true}`, func(t *testing.T, raw json.RawMessage) {
 		wantKeys(t, "sync.run", raw, "phase", "dry_run", "run_id", "lines")
+	}}
+	cases["sync.legacy"] = struct {
+		args  string
+		check func(t *testing.T, raw json.RawMessage)
+	}{"", func(t *testing.T, raw json.RawMessage) {
+		wantKeys(t, "sync.legacy", raw, "games")
 	}}
 	cases["sync.resolve"] = struct {
 		args  string
@@ -1233,7 +1240,7 @@ func syncedServerWith(t *testing.T) (*Server, string, *fakeromm.Server) {
 	return s, root, srv
 }
 
-var syncLineKeys = []string{"game_id", "game", "rom_file_id", "rom_path", "channel_id", "channel_label", "format", "shape", "emulator", "local_hash", "recorded_hash", "server_current", "server_hash", "action", "reason", "outcome", "snapshot", "save_path", "backup", "error"}
+var syncLineKeys = []string{"game_id", "game", "rom_file_id", "rom_path", "channel_id", "channel_label", "format", "shape", "emulator", "local_hash", "recorded_hash", "server_current", "server_hash", "action", "reason", "outcome", "snapshot", "save_path", "backup", "error", "migrated_from"}
 
 func TestSyncRunMethod(t *testing.T) {
 	s, _ := syncedServer(t)
@@ -1274,6 +1281,39 @@ func TestSyncRunBadPhase(t *testing.T) {
 func TestSyncRunBothScopes(t *testing.T) {
 	s, _ := syncedServer(t)
 	noResult(t, callRaw(t, s, "sync.run", []byte(`{"game_id":1,"rom_path":"/x/game1.gba"}`), nil), CodeBadRequest)
+}
+
+func TestSyncRunMigrateNeedsAllGames(t *testing.T) {
+	s, _ := syncedServer(t)
+	noResult(t, callRaw(t, s, "sync.run", []byte(`{"game_id":1,"migrate":true}`), nil), CodeBadRequest)
+	noResult(t, callRaw(t, s, "sync.run", []byte(`{"rom_path":"/x/game1.gba","migrate":true}`), nil), CodeBadRequest)
+}
+
+func TestSyncLegacyMethod(t *testing.T) {
+	s, _, srv := syncedServerWith(t)
+	noResult(t, callRaw(t, s, "sync.legacy", []byte(`{"game_id":1}`), nil), CodeBadRequest)
+	raw := mustOK(t, s, "sync.legacy", "")
+	if string(field(t, raw, "games")) != "[]" {
+		t.Fatalf("legacy = %s", raw)
+	}
+	at := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+	srv.AddSave(1, romm.Save{ID: 414, FileName: "game1.srm", UpdatedAt: at}, []byte("legacy one"))
+	raw = mustOK(t, s, "sync.legacy", "")
+	wantEachKeys(t, "legacy game", field(t, raw, "games"), 1, "game_id", "game", "rom_file_id", "save_id", "saved_at")
+	g := items(t, field(t, raw, "games"))[0]
+	if string(field(t, g, "game_id")) != "1" || string(field(t, g, "save_id")) != "414" || string(field(t, g, "saved_at")) != `"2026-11-30T09:00:00Z"` {
+		t.Fatalf("game = %s", g)
+	}
+}
+
+func TestSyncRunMigrateLine(t *testing.T) {
+	s, _, srv := syncedServerWith(t)
+	srv.AddSave(1, romm.Save{ID: 414, FileName: "game1.srm", UpdatedAt: time.Now().UTC()}, []byte("legacy one"))
+	raw := mustOK(t, s, "sync.run", `{"migrate":true,"dry_run":true}`)
+	lines := items(t, field(t, raw, "lines"))
+	if len(lines) != 1 || string(field(t, lines[0], "migrated_from")) != "414" {
+		t.Fatalf("lines = %s", raw)
+	}
 }
 
 func TestSyncResolveBadChoice(t *testing.T) {

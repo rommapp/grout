@@ -166,7 +166,11 @@ func (e *Engine) place(kind placementKind, l local, temp string, s romm.Snapshot
 		}
 		return c.Hashes, c.State, nil
 	case placeNative:
-		if _, err := PlaceNative(e.Host, l.Loc.Dir, l.Name, temp, s.Shape); err != nil {
+		shape := s.Shape
+		if s.Format == "" && shape == "" {
+			shape = romm.ShapeSingle
+		}
+		if _, err := PlaceNative(e.Host, l.Loc.Dir, l.Name, temp, shape); err != nil {
 			return savesync.Hashes{}, nil, err
 		}
 		members, err := NativeMembers(e.Host, l.Loc.Dir, l.Name)

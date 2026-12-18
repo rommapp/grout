@@ -23,6 +23,7 @@ type SyncOptions struct {
 	RomPath string
 	Phase   engine.Phase
 	DryRun  bool
+	Migrate bool
 	Source  history.Source
 	Stop    func() bool
 }
@@ -217,6 +218,9 @@ func checkSyncScope(o SyncOptions) (engine.Phase, error) {
 	if o.GameID == 0 && o.RomPath == "" && phase != engine.PhaseAll {
 		return "", newError(CodeBadRequest, fmt.Errorf("sync phase %q needs a game", phase))
 	}
+	if o.Migrate && (o.GameID != 0 || o.RomPath != "" || phase != engine.PhaseAll) {
+		return "", newError(CodeBadRequest, errors.New("migrate syncs every game; give no game and phase all"))
+	}
 	return phase, nil
 }
 
@@ -298,7 +302,7 @@ func (g *Grout) Sync(ctx context.Context, o SyncOptions, progress func(library.P
 			report(library.Progress{Stage: library.StageSync, Done: offset + done, Total: len(ids)})
 		}
 	}
-	rep, runErr := s.eng.Run(ctx, games, untracked, engine.RunOptions{Phase: phase, DryRun: o.DryRun, Stop: o.Stop}, tick)
+	rep, runErr := s.eng.Run(ctx, games, untracked, engine.RunOptions{Phase: phase, DryRun: o.DryRun, Migrate: o.Migrate, Stop: o.Stop}, tick)
 
 	ran := map[int]engine.Line{}
 	var out []engine.Line

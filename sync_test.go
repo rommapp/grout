@@ -849,3 +849,12 @@ func TestSyncUsesUnlimitedBackups(t *testing.T) {
 		t.Fatalf("kept %d backups, want %d", len(entries), pulls)
 	}
 }
+
+func TestSyncMigrateRequiresAllGames(t *testing.T) {
+	e := newSyncEnv(t)
+	ctx := context.Background()
+	for _, o := range []SyncOptions{{Migrate: true, GameID: 1}, {Migrate: true, RomPath: "/x"}, {Migrate: true, Phase: engine.PhasePre}} {
+		_, err := e.g.Sync(ctx, o, nil)
+		wantCode(t, err, CodeBadRequest)
+	}
+}

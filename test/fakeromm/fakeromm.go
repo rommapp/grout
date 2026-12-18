@@ -900,6 +900,22 @@ func (f *Server) servePush(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
+	if m.Save.CopyOf != 0 {
+		data, ok := f.Saves[m.Save.CopyOf]
+		if !ok {
+			writeStatusJSON(w, http.StatusNotFound, map[string]string{"detail": "Save not found"})
+			return
+		}
+		hashes, err := savesync.HashBlob(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			http.Error(w, "bad save", http.StatusInternalServerError)
+			return
+		}
+		part = data
+		partName = f.saveNames[m.Save.CopyOf]
+		m.Save = &romm.ManifestSave{Hash: hashes.Content}
+	}
+
 	idx := -1
 	for i, c := range f.Channels {
 		if c.ID == m.ChannelID {

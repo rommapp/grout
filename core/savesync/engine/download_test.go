@@ -135,6 +135,21 @@ func TestPlacementEmptyFormat(t *testing.T) {
 	}
 }
 
+func TestDownloadEmptyFormatPlacesSingle(t *testing.T) {
+	d := newDownloadEnv(t)
+	cur := d.snapshot(t, 23, []byte("copied-save"), "", "")
+	var line Line
+	if err := d.e.download(context.Background(), pushGame(), channelTarget(), nativeLocal("/saves", "g.srm"), cur, false, &line); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, d.root, "/saves/g.srm"); got != "copied-save" {
+		t.Fatalf("card = %q", got)
+	}
+	if line.Outcome != OutcomeDone || line.Reason == savesync.ReasonUnsupported {
+		t.Fatalf("line = %+v", line)
+	}
+}
+
 func TestDownloadNeutralRestores(t *testing.T) {
 	d := newDownloadEnv(t)
 	unit := []byte("neutral-unit")
