@@ -1,8 +1,7 @@
 version: '3'
 
-# Deploys push the build over what is on the device, so its config.json, cache
-# and the rest survive. The platformless config only goes on a device that has
-# none. Pass --fresh to wipe the install first:
+# Deploys push the build over what is on the device, so its cache
+# and the rest survive. Pass --fresh to wipe the install first:
 #
 #   task deploy:next -- --fresh
 
@@ -24,15 +23,6 @@ tasks:
           *" --fresh "*) adb shell rm -rf "{{.PARENT}}/{{.DIR}}" ;;
         esac
       - adb push "{{.SRC}}" "{{.PARENT}}"
-      # adb shell drops the exit status on these devices, so ask for an answer
-      # either way. No answer means adb failed, not that the config is missing.
-      - |
-        answer=$(adb shell "if [ -f '{{.PARENT}}/{{.DIR}}/config.json' ]; then echo present; else echo absent; fi")
-        case "$answer" in
-          *present*) ;;
-          *absent*) adb push config-platformless.json "{{.PARENT}}/{{.DIR}}/config.json" ;;
-          *) echo "could not check for config.json on the device: $answer" >&2; exit 1 ;;
-        esac
 
   next:
     desc: Deploy to NextUI device via ADB (-- --fresh wipes config)
