@@ -525,3 +525,24 @@ func TestLineMigrateFailureReturnsBack(t *testing.T) {
 		}
 	}
 }
+
+func TestLineMigrateWithoutRowsOpensRun(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	s.legacy = legacy(3, 5)
+	stubLine(t, true)
+	from := 414
+	st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
+		return engine.Report{RunID: "r2", Lines: []engine.Line{{GameID: 3, Action: savesync.ActionNothing, Reason: savesync.ReasonNothingUpToDate, Outcome: engine.OutcomeDone, MigratedFrom: &from}}}, nil
+	}, false, []grout.PendingConflict{{}})
+	l := legacyLine(3)
+	out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})
+	if got := outcomeOf(out); err != nil || got.Kind != OutcomeOpenRun || got.RunID != "r2" || !got.FromSync {
+		t.Fatalf("outcome = %+v err = %v", out, err)
+	}
+	if len(st.messages) != 0 {
+		t.Errorf("messages = %v", st.messages)
+	}
+	if len(s.legacy) != 1 || s.legacy[0].GameID != 5 {
+		t.Errorf("legacy = %v", s.legacy)
+	}
+}
