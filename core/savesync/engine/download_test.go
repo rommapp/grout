@@ -111,6 +111,30 @@ func TestPlacementTable(t *testing.T) {
 	}
 }
 
+func TestPlacementEmptyFormat(t *testing.T) {
+	cases := []struct {
+		name   string
+		shape  romm.SaveShape
+		folder bool
+		want   placementKind
+	}{
+		{"empty shape native", "", false, placeNative},
+		{"single native", romm.ShapeSingle, false, placeNative},
+		{"empty shape primary", "", true, placePrimary},
+		{"single primary", romm.ShapeSingle, true, placePrimary},
+		{"folder unsupported", romm.ShapeFolder, false, placeUnsupported},
+		{"multi unsupported", romm.ShapeMulti, false, placeUnsupported},
+		{"multi primary unsupported", romm.ShapeMulti, true, placeUnsupported},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := placementFor("", c.shape, c.folder); got != c.want {
+				t.Errorf("placementFor(\"\", %q, %v) = %v, want %v", c.shape, c.folder, got, c.want)
+			}
+		})
+	}
+}
+
 func TestDownloadNeutralRestores(t *testing.T) {
 	d := newDownloadEnv(t)
 	unit := []byte("neutral-unit")

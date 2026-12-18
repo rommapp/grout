@@ -32,6 +32,10 @@ func placementFor(format romm.SaveFormat, shape romm.SaveShape, neutralFolder bo
 		if shape == romm.ShapeSingle || shape == romm.ShapeMulti {
 			return placeNative
 		}
+	case "":
+		if shape == "" || shape == romm.ShapeSingle {
+			return placementFor(romm.FormatNative, romm.ShapeSingle, neutralFolder)
+		}
 	case romm.FormatNative:
 		if !neutralFolder {
 			return placeNative
