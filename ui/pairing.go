@@ -11,8 +11,7 @@ import (
 )
 
 const (
-	maxPairingQRSize = 320
-	qrQuietZone      = 4
+	qrQuietZone = 4
 )
 
 func (s *screens) pairing(input any) (any, error) {
@@ -33,8 +32,7 @@ func (s *screens) pairing(input any) (any, error) {
 	if err != nil {
 		gaba.GetLogger().Warn("unable to draw the pairing QR code", "error", err)
 	}
-	message := localize("device_pairing_instructions", "Scan the QR Code to Pair") + "\n" +
-		localizeWith("device_pairing_code", "Code: {{.Code}}", map[string]any{"Code": started.value.UserCode})
+	message := localize("device_pairing_instructions", "Scan the QR Code to Pair")
 	wait := process(s.ctx, message, gaba.ProcessMessageOptions{
 		CancelButton: icons.VirtualButtonB,
 		ImageBytes:   qr,
@@ -82,7 +80,7 @@ func (s *screens) pairingFailed(err error, name string) (any, error) {
 }
 
 func pairingQRSize(screenHeight int32) int {
-	return min(maxPairingQRSize, int(screenHeight)/2)
+	return int(screenHeight) * 2 / 3
 }
 
 func qrPNG(content string, size int) ([]byte, error) {
