@@ -206,3 +206,25 @@ func TestChannelDecodesSnapshotCount(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 }
+
+func TestManifestSaveCopyOf(t *testing.T) {
+	b, err := json.Marshal(Manifest{RomFileID: 435, ChannelID: "c", Label: "default", Save: &ManifestSave{CopyOf: 414}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	if !strings.Contains(s, `"save":{"copy_of":414}`) || strings.Contains(s, `"hash"`) {
+		t.Fatalf("got %s", s)
+	}
+}
+
+func TestManifestSaveUnchanged(t *testing.T) {
+	b, err := json.Marshal(Manifest{RomFileID: 1, ChannelID: "c", Save: &ManifestSave{Hash: "h", Shape: ShapeSingle, Format: FormatNative}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"rom_file_id":1,"channel_id":"c","expected_current_id":null,"save":{"hash":"h","shape":"SINGLE","format":"native"},"is_hardcore":false}`
+	if string(b) != want {
+		t.Fatalf("got %s", b)
+	}
+}

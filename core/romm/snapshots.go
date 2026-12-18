@@ -122,6 +122,20 @@ type ManifestSave struct {
 	Hash   string     `json:"hash"`
 	Shape  SaveShape  `json:"shape"`
 	Format SaveFormat `json:"format"`
+	CopyOf int        `json:"-"`
+}
+
+func (s ManifestSave) MarshalJSON() ([]byte, error) {
+	if s.CopyOf != 0 {
+		return json.Marshal(struct {
+			CopyOf int `json:"copy_of"`
+		}{s.CopyOf})
+	}
+	return json.Marshal(struct {
+		Hash   string     `json:"hash"`
+		Shape  SaveShape  `json:"shape"`
+		Format SaveFormat `json:"format"`
+	}{s.Hash, s.Shape, s.Format})
 }
 
 type Manifest struct {
