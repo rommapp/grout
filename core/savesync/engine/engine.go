@@ -15,6 +15,7 @@ type Server interface {
 	Push(ctx context.Context, deviceID string, m romm.Manifest, save *romm.PushPart) (romm.PushResult, error)
 	Hold(ctx context.Context, deviceID string, snapshotID int) (romm.Snapshot, error)
 	DownloadSave(ctx context.Context, s romm.SnapshotSave) (*romm.Body, error)
+	Saves(ctx context.Context, romIDs []int) ([]romm.Save, error)
 }
 
 type Game struct {

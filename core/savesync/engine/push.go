@@ -23,27 +23,31 @@ type target struct {
 	Label   string
 }
 
-func (e *Engine) push(ctx context.Context, g Game, t target, l local, approve bool, line *Line) error {
-	channelID, label := "", t.Label
-	var expected *int
+func (e *Engine) resolveTarget(ctx context.Context, g Game, t target) (string, string, *int, error) {
 	if t.Create {
 		channels, err := e.Server.Channels(ctx, e.DeviceID, []int{g.RomFileID})
 		if err != nil {
-			return fmt.Errorf("listing channels for %s: %w", g.Name, err)
+			return "", "", nil, fmt.Errorf("listing channels for %s: %w", g.Name, err)
 		}
 		if newestOwnLabelled(channels, defaultChannelLabel) != nil {
-			return errChannelAppeared
+			return "", "", nil, errChannelAppeared
 		}
-		if channelID, err = NewChannelID(); err != nil {
-			return err
+		id, err := NewChannelID()
+		if err != nil {
+			return "", "", nil, err
 		}
-		label = defaultChannelLabel
-	} else {
-		if t.Channel == nil {
-			return fmt.Errorf("pushing %s: no channel", g.Name)
-		}
-		channelID = t.Channel.ID
-		expected = t.Channel.CurrentSnapshotID
+		return id, defaultChannelLabel, nil, nil
+	}
+	if t.Channel == nil {
+		return "", "", nil, fmt.Errorf("pushing %s: no channel", g.Name)
+	}
+	return t.Channel.ID, t.Label, t.Channel.CurrentSnapshotID, nil
+}
+
+func (e *Engine) push(ctx context.Context, g Game, t target, l local, approve bool, line *Line) error {
+	channelID, label, expected, err := e.resolveTarget(ctx, g, t)
+	if err != nil {
+		return err
 	}
 	line.ChannelID = channelID
 	line.ChannelLabel = label

@@ -13,9 +13,10 @@ import (
 const channelBatchSize = 50
 
 type RunOptions struct {
-	Phase  Phase
-	DryRun bool
-	Stop   func() bool
+	Phase   Phase
+	DryRun  bool
+	Migrate bool
+	Stop    func() bool
 }
 
 type gameResult struct {
@@ -54,11 +55,7 @@ func (e *Engine) Run(ctx context.Context, games []Game, untracked []string, o Ru
 			return report, nil
 		}
 		batch := games[start:min(start+channelBatchSize, len(games))]
-		ids := make([]int, len(batch))
-		for i, g := range batch {
-			ids[i] = g.RomFileID
-		}
-		channels, err := e.Server.Channels(ctx, e.DeviceID, ids)
+		channels, err := e.Server.Channels(ctx, e.DeviceID, romFileIDs(batch))
 		if err != nil {
 			if stopsRun(err) {
 				return report, err
@@ -69,6 +66,10 @@ func (e *Engine) Run(ctx context.Context, games []Game, untracked []string, o Ru
 			}
 			continue
 		}
+		legacy, savesErr := e.legacySaves(ctx, batch, channels)
+		if stopsRun(savesErr) {
+			return report, savesErr
+		}
 		for i, g := range batch {
 			if i > 0 && stopped() {
 				return report, nil
@@ -76,7 +77,16 @@ func (e *Engine) Run(ctx context.Context, games []Game, untracked []string, o Ru
 			if err := ctx.Err(); err != nil {
 				return report, err
 			}
-			line, err := e.runGame(ctx, g, channelsFor(channels, g.RomFileID), o)
+			if savesErr != nil && legacyCandidate(g, channels) {
+				report.Lines = append(report.Lines, failedLine(newLine(g), savesErr))
+				tick()
+				continue
+			}
+			var save *romm.Save
+			if s, ok := legacy[g.ID]; ok {
+				save = &s
+			}
+			line, err := e.runGame(ctx, g, channelsFor(channels, g.RomFileID), save, o)
 			report.Lines = append(report.Lines, line)
 			if err != nil {
 				return report, err
@@ -111,8 +121,8 @@ func failedLine(line Line, err error) Line {
 	return line
 }
 
-func (e *Engine) runGame(ctx context.Context, g Game, channels []romm.Channel, o RunOptions) (Line, error) {
-	line, err := e.runGameOnce(ctx, g, channels, o)
+func (e *Engine) runGame(ctx context.Context, g Game, channels []romm.Channel, legacy *romm.Save, o RunOptions) (Line, error) {
+	line, err := e.runGameOnce(ctx, g, channels, legacy, o)
 	if o.Phase == PhasePost && !o.DryRun {
 		line = e.clearPreState(ctx, g, line)
 	}
@@ -130,8 +140,8 @@ func (e *Engine) clearPreState(ctx context.Context, g Game, line Line) Line {
 	return line
 }
 
-func (e *Engine) runGameOnce(ctx context.Context, g Game, channels []romm.Channel, o RunOptions) (Line, error) {
-	res := e.syncGame(ctx, g, channels, o)
+func (e *Engine) runGameOnce(ctx context.Context, g Game, channels []romm.Channel, legacy *romm.Save, o RunOptions) (Line, error) {
+	res := e.syncGame(ctx, g, channels, legacy, o)
 	if stopsRun(res.err) {
 		return res.line, res.err
 	}
@@ -143,7 +153,12 @@ func (e *Engine) runGameOnce(ctx context.Context, g Game, channels []romm.Channe
 		case err != nil:
 			return failedLine(res.line, fmt.Errorf("listing channels for %s: %w", g.Name, err)), nil
 		}
-		res = e.syncGame(ctx, g, channelsFor(relisted, g.RomFileID), o)
+		migrated := res.line.MigratedFrom
+		if migrated != nil {
+			legacy = nil
+		}
+		res = e.syncGame(ctx, g, channelsFor(relisted, g.RomFileID), legacy, o)
+		res.line.MigratedFrom = migrated
 		if stopsRun(res.err) {
 			return res.line, res.err
 		}
@@ -160,7 +175,7 @@ func (e *Engine) runGameOnce(ctx context.Context, g Game, channels []romm.Channe
 	return line, nil
 }
 
-func (e *Engine) syncGame(ctx context.Context, g Game, channels []romm.Channel, o RunOptions) gameResult {
+func (e *Engine) syncGame(ctx context.Context, g Game, channels []romm.Channel, legacy *romm.Save, o RunOptions) gameResult {
 	line := newLine(g)
 	fail := func(err error) gameResult { return gameResult{line: failedLine(line, err)} }
 
@@ -238,6 +253,9 @@ func (e *Engine) syncGame(ctx context.Context, g Game, channels []romm.Channel, 
 	line.Snapshot = d.Snapshot
 
 	res := gameResult{line: line, local: &l}
+	if legacy != nil && legacyApplies(d.Reason) {
+		return e.holdLegacy(ctx, g, t, *legacy, o, res)
+	}
 	if err := e.act(ctx, g, t, l, snap, onPicked, rec, d, o, &res.line); err != nil {
 		if errors.Is(err, errChannelAppeared) {
 			res.appeared = true

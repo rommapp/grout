@@ -437,3 +437,29 @@ func TestFakeHoldAndDownload(t *testing.T) {
 		t.Fatal("expected error for unknown snapshot")
 	}
 }
+
+func TestFakeServerSavesByRom(t *testing.T) {
+	f := New(t)
+	ctx := context.Background()
+	none, err := f.Client.Saves(ctx, []int{1})
+	if err != nil || len(none) != 0 {
+		t.Fatalf("saves = %+v err = %v", none, err)
+	}
+	at := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+	f.AddSave(1, romm.Save{ID: 414, FileName: "a.sav", UpdatedAt: at}, []byte("a"))
+	f.AddSave(2, romm.Save{ID: 300, FileName: "b.sav", UpdatedAt: at}, []byte("b"))
+	f.AddSave(3, romm.Save{ID: 500, FileName: "c.sav", UpdatedAt: at}, []byte("c"))
+	got, err := f.Client.Saves(ctx, []int{1, 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ID != 414 || got[0].RomID != 1 || got[1].ID != 300 || got[1].RomID != 2 || !got[0].UpdatedAt.Equal(at) {
+		t.Fatalf("saves = %+v", got)
+	}
+	if string(f.Saves[414]) != "a" || f.saveNames[414] != "a.sav" {
+		t.Fatalf("stored %q %q", f.Saves[414], f.saveNames[414])
+	}
+	if q := f.CallsTo("/api/saves")[1].Query; q != "rom_ids=1&rom_ids=2" {
+		t.Fatalf("query = %q", q)
+	}
+}

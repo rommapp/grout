@@ -61,6 +61,7 @@ type Line struct {
 	Reason        savesync.Reason `json:"reason"`
 	Outcome       Outcome         `json:"outcome"`
 	Snapshot      *int            `json:"snapshot"`
+	MigratedFrom  *int            `json:"migrated_from"`
 	SavePath      string          `json:"save_path"`
 	Backup        string          `json:"backup"`
 	Error         string          `json:"error"`

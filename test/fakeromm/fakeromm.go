@@ -67,6 +67,7 @@ type Server struct {
 	snapshotsByID   map[int]romm.Snapshot
 	snapshotsQuery  url.Values
 	saveNames       map[int]string
+	saveRecords     []romm.Save
 	contentDelay    time.Duration
 	declaredLength  map[int]int
 
@@ -374,6 +375,12 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/api/channels":
 		f.serveChannels(w, q["rom_file_id"])
+	case "/api/saves":
+		if r.Method != http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
+		f.serveSaves(w, q["rom_ids"])
 	case "/api/snapshots":
 		switch r.Method {
 		case http.MethodGet:
@@ -462,6 +469,33 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func (f *Server) AddSave(romID int, s romm.Save, data []byte) {
+	f.Mutate(func() {
+		s.RomID = romID
+		f.saveRecords = append(f.saveRecords, s)
+		f.Saves[s.ID] = data
+		f.saveNames[s.ID] = s.FileName
+	})
+}
+
+func (f *Server) serveSaves(w http.ResponseWriter, romIDs []string) {
+	want := map[int]bool{}
+	for _, raw := range romIDs {
+		if id, err := strconv.Atoi(raw); err == nil {
+			want[id] = true
+		}
+	}
+	f.mu.Lock()
+	out := []romm.Save{}
+	for _, s := range f.saveRecords {
+		if want[s.RomID] {
+			out = append(out, s)
+		}
+	}
+	f.mu.Unlock()
+	writeJSON(w, out)
 }
 
 func (f *Server) serveRoms(w http.ResponseWriter, platformIDs, updatedAfter, limitRaw, offsetRaw string, withTotal bool) {

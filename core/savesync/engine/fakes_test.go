@@ -131,6 +131,9 @@ type fakeServer struct {
 	PushCalls     []pushCall
 	HoldCalls     []int
 	DownloadCalls []romm.SnapshotSave
+	SaveList      []romm.Save
+	SavesErr      error
+	SavesCalls    [][]int
 }
 
 func newFakeServer() *fakeServer {
@@ -235,3 +238,22 @@ func (b blockedBody) Read([]byte) (int, error) {
 }
 
 func (b blockedBody) Close() error { return nil }
+
+func (s *fakeServer) Saves(ctx context.Context, romIDs []int) ([]romm.Save, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.SavesCalls = append(s.SavesCalls, append([]int(nil), romIDs...))
+	if s.SavesErr != nil {
+		return nil, s.SavesErr
+	}
+	var out []romm.Save
+	for _, sv := range s.SaveList {
+		for _, id := range romIDs {
+			if sv.RomID == id {
+				out = append(out, sv)
+				break
+			}
+		}
+	}
+	return out, nil
+}
