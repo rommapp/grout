@@ -217,7 +217,7 @@ func TestSyncNowStopClosesStop(t *testing.T) {
 	if st.waitOpts[1].CancelButton != icons.VirtualButtonUnassigned {
 		t.Errorf("stopping wait can be cancelled")
 	}
-	if want := []string{"Stopped before every game was checked."}; !slices.Equal(st.messages, want) {
+	if want := []string{"1 uploaded · Stopped"}; !slices.Equal(st.messages, want) {
 		t.Errorf("messages = %v", st.messages)
 	}
 }
@@ -236,8 +236,8 @@ func TestSyncNowNextStep(t *testing.T) {
 	}{
 		{"pushed line", engine.Report{RunID: "r1", Lines: []engine.Line{pushLine(1)}}, nil, OutcomeOpenRun, "r1", true, nil, nil},
 		{"conflicts open the run", engine.Report{RunID: "r1", Lines: []engine.Line{conflictLine(9)}}, conflict, OutcomeOpenRun, "r1", true, nil, nil},
-		{"no run id", engine.Report{Lines: []engine.Line{pushLine(1)}}, nil, OutcomeBack, "", false, nil, []string{"Everything is up to date."}},
-		{"no run id conflicts", engine.Report{Lines: []engine.Line{pushLine(1)}}, conflict, OutcomeResolve, "", false, nil, []string{"Everything is up to date."}},
+		{"no run id", engine.Report{Lines: []engine.Line{pushLine(1)}}, nil, OutcomeBack, "", false, nil, []string{"1 uploaded"}},
+		{"no run id conflicts", engine.Report{Lines: []engine.Line{pushLine(1)}}, conflict, OutcomeResolve, "", false, nil, []string{"1 uploaded"}},
 		{"up to date only", engine.Report{RunID: "r1", Lines: []engine.Line{upToDateLine(1), upToDateLine(2)}}, nil, OutcomeBack, "", false, nil, []string{"Everything is up to date."}},
 		{"stopped with no rows", engine.Report{RunID: "r1", Stopped: true, Lines: []engine.Line{upToDateLine(1)}}, nil, OutcomeBack, "", false, nil, []string{"Stopped before every game was checked."}},
 	}

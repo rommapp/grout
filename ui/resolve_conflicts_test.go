@@ -24,7 +24,7 @@ type resolveStubs struct {
 	waits    []string
 }
 
-func stubResolve(t *testing.T, conflicts []grout.PendingConflict, pick func([]gaba.ItemWithOptions) (*gaba.OptionsListResult, error), resolve func(grout.ResolveOptions) (engine.Report, error), openRun bool) *resolveStubs {
+func stubResolve(t *testing.T, conflicts []grout.PendingConflict, pick func([]gaba.ItemWithOptions) (*gaba.OptionsListResult, error), resolve func(grout.ResolveOptions) (engine.Report, error)) *resolveStubs {
 	t.Helper()
 	st := &resolveStubs{}
 	previousConflicts, previousDraw, previousResolve, previousMessage, previousWait := pendingConflicts, drawConflicts, runResolve, showSyncMessage, waitForSync
@@ -111,12 +111,12 @@ func TestApplyOnlyChangedRows(t *testing.T) {
 
 	s := syncScreens(t, "dev-1")
 	report := engine.Report{RunID: "r9", Lines: []engine.Line{pushLine(1)}}
-	st := stubResolve(t, threeConflicts(), pickOptions(1, 0, 2), func(grout.ResolveOptions) (engine.Report, error) { return report, nil }, false)
+	st := stubResolve(t, threeConflicts(), pickOptions(1, 0, 2), func(grout.ResolveOptions) (engine.Report, error) { return report, nil })
 	out, err := s.resolveConflicts(Outcome{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if outcomeOf(out).Kind != OutcomeBack {
+	if outcomeOf(out).Kind != OutcomeOpenRun {
 		t.Errorf("outcome = %+v", out)
 	}
 	if len(st.resolves) != 1 || !slices.Equal(st.resolves[0].Choices, want) || st.resolves[0].Source != history.SourceUI || st.resolves[0].DryRun {
@@ -131,7 +131,7 @@ func TestApplyAllSkipRunsNothing(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	st := stubResolve(t, threeConflicts(), pickOptions(0, 0, 0), func(grout.ResolveOptions) (engine.Report, error) {
 		return engine.Report{}, nil
-	}, false)
+	})
 	out, err := s.resolveConflicts(Outcome{})
 	if err != nil {
 		t.Fatal(err)
@@ -149,7 +149,7 @@ func TestResolveFooter(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	st := stubResolve(t, threeConflicts(), func([]gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
 		return nil, gaba.ErrCancelled
-	}, func(grout.ResolveOptions) (engine.Report, error) { return engine.Report{}, nil }, false)
+	}, func(grout.ResolveOptions) (engine.Report, error) { return engine.Report{}, nil })
 	out, err := s.resolveConflicts(Outcome{})
 	if err != nil || outcomeOf(out).Kind != OutcomeBack || len(st.resolves) != 0 {
 		t.Fatalf("outcome = %+v err = %v", out, err)
@@ -164,10 +164,44 @@ func TestResolveFooter(t *testing.T) {
 
 func TestResolveNoConflictsGoesBack(t *testing.T) {
 	s := syncScreens(t, "dev-1")
-	st := stubResolve(t, nil, pickOptions(), func(grout.ResolveOptions) (engine.Report, error) { return engine.Report{}, nil }, false)
+	st := stubResolve(t, nil, pickOptions(), func(grout.ResolveOptions) (engine.Report, error) { return engine.Report{}, nil })
 	out, err := s.resolveConflicts(Outcome{})
 	if err != nil || outcomeOf(out).Kind != OutcomeBack || len(st.draws) != 0 {
 		t.Errorf("outcome = %+v err = %v draws = %d", out, err, len(st.draws))
+	}
+}
+
+func TestResolveOpensRun(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	st := stubResolve(t, threeConflicts(), pickOptions(2, 0, 0), func(grout.ResolveOptions) (engine.Report, error) {
+		return engine.Report{RunID: "r3", Lines: []engine.Line{pushLine(1)}}, nil
+	})
+	out, err := s.resolveConflicts(Outcome{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := outcomeOf(out); got.Kind != OutcomeOpenRun || got.RunID != "r3" || got.FromSync {
+		t.Errorf("outcome = %+v", got)
+	}
+	if len(st.messages) != 0 {
+		t.Errorf("messages = %v", st.messages)
+	}
+}
+
+func TestResolveNoRowsShowsMessage(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	st := stubResolve(t, threeConflicts(), pickOptions(2, 0, 0), func(grout.ResolveOptions) (engine.Report, error) {
+		return engine.Report{RunID: "r3", Lines: []engine.Line{upToDateLine(1)}}, nil
+	})
+	out, err := s.resolveConflicts(Outcome{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outcomeOf(out).Kind != OutcomeBack {
+		t.Errorf("outcome = %+v", out)
+	}
+	if want := []string{"Everything is up to date."}; !slices.Equal(st.messages, want) {
+		t.Errorf("messages = %v", st.messages)
 	}
 }
 
@@ -185,7 +219,7 @@ func TestResolveErrors(t *testing.T) {
 		s := syncScreens(t, "dev-1")
 		st := stubResolve(t, threeConflicts(), pickOptions(1, 0, 0), func(grout.ResolveOptions) (engine.Report, error) {
 			return engine.Report{}, &grout.Error{Code: c.code, Err: errors.New(string(c.code))}
-		}, false)
+		})
 		out, err := s.resolveConflicts(Outcome{})
 		if err != nil {
 			t.Fatalf("%s: %v", c.code, err)

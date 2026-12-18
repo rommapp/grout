@@ -99,8 +99,15 @@ func (s *screens) runSyncScreen(opts grout.SyncOptions, message string) (any, er
 	if res.value.RunID != "" && len(runItems(res.value.Lines)) > 0 {
 		return Outcome{Kind: OutcomeOpenRun, RunID: res.value.RunID, FromSync: true}, nil
 	}
-	showSyncMessage(noRowsMessage(res.value.Stopped))
+	showSyncMessage(noRunMessage(res.value))
 	return s.afterSync(res.value.Lines), nil
+}
+
+func noRunMessage(r engine.Report) string {
+	if len(runItems(r.Lines)) > 0 {
+		return runCounts(r.Lines, r.Stopped)
+	}
+	return noRowsMessage(r.Stopped)
 }
 
 func (s *screens) syncFailed(err error, what string) Outcome {

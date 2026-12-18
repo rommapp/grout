@@ -103,6 +103,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 		ScreenSyncNow:      syncRun,
 		ScreenMigrateSaves: syncRun,
 		ScreenResolveConflicts: {
+			OutcomeOpenRun:   to(ScreenSyncRun),
 			OutcomeBack:      back,
 			OutcomeSignedOut: splash,
 		},

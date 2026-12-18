@@ -113,5 +113,9 @@ func (s *screens) resolveConflicts(any) (any, error) {
 	if res.err != nil {
 		return s.syncFailed(res.err, "unable to resolve the conflicts"), nil
 	}
+	if res.value.RunID != "" && len(runItems(res.value.Lines)) > 0 {
+		return Outcome{Kind: OutcomeOpenRun, RunID: res.value.RunID}, nil
+	}
+	showSyncMessage(noRunMessage(res.value))
 	return Outcome{Kind: OutcomeBack}, nil
 }

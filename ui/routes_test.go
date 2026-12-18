@@ -112,6 +112,7 @@ func TestRoutes(t *testing.T) {
 		{ScreenSyncRun, OutcomePickChannel, ScreenChannelPicker},
 		{ScreenSyncLine, OutcomeOpenRun, ScreenSyncRun},
 		{ScreenSyncLine, OutcomeSignedOut, ScreenSplash},
+		{ScreenResolveConflicts, OutcomeOpenRun, ScreenSyncRun},
 		{ScreenResolveConflicts, OutcomeBack, exit},
 		{ScreenResolveConflicts, OutcomeSignedOut, ScreenSplash},
 		{ScreenChannelPicker, OutcomeBack, exit},
