@@ -71,6 +71,7 @@ type Config struct {
 	SaveDirectoryMappings        map[string]string           `json:"save_directory_mappings,omitempty"`
 	SaveBackupLimit              int                         `json:"save_backup_limit,omitempty"`
 	ChannelPreferences           map[int]string              `json:"channel_preferences,omitempty"`
+	LegacyPromptDismissed        []int                       `json:"legacy_prompt_dismissed,omitempty"`
 }
 
 func applyDefaults(c *Config) {

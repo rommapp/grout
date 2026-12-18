@@ -373,6 +373,7 @@ func cloneConfig(c *config.Config) *config.Config {
 	out.PlatformOrder = slices.Clone(c.PlatformOrder)
 	out.SaveDirectoryMappings = maps.Clone(c.SaveDirectoryMappings)
 	out.ChannelPreferences = maps.Clone(c.ChannelPreferences)
+	out.LegacyPromptDismissed = slices.Clone(c.LegacyPromptDismissed)
 	return &out
 }
 

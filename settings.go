@@ -24,6 +24,7 @@ type SettingsPatch struct {
 	DownloadTimeout        *time.Duration
 	LogLevel               *config.LogLevel
 	PlatformOrder          *[]string
+	LegacyPromptDismissed  *[]int
 
 	DownloadArt                  *bool
 	UnzipDownloads               *bool
@@ -160,6 +161,11 @@ func (p SettingsPatch) apply(c *config.Config) {
 	}
 	if p.PlatformOrder != nil {
 		c.PlatformOrder = slices.Clone(*p.PlatformOrder)
+	}
+	if p.LegacyPromptDismissed != nil {
+		ids := slices.Clone(*p.LegacyPromptDismissed)
+		slices.Sort(ids)
+		c.LegacyPromptDismissed = slices.Compact(ids)
 	}
 	setIf(&c.DownloadArt, p.DownloadArt)
 	setIf(&c.UnzipDownloads, p.UnzipDownloads)

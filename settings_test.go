@@ -490,3 +490,23 @@ func TestUpdateSettingsLanguage(t *testing.T) {
 		t.Fatalf("language = %q", got.Language)
 	}
 }
+
+func TestSettingsLegacyPromptDismissed(t *testing.T) {
+	o := testOptions(t, t.TempDir())
+	g := connectedWith(t, gbaServer(t), o)
+	got, err := g.UpdateSettings(SettingsPatch{LegacyPromptDismissed: ptr([]int{303, 40, 303})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []int{40, 303}
+	if !reflect.DeepEqual(got.LegacyPromptDismissed, want) {
+		t.Fatalf("returned = %v, want %v", got.LegacyPromptDismissed, want)
+	}
+	if err := g.Close(); err != nil {
+		t.Fatal(err)
+	}
+	again := open(t, o)
+	if stored := again.Settings().LegacyPromptDismissed; !reflect.DeepEqual(stored, want) {
+		t.Fatalf("after reopen = %v, want %v", stored, want)
+	}
+}
