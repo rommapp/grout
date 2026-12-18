@@ -128,6 +128,9 @@ func lineTitle(l engine.Line) string {
 }
 
 func shortReason(l engine.Line) string {
+	if l.Outcome == engine.OutcomeFailed {
+		return localize("sync_reason_short_failed", "Went wrong")
+	}
 	if l.MigratedFrom != nil {
 		return localize("sync_reason_short_migrated", "Migrated")
 	}

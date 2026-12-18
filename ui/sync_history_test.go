@@ -187,6 +187,19 @@ func TestShortReasons(t *testing.T) {
 	}
 }
 
+func TestFailedLinesShortReason(t *testing.T) {
+	want := shortReason(engine.Line{Reason: savesync.ReasonFailed})
+	push := engine.Line{GameID: 1, Action: savesync.ActionPush, Reason: savesync.ReasonPushLocalChanged, Outcome: engine.OutcomeFailed}
+	if got := shortReason(push); got != want {
+		t.Errorf("failed push = %q, want %q", got, want)
+	}
+	id := 7
+	migrated := engine.Line{GameID: 2, Action: savesync.ActionPush, Reason: savesync.ReasonPushEmptyChannel, Outcome: engine.OutcomeFailed, MigratedFrom: &id}
+	if got := shortReason(migrated); got != want {
+		t.Errorf("failed migrated = %q, want %q", got, want)
+	}
+}
+
 func TestRunTitleCounts(t *testing.T) {
 	lines := []engine.Line{pushLine(1), upToDateLine(2), downloadLine(3), downloadLine(4), conflictLine(5)}
 	if got := runCounts(lines, false); got != "1 uploaded, 2 downloaded, 1 in conflict" {
