@@ -11,6 +11,7 @@ type route struct {
 	clear    bool
 	fallback Screen
 	replace  bool
+	beneath  Screen
 }
 
 func routes() map[Screen]map[OutcomeKind]route {
@@ -91,7 +92,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 		},
 		ScreenLegacyCheck: {
 			OutcomeSkipped:   to(ScreenSyncMenu),
-			OutcomeMigrate:   to(ScreenMigrateSaves),
+			OutcomeMigrate:   {next: ScreenMigrateSaves, beneath: ScreenSyncMenu},
 			OutcomeSignedOut: splash,
 		},
 		ScreenSyncMenu: {
@@ -125,8 +126,8 @@ func routes() map[Screen]map[OutcomeKind]route {
 		},
 		ScreenSyncLine: {
 			OutcomeOpenRun:     {next: ScreenSyncRun, replace: true},
-			OutcomeResolve:     to(ScreenResolveConflicts),
-			OutcomePickChannel: to(ScreenChannelPicker),
+			OutcomeResolve:     {next: ScreenResolveConflicts, replace: true},
+			OutcomePickChannel: {next: ScreenChannelPicker, replace: true},
 			OutcomeBack:        back,
 			OutcomeSignedOut:   splash,
 		},
@@ -272,6 +273,9 @@ func (t *table) transition(from Screen, result any, stack *router.Stack) (Screen
 		if !popTo(stack, r.next) && !isTransient(from) {
 			stack.Push(from, t.last[from], nil)
 		}
+	}
+	if r.beneath != 0 {
+		stack.Push(r.beneath, t.last[r.beneath], nil)
 	}
 	t.last[r.next] = next
 	return r.next, next

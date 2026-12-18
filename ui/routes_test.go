@@ -647,3 +647,64 @@ func TestLineBackKeepsFromSync(t *testing.T) {
 		t.Fatalf("input = %+v", in)
 	}
 }
+
+func walkToEntryMigrate(t *testing.T, tbl *table, stack *router.Stack) {
+	t.Helper()
+	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
+	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck)
+	step(t, tbl, stack, ScreenLegacyCheck, OutcomeMigrate, ScreenMigrateSaves)
+}
+
+func TestEntryMigrateRunBackReachesSyncMenu(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	walkToEntryMigrate(t, tbl, stack)
+	next, _ := tbl.transition(ScreenMigrateSaves, Outcome{Kind: OutcomeOpenRun, RunID: "r", FromSync: true}, stack)
+	if next != ScreenSyncRun {
+		t.Fatalf("migrate saves + open_run = %d", next)
+	}
+	step(t, tbl, stack, ScreenSyncRun, OutcomeBack, ScreenSyncMenu)
+	step(t, tbl, stack, ScreenSyncMenu, OutcomeBack, ScreenPlatforms)
+}
+
+func TestEntryMigrateFollowUpsReachSyncMenu(t *testing.T) {
+	for _, c := range []struct {
+		kind OutcomeKind
+		to   Screen
+	}{{OutcomeResolve, ScreenResolveConflicts}, {OutcomePickChannel, ScreenChannelPicker}} {
+		tbl, stack := newTable(), router.NewStack()
+		walkToEntryMigrate(t, tbl, stack)
+		step(t, tbl, stack, ScreenMigrateSaves, c.kind, c.to)
+		step(t, tbl, stack, c.to, OutcomeBack, ScreenSyncMenu)
+		step(t, tbl, stack, ScreenSyncMenu, OutcomeBack, ScreenPlatforms)
+
+		tbl, stack = newTable(), router.NewStack()
+		walkToEntryMigrate(t, tbl, stack)
+		step(t, tbl, stack, ScreenMigrateSaves, OutcomeOpenRun, ScreenSyncRun)
+		step(t, tbl, stack, ScreenSyncRun, c.kind, c.to)
+		step(t, tbl, stack, c.to, OutcomeBack, ScreenSyncMenu)
+		step(t, tbl, stack, ScreenSyncMenu, OutcomeBack, ScreenPlatforms)
+	}
+}
+
+func TestEntryMigrateNoRowsBackReachesSyncMenu(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	walkToEntryMigrate(t, tbl, stack)
+	step(t, tbl, stack, ScreenMigrateSaves, OutcomeBack, ScreenSyncMenu)
+	step(t, tbl, stack, ScreenSyncMenu, OutcomeBack, ScreenPlatforms)
+}
+
+func TestLineFollowUpDoesNotReturnToLine(t *testing.T) {
+	for _, c := range []struct {
+		kind OutcomeKind
+		to   Screen
+	}{{OutcomeResolve, ScreenResolveConflicts}, {OutcomePickChannel, ScreenChannelPicker}} {
+		tbl, stack := newTable(), router.NewStack()
+		walkToSyncRun(t, tbl, stack)
+		step(t, tbl, stack, ScreenSyncRun, OutcomeOpenLine, ScreenSyncLine)
+		step(t, tbl, stack, ScreenSyncLine, c.kind, c.to)
+		next, _ := tbl.transition(c.to, Outcome{Kind: OutcomeBack}, stack)
+		if next == ScreenSyncLine {
+			t.Errorf("%s back returned to the stale line", c.kind)
+		}
+	}
+}
