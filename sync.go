@@ -218,8 +218,8 @@ func checkSyncScope(o SyncOptions) (engine.Phase, error) {
 	if o.GameID == 0 && o.RomPath == "" && phase != engine.PhaseAll {
 		return "", newError(CodeBadRequest, fmt.Errorf("sync phase %q needs a game", phase))
 	}
-	if o.Migrate && (o.GameID != 0 || o.RomPath != "" || phase != engine.PhaseAll) {
-		return "", newError(CodeBadRequest, errors.New("migrate syncs every game; give no game and phase all"))
+	if o.Migrate && phase != engine.PhaseAll {
+		return "", newError(CodeBadRequest, errors.New("migrate needs phase all"))
 	}
 	return phase, nil
 }

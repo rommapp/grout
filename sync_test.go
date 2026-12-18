@@ -850,11 +850,42 @@ func TestSyncUsesUnlimitedBackups(t *testing.T) {
 	}
 }
 
-func TestSyncMigrateRequiresAllGames(t *testing.T) {
-	e := newSyncEnv(t)
-	ctx := context.Background()
-	for _, o := range []SyncOptions{{Migrate: true, GameID: 1}, {Migrate: true, RomPath: "/x"}, {Migrate: true, Phase: engine.PhasePre}} {
-		_, err := e.g.Sync(ctx, o, nil)
+func TestSyncMigrateScope(t *testing.T) {
+	for _, o := range []SyncOptions{{Migrate: true, GameID: 1}, {Migrate: true, RomPath: "/x"}} {
+		if _, err := checkSyncScope(o); err != nil {
+			t.Fatalf("scope %+v: %v", o, err)
+		}
+	}
+	for _, o := range []SyncOptions{{Migrate: true, Phase: engine.PhasePre}, {Migrate: true, GameID: 1, Phase: engine.PhasePre}} {
+		_, err := checkSyncScope(o)
 		wantCode(t, err, CodeBadRequest)
+	}
+}
+
+func TestSyncMigrateOneGame(t *testing.T) {
+	e := newSyncEnv(t)
+	at := time.Now().UTC()
+	e.srv.AddSave(1, romm.Save{ID: 414, FileName: "game1.srm", UpdatedAt: at}, []byte("legacy one"))
+	e.srv.AddSave(2, romm.Save{ID: 415, FileName: "game2.srm", UpdatedAt: at}, []byte("legacy two"))
+	ctx := context.Background()
+	r, err := e.g.Sync(ctx, SyncOptions{GameID: 1, Migrate: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range r.Lines {
+		if l.GameID != 1 {
+			t.Fatalf("line for other game = %+v", l)
+		}
+	}
+	l := lineFor(t, r, 1)
+	if l.MigratedFrom == nil || *l.MigratedFrom != 414 || l.Outcome != engine.OutcomeDone {
+		t.Fatalf("line = %+v", l)
+	}
+	r, err = e.g.Sync(ctx, SyncOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lineFor(t, r, 2); l.Reason != savesync.ReasonSkipLegacySaves || l.MigratedFrom != nil {
+		t.Fatalf("game 2 line = %+v", l)
 	}
 }

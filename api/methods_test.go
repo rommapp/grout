@@ -1283,10 +1283,11 @@ func TestSyncRunBothScopes(t *testing.T) {
 	noResult(t, callRaw(t, s, "sync.run", []byte(`{"game_id":1,"rom_path":"/x/game1.gba"}`), nil), CodeBadRequest)
 }
 
-func TestSyncRunMigrateNeedsAllGames(t *testing.T) {
+func TestSyncRunMigrateNeedsPhaseAll(t *testing.T) {
 	s, _ := syncedServer(t)
-	noResult(t, callRaw(t, s, "sync.run", []byte(`{"game_id":1,"migrate":true}`), nil), CodeBadRequest)
-	noResult(t, callRaw(t, s, "sync.run", []byte(`{"rom_path":"/x/game1.gba","migrate":true}`), nil), CodeBadRequest)
+	noResult(t, callRaw(t, s, "sync.run", []byte(`{"game_id":1,"migrate":true,"phase":"pre"}`), nil), CodeBadRequest)
+	noResult(t, callRaw(t, s, "sync.run", []byte(`{"rom_path":"/x/game1.gba","migrate":true,"phase":"post"}`), nil), CodeBadRequest)
+	mustOK(t, s, "sync.run", `{"game_id":1,"migrate":true}`)
 }
 
 func TestSyncLegacyMethod(t *testing.T) {
