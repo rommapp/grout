@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"strings"
 
 	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 	"github.com/rommapp/grout"
@@ -101,4 +102,17 @@ func choose(message string, choices []choice, back OutcomeKind) (OutcomeKind, er
 		return back, nil
 	}
 	return kind, nil
+}
+
+func countLine(id, fallback string, n int) string {
+	return localizeWith(id, fallback, map[string]any{"Count": n})
+}
+
+func resultMessage(lines []string, failed int) string {
+	if failed > 0 {
+		lines = append(lines,
+			countLine("result_failed", "{{.Count}} failed", failed),
+			localize("result_check_logs", "Check the logs for more info."))
+	}
+	return strings.Join(lines, "\n")
 }

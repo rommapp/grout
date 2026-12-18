@@ -140,12 +140,19 @@ func TestTallyArt(t *testing.T) {
 }
 
 func TestArtResultMessage(t *testing.T) {
-	if got := artResultMessage(artTally{written: 3, present: 2}); got != "Art written for 3 games, 2 already had it." {
-		t.Errorf("message = %q", got)
+	cases := []struct {
+		tally artTally
+		want  string
+	}{
+		{artTally{written: 3}, "Art written for 3 games"},
+		{artTally{written: 3, present: 2}, "Art written for 3 games\n2 already had it"},
+		{artTally{written: 3, present: 2, failed: 1}, "Art written for 3 games\n2 already had it\n1 failed\nCheck the logs for more info."},
+		{artTally{failed: 4}, "Art written for 0 games\n4 failed\nCheck the logs for more info."},
 	}
-	want := "Art written for 3 games, 2 already had it.\n1 failed. Check the logs for more info."
-	if got := artResultMessage(artTally{written: 3, present: 2, failed: 1}); got != want {
-		t.Errorf("message = %q", got)
+	for _, c := range cases {
+		if got := artResultMessage(c.tally); got != c.want {
+			t.Errorf("%+v = %q, want %q", c.tally, got, c.want)
+		}
 	}
 }
 
@@ -154,10 +161,10 @@ func TestMetadataResultMessage(t *testing.T) {
 		tally metadataTally
 		want  string
 	}{
-		{metadataTally{updated: 4}, "Updated metadata for 4 games."},
-		{metadataTally{updated: 4, failed: 2}, "Updated metadata for 4 games, 2 failed.\nCheck the logs for more info."},
+		{metadataTally{updated: 4}, "Updated metadata for 4 games"},
+		{metadataTally{updated: 4, failed: 2}, "Updated metadata for 4 games\n2 failed\nCheck the logs for more info."},
 		{metadataTally{failed: 2, errored: true}, "Could not update the metadata.\nCheck the logs for more info."},
-		{metadataTally{updated: 1, failed: 2, errored: true}, "Updated metadata for 1 games, 2 failed.\nCheck the logs for more info."},
+		{metadataTally{updated: 1, failed: 2, errored: true}, "Updated metadata for 1 games\n2 failed\nCheck the logs for more info."},
 	}
 	for _, c := range cases {
 		if got := metadataResultMessage(c.tally); got != c.want {

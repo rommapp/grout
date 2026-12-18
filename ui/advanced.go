@@ -245,8 +245,11 @@ func askScope[T any](message string, options []gaba.SelectionOption) (T, bool) {
 }
 
 func preloadMessage(r grout.CoverSyncResult) string {
-	return localizeWith("artwork_preload_done", "{{.Fetched}} covers downloaded, {{.Skipped}} already cached, {{.Failed}} failed.",
-		map[string]any{"Fetched": r.Fetched, "Skipped": r.Skipped, "Failed": r.Failed})
+	lines := []string{countLine("artwork_preload_downloaded", "{{.Count}} covers downloaded", r.Fetched)}
+	if r.Skipped > 0 {
+		lines = append(lines, countLine("artwork_preload_cached", "{{.Count}} already cached", r.Skipped))
+	}
+	return resultMessage(lines, r.Failed)
 }
 
 func (s *screens) preloadArtwork() OutcomeKind {

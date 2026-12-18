@@ -179,13 +179,11 @@ func tallyArt(results map[int]grout.FetchArtResult, errs map[int]error) artTally
 }
 
 func artResultMessage(t artTally) string {
-	message := localizeWith("art_missing_complete", "Art written for {{.Written}} games, {{.Present}} already had it.",
-		map[string]any{"Written": t.written, "Present": t.present})
-	if t.failed > 0 {
-		message += "\n" + localizeWith("art_missing_failed", "{{.Failed}} failed. Check the logs for more info.",
-			map[string]any{"Failed": t.failed})
+	lines := []string{countLine("art_missing_written", "Art written for {{.Count}} games", t.written)}
+	if t.present > 0 {
+		lines = append(lines, countLine("art_missing_present", "{{.Count}} already had it", t.present))
 	}
-	return message
+	return resultMessage(lines, t.failed)
 }
 
 func (s *screens) downloadMissingArt() OutcomeKind {
@@ -232,12 +230,8 @@ func metadataResultMessage(t metadataTally) string {
 	switch {
 	case t.updated == 0 && t.errored:
 		return localize("metadata_sync_failed", "Could not update the metadata.\nCheck the logs for more info.")
-	case t.failed > 0:
-		return localizeWith("metadata_update_partial", "Updated metadata for {{.Updated}} games, {{.Failed}} failed.\nCheck the logs for more info.",
-			map[string]any{"Updated": t.updated, "Failed": t.failed})
 	}
-	return localizeWith("metadata_update_complete", "Updated metadata for {{.Updated}} games.",
-		map[string]any{"Updated": t.updated})
+	return resultMessage([]string{countLine("metadata_update_count", "Updated metadata for {{.Count}} games", t.updated)}, t.failed)
 }
 
 var gamelistRefresh = (*grout.Grout).GamelistRefresh

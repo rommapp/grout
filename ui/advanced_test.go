@@ -281,15 +281,26 @@ func TestRebuildCacheMessages(t *testing.T) {
 }
 
 func TestPreloadMessage(t *testing.T) {
-	got := preloadMessage(grout.CoverSyncResult{Fetched: 5, Skipped: 3, Failed: 1})
-	if want := "5 covers downloaded, 3 already cached, 1 failed."; got != want {
-		t.Errorf("message = %q, want %q", got, want)
+	cases := []struct {
+		result grout.CoverSyncResult
+		want   string
+	}{
+		{grout.CoverSyncResult{Fetched: 266}, "266 covers downloaded"},
+		{grout.CoverSyncResult{Fetched: 0}, "0 covers downloaded"},
+		{grout.CoverSyncResult{Fetched: 5, Skipped: 3}, "5 covers downloaded\n3 already cached"},
+		{grout.CoverSyncResult{Fetched: 5, Skipped: 3, Failed: 1}, "5 covers downloaded\n3 already cached\n1 failed\nCheck the logs for more info."},
+		{grout.CoverSyncResult{Fetched: 5, Failed: 2}, "5 covers downloaded\n2 failed\nCheck the logs for more info."},
+	}
+	for _, c := range cases {
+		if got := preloadMessage(c.result); got != c.want {
+			t.Errorf("%+v = %q, want %q", c.result, got, c.want)
+		}
 	}
 
 	s := testScreens(t)
 	shown := stubConfirm(t)
 	s.finishPreload(grout.CoverSyncResult{Fetched: 2}, nil)
-	if len(*shown) != 1 || (*shown)[0].text != "2 covers downloaded, 0 already cached, 0 failed." || !isContinue((*shown)[0].footer) {
+	if len(*shown) != 1 || (*shown)[0].text != "2 covers downloaded" || !isContinue((*shown)[0].footer) {
 		t.Errorf("shown %+v", *shown)
 	}
 }
