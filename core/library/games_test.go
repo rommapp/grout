@@ -175,3 +175,31 @@ func TestGamesCollectionRemoteIDStringsAndNumbers(t *testing.T) {
 		t.Errorf("numeric: got %v", got)
 	}
 }
+
+func TestGamesVersionsOnlyForNestedWithSeveralPlayableFiles(t *testing.T) {
+	nested := func(id int, name string, files ...romm.RomFile) romm.Rom {
+		r := gameRom(id, 1, name, "", nil, nil)
+		r.HasNestedSingleFile = true
+		r.Files = files
+		return r
+	}
+	file := func(id int, name, category string) romm.RomFile {
+		return romm.RomFile{ID: id, FileName: name, Category: category}
+	}
+	single := gameRom(4, 1, "Doom", "", nil, nil)
+	single.Files = []romm.RomFile{file(40, "a.gba", "game"), file(41, "b.gba", "game")}
+	l := newGamesLibrary(t,
+		nested(1, "One File", file(10, "Tecmo Super Bowl (USA).nes", "game")),
+		nested(2, "Two Files", file(20, "Game (USA).gba", "game"), file(21, "Game (Europe).gba", "game")),
+		nested(3, "Game And Manual", file(30, "Game.gba", "game"), file(31, "Manual.pdf", "manual")),
+		single,
+	)
+	got := map[int]bool{}
+	for _, g := range mustGames(t, l, Query{PlatformID: 1}) {
+		got[g.ID] = g.Versions
+	}
+	want := map[int]bool{1: false, 2: true, 3: false, 4: false}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("versions = %v, want %v", got, want)
+	}
+}

@@ -325,7 +325,7 @@ func resetFilters(q library.Query, hideDefault, unified bool) library.Query {
 }
 
 func entryText(g library.Game, mode config.DownloadedGamesMode) string {
-	nested := g.Kind == library.KindNested
+	nested := g.Versions
 	state := g.State
 	if mode != config.DownloadedGamesModeMark {
 		state = library.NotDownloaded

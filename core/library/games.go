@@ -64,6 +64,7 @@ type Game struct {
 	Name       string
 	Kind       GameKind
 	State      DownloadState
+	Versions   bool
 }
 
 func (l *Library) Games(ctx context.Context, q Query) ([]Game, error) {
@@ -78,8 +79,9 @@ func (l *Library) Games(ctx context.Context, q Query) ([]Game, error) {
 	if q.HideDownloaded {
 		outer = " WHERE state < 2"
 	}
+	args = append([]any{string(KindNested)}, args...)
 	rows, err := l.Store.DB.QueryContext(ctx,
-		`SELECT id, platform_id, name, kind, state FROM (SELECT g.id, g.platform_id, g.name, g.kind, g.sort_key, `+stateExpr+` AS state FROM games g WHERE `+where+`)`+outer+` ORDER BY sort_key, id`, args...)
+		`SELECT id, platform_id, name, kind, state, versions FROM (SELECT g.id, g.platform_id, g.name, g.kind, g.sort_key, `+stateExpr+` AS state, (g.kind = ? AND `+playableCount+` > 1) AS versions FROM games g WHERE `+where+`)`+outer+` ORDER BY sort_key, id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +89,7 @@ func (l *Library) Games(ctx context.Context, q Query) ([]Game, error) {
 	var out []Game
 	for rows.Next() {
 		var g Game
-		if err := rows.Scan(&g.ID, &g.PlatformID, &g.Name, &g.Kind, &g.State); err != nil {
+		if err := rows.Scan(&g.ID, &g.PlatformID, &g.Name, &g.Kind, &g.State, &g.Versions); err != nil {
 			return nil, err
 		}
 		out = append(out, g)

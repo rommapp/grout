@@ -21,9 +21,11 @@ func TestEntryText(t *testing.T) {
 		{library.Game{Name: "Doom", Kind: library.KindSingle, State: library.Downloaded}, icons.Download + " Doom"},
 		{library.Game{Name: "Doom", Kind: library.KindMulti, State: library.Partial}, icons.Download + " Doom"},
 		{library.Game{Name: "FF7", Kind: library.KindMulti}, "FF7"},
-		{library.Game{Name: "FF7", Kind: library.KindNested}, multipleFilesIcon + " FF7"},
-		{library.Game{Name: "FF7", Kind: library.KindNested, State: library.Partial}, icons.Download + " " + multipleFilesIcon + " FF7"},
-		{library.Game{Name: "FF7", Kind: library.KindNested, State: library.Downloaded}, multipleDownloadedIcon + " " + multipleFilesIcon + " FF7"},
+		{library.Game{Name: "FF7", Kind: library.KindNested, Versions: true}, multipleFilesIcon + " FF7"},
+		{library.Game{Name: "FF7", Kind: library.KindNested, Versions: true, State: library.Partial}, icons.Download + " " + multipleFilesIcon + " FF7"},
+		{library.Game{Name: "FF7", Kind: library.KindNested, Versions: true, State: library.Downloaded}, multipleDownloadedIcon + " " + multipleFilesIcon + " FF7"},
+		{library.Game{Name: "Tecmo", Kind: library.KindNested}, "Tecmo"},
+		{library.Game{Name: "Tecmo", Kind: library.KindNested, State: library.Downloaded}, icons.Download + " Tecmo"},
 	}
 	for _, c := range cases {
 		if got := entryText(c.game, mark); got != c.want {
@@ -41,7 +43,7 @@ func TestUnifiedText(t *testing.T) {
 	}{
 		{library.Game{PlatformID: 3, Name: "Metroid", Kind: library.KindSingle}, "[gba] Metroid"},
 		{library.Game{PlatformID: 3, Name: "Metroid", Kind: library.KindSingle, State: library.Downloaded}, "[gba] " + icons.Download + " Metroid"},
-		{library.Game{PlatformID: 5, Name: "FF6", Kind: library.KindNested}, "[snes] " + multipleFilesIcon + " FF6"},
+		{library.Game{PlatformID: 5, Name: "FF6", Kind: library.KindNested, Versions: true}, "[snes] " + multipleFilesIcon + " FF6"},
 		{library.Game{PlatformID: 9, Name: "Lost", Kind: library.KindSingle}, "Lost"},
 	}
 	for _, c := range cases {
@@ -131,7 +133,7 @@ func TestUnifiedListKeepsFlag(t *testing.T) {
 
 func TestEntryTextMarksOnlyInMarkMode(t *testing.T) {
 	done := library.Game{Name: "Doom", Kind: library.KindSingle, State: library.Downloaded}
-	nested := library.Game{Name: "FF7", Kind: library.KindNested, State: library.Downloaded}
+	nested := library.Game{Name: "FF7", Kind: library.KindNested, Versions: true, State: library.Downloaded}
 	for _, mode := range []config.DownloadedGamesMode{config.DownloadedGamesModeDoNothing, config.DownloadedGamesModeFilter} {
 		if got := entryText(done, mode); got != "Doom" {
 			t.Errorf("%s: entryText = %q, want no marker", mode, got)
