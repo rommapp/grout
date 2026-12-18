@@ -228,7 +228,7 @@ func TestHistoryRoutes(t *testing.T) {
 	step(t, tbl, stack, ScreenSyncRun, OutcomeBack, ScreenSyncHistory)
 	step(t, tbl, stack, ScreenSyncHistory, OutcomeBack, ScreenSyncMenu)
 
-	for _, from := range []Screen{ScreenSyncNow, ScreenResolveConflicts, ScreenChannelPicker} {
+	for _, from := range []Screen{ScreenSyncNow} {
 		tbl, stack := newTable(), router.NewStack()
 		step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
 		step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck)

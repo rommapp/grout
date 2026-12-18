@@ -106,6 +106,12 @@ func TestRoutes(t *testing.T) {
 		{ScreenSyncNow, OutcomeSignedOut, ScreenSplash},
 		{ScreenSyncNow, OutcomeResolve, ScreenResolveConflicts},
 		{ScreenSyncNow, OutcomePickChannel, ScreenChannelPicker},
+		{ScreenSyncNow, OutcomeOpenRun, ScreenSyncRun},
+		{ScreenMigrateSaves, OutcomeOpenRun, ScreenSyncRun},
+		{ScreenSyncRun, OutcomeResolve, ScreenResolveConflicts},
+		{ScreenSyncRun, OutcomePickChannel, ScreenChannelPicker},
+		{ScreenSyncLine, OutcomeOpenRun, ScreenSyncRun},
+		{ScreenSyncLine, OutcomeSignedOut, ScreenSplash},
 		{ScreenResolveConflicts, OutcomeBack, exit},
 		{ScreenResolveConflicts, OutcomeSignedOut, ScreenSplash},
 		{ScreenChannelPicker, OutcomeBack, exit},
@@ -579,5 +585,62 @@ func TestRemovedSignInScreensAreGone(t *testing.T) {
 	}
 	if got, want := len(Screens()), int(ScreenMigrateSaves)+1; got != want {
 		t.Errorf("screens = %d, want %d", got, want)
+	}
+}
+
+func walkToSyncRun(t *testing.T, tbl *table, stack *router.Stack) {
+	t.Helper()
+	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
+	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck)
+	step(t, tbl, stack, ScreenLegacyCheck, OutcomeSkipped, ScreenSyncMenu)
+	step(t, tbl, stack, ScreenSyncMenu, OutcomeSyncNow, ScreenSyncNow)
+	next, _ := tbl.transition(ScreenSyncNow, Outcome{Kind: OutcomeOpenRun, RunID: "r", FromSync: true}, stack)
+	if next != ScreenSyncRun {
+		t.Fatalf("sync now + open_run = %d", next)
+	}
+}
+
+func TestSyncRunFollowUpReplacesList(t *testing.T) {
+	for _, c := range []struct {
+		kind OutcomeKind
+		to   Screen
+	}{{OutcomeResolve, ScreenResolveConflicts}, {OutcomePickChannel, ScreenChannelPicker}} {
+		tbl, stack := newTable(), router.NewStack()
+		walkToSyncRun(t, tbl, stack)
+		step(t, tbl, stack, ScreenSyncRun, c.kind, c.to)
+		step(t, tbl, stack, c.to, OutcomeBack, ScreenSyncMenu)
+	}
+}
+
+func TestLineMigrateReplacesRun(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
+	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck)
+	step(t, tbl, stack, ScreenLegacyCheck, OutcomeSkipped, ScreenSyncMenu)
+	step(t, tbl, stack, ScreenSyncMenu, OutcomeOpenHistory, ScreenSyncHistory)
+	step(t, tbl, stack, ScreenSyncHistory, OutcomeOpenRun, ScreenSyncRun)
+	step(t, tbl, stack, ScreenSyncRun, OutcomeOpenLine, ScreenSyncLine)
+	step(t, tbl, stack, ScreenSyncLine, OutcomeOpenRun, ScreenSyncRun)
+	step(t, tbl, stack, ScreenSyncRun, OutcomeBack, ScreenSyncHistory)
+}
+
+func TestLineMigrateFromGameOptions(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
+	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenPlatform, ScreenGames)
+	step(t, tbl, stack, ScreenGames, OutcomeOpenGame, ScreenDetails)
+	step(t, tbl, stack, ScreenDetails, OutcomeOptions, ScreenGameOptions)
+	step(t, tbl, stack, ScreenGameOptions, OutcomeSyncStatus, ScreenSyncLine)
+	step(t, tbl, stack, ScreenSyncLine, OutcomeOpenRun, ScreenSyncRun)
+	step(t, tbl, stack, ScreenSyncRun, OutcomeBack, ScreenGameOptions)
+}
+
+func TestLineBackKeepsFromSync(t *testing.T) {
+	tbl, stack := newTable(), router.NewStack()
+	walkToSyncRun(t, tbl, stack)
+	step(t, tbl, stack, ScreenSyncRun, OutcomeOpenLine, ScreenSyncLine)
+	in := stepIn(t, tbl, stack, ScreenSyncLine, OutcomeBack, ScreenSyncRun)
+	if !in.FromSync || in.RunID != "r" {
+		t.Fatalf("input = %+v", in)
 	}
 }

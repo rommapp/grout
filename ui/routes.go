@@ -10,6 +10,7 @@ type route struct {
 	next     Screen
 	clear    bool
 	fallback Screen
+	replace  bool
 }
 
 func routes() map[Screen]map[OutcomeKind]route {
@@ -103,12 +104,10 @@ func routes() map[Screen]map[OutcomeKind]route {
 		ScreenMigrateSaves: syncRun,
 		ScreenResolveConflicts: {
 			OutcomeBack:      back,
-			OutcomeOpenRun:   to(ScreenSyncRun),
 			OutcomeSignedOut: splash,
 		},
 		ScreenChannelPicker: {
 			OutcomeBack:      back,
-			OutcomeOpenRun:   to(ScreenSyncRun),
 			OutcomeSignedOut: splash,
 		},
 		ScreenSyncHistory: {
@@ -117,12 +116,16 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeSignedOut: splash,
 		},
 		ScreenSyncRun: {
-			OutcomeOpenLine:  to(ScreenSyncLine),
-			OutcomeBack:      back,
-			OutcomeSignedOut: splash,
+			OutcomeOpenLine:    to(ScreenSyncLine),
+			OutcomeResolve:     {next: ScreenResolveConflicts, replace: true},
+			OutcomePickChannel: {next: ScreenChannelPicker, replace: true},
+			OutcomeBack:        back,
+			OutcomeSignedOut:   splash,
 		},
 		ScreenSyncLine: {
-			OutcomeBack: back,
+			OutcomeOpenRun:   {next: ScreenSyncRun, replace: true},
+			OutcomeBack:      back,
+			OutcomeSignedOut: splash,
 		},
 		ScreenSaveTimeline: {
 			OutcomeOpenSnapshot: to(ScreenSnapshotDetail),
@@ -258,6 +261,10 @@ func (t *table) transition(from Screen, result any, stack *router.Stack) (Screen
 	case r.clear:
 		stack.Clear()
 	case r.next == from:
+	case r.replace:
+		if top := stack.Peek(); top != nil && top.Screen == r.next {
+			stack.Pop()
+		}
 	default:
 		if !popTo(stack, r.next) && !isTransient(from) {
 			stack.Push(from, t.last[from], nil)

@@ -133,6 +133,7 @@ type Outcome struct {
 	Line       *engine.Line
 	GameIDs    []int
 	Snapshot   *grout.TimelineSnapshot
+	FromSync   bool
 }
 
 func outcomeOf(input any) Outcome {
