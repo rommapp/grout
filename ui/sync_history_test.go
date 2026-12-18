@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/router"
@@ -117,48 +118,156 @@ func TestRunGroups(t *testing.T) {
 		down,
 	}}
 	s := syncScreens(t, "dev-1")
-	picks := []int{0, 2}
-	lists := stubHistory(t, nil, run, func(o gaba.ListOptions) (*gaba.ListResult, error) {
-		i := picks[0]
-		picks = picks[1:]
-		return &gaba.ListResult{Items: o.Items, Selected: []int{i}, Action: gaba.ListActionSelected}, nil
-	})
+	lists := stubHistory(t, nil, run, pickRow(1))
 	out, err := s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r9"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
-		"Uploaded (2)", "Mario", "Wario",
-		"Downloaded (1)", "Zelda",
-		"Conflicts (1)", "Kirby",
-		"Skipped (1)", "x.gb",
-		"Failed (1)", "Metroid",
-		"Up to date (1)", "Tetris",
+		"Uploaded", "Mario", "Wario",
+		"Downloaded", "Zelda",
+		"Conflicts", "Kirby",
+		"Skipped", "x.gb",
+		"Failed", "Metroid",
 	}
-	if len(*lists) != 2 {
-		t.Fatalf("lists = %d, want the header pick to show the list again", len(*lists))
+	if len(*lists) != 1 {
+		t.Fatalf("lists = %d", len(*lists))
 	}
-	if got := itemTexts((*lists)[0].Items); !slices.Equal(got, want) {
+	items := (*lists)[0].Items
+	if got := itemTexts(items); !slices.Equal(got, want) {
 		t.Errorf("rows = %q, want %q", got, want)
 	}
-	for i, item := range (*lists)[0].Items {
-		header := strings.HasSuffix(item.Text, ")")
+	headers := []int{0, 3, 5, 7, 9}
+	for i, item := range items {
+		header := slices.Contains(headers, i)
+		if item.Header != header {
+			t.Errorf("row %d %q: header = %v, want %v", i, item.Text, item.Header, header)
+		}
 		if _, isLine := item.Metadata.(engine.Line); isLine == header {
-			t.Errorf("row %d %q: header = %v, line metadata = %v", i, item.Text, header, isLine)
+			t.Errorf("row %d %q: line metadata = %v", i, item.Text, isLine)
 		}
 	}
-	if (*lists)[0].SelectedIndex != 1 {
-		t.Errorf("first selected = %d, want the first game", (*lists)[0].SelectedIndex)
+	if items[1].Value != shortReason(pushLine(2)) {
+		t.Errorf("Mario value = %q, want %q", items[1].Value, shortReason(pushLine(2)))
 	}
-	if (*lists)[1].SelectedIndex != 0 {
-		t.Errorf("after header pick selected = %d, want 0", (*lists)[1].SelectedIndex)
+	if items[4].Value != shortReason(down) || items[4].Value == "" {
+		t.Errorf("Zelda value = %q", items[4].Value)
 	}
 	got := outcomeOf(out)
-	if got.Kind != OutcomeOpenLine || got.Line == nil || got.Line.Game != "Wario" {
+	if got.Kind != OutcomeOpenLine || got.RunID != "r9" || got.Line == nil || got.Line.Game != "Mario" {
 		t.Errorf("outcome = %+v", got)
 	}
 	if got := footerPairs((*lists)[0].FooterHelpItems); !slices.Equal(got, []string{"B Back", "A Select"}) {
 		t.Errorf("footer = %v", got)
+	}
+}
+
+func TestShortReasons(t *testing.T) {
+	var keys map[string]any
+	if _, err := toml.DecodeFile("../resources/locales/active.en.toml", &keys); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range savesync.Reasons() {
+		key := "sync_reason_short_" + strings.ReplaceAll(string(r), "-", "_")
+		value, _ := keys[key].(string)
+		if strings.TrimSpace(value) == "" {
+			t.Errorf("%s: no short reason under %s", r, key)
+			continue
+		}
+		if n := utf8.RuneCountInString(value); n > 16 {
+			t.Errorf("%s: %q is %d runes", key, value, n)
+		}
+		if got := shortReason(engine.Line{Reason: r}); got != value {
+			t.Errorf("%s: short reason = %q, want %q", r, got, value)
+		}
+	}
+	id := 7
+	if got := shortReason(engine.Line{Reason: savesync.ReasonPushEmptyChannel, MigratedFrom: &id}); got != "Migrated" {
+		t.Errorf("migrated = %q", got)
+	}
+}
+
+func TestRunTitleCounts(t *testing.T) {
+	lines := []engine.Line{pushLine(1), upToDateLine(2), downloadLine(3), downloadLine(4), conflictLine(5)}
+	if got := runCounts(lines, false); got != "1 uploaded, 2 downloaded, 1 in conflict" {
+		t.Errorf("counts = %q", got)
+	}
+	if got := runCounts(lines, true); got != "1 uploaded, 2 downloaded, 1 in conflict · Stopped" {
+		t.Errorf("stopped counts = %q", got)
+	}
+	failed := engine.Line{GameID: 9, Action: savesync.ActionPush, Outcome: engine.OutcomeFailed}
+	if got := runCounts([]engine.Line{untrackedLine("/x.gb"), failed}, false); got != "1 skipped, 1 failed" {
+		t.Errorf("skip counts = %q", got)
+	}
+	s := syncScreens(t, "dev-1")
+	lists := stubHistory(t, nil, history.Run{ID: "r1", Lines: lines}, pickRow(1))
+	if _, err := s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := (*lists)[0].Title; got != "1 uploaded, 2 downloaded, 1 in conflict" {
+		t.Errorf("title = %q", got)
+	}
+}
+
+func downloadLine(id int) engine.Line {
+	return engine.Line{GameID: id, Action: savesync.ActionDownload, Reason: savesync.ReasonDownloadServerAhead, Outcome: engine.OutcomeDone}
+}
+
+func stubRunFollowUps(t *testing.T, conflicts []grout.PendingConflict) *[]string {
+	t.Helper()
+	var messages []string
+	previousConflicts, previousMessage := pendingConflicts, showSyncMessage
+	t.Cleanup(func() { pendingConflicts, showSyncMessage = previousConflicts, previousMessage })
+	pendingConflicts = func(*grout.Grout, context.Context) ([]grout.PendingConflict, error) { return conflicts, nil }
+	showSyncMessage = func(m string) { messages = append(messages, m) }
+	return &messages
+}
+
+func TestRunNoRowsShowsMessage(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	run := history.Run{ID: "r1", Lines: []engine.Line{upToDateLine(1), upToDateLine(2)}}
+	messages := stubRunFollowUps(t, nil)
+	lists := stubHistory(t, nil, run, func(gaba.ListOptions) (*gaba.ListResult, error) {
+		t.Error("list shown for a run with no rows")
+		return nil, gaba.ErrCancelled
+	})
+	out, err := s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1"})
+	if err != nil || outcomeOf(out).Kind != OutcomeBack {
+		t.Errorf("outcome = %+v err = %v", out, err)
+	}
+	if !slices.Equal(*messages, []string{"Everything is up to date."}) || len(*lists) != 0 {
+		t.Errorf("messages = %q lists = %d", *messages, len(*lists))
+	}
+
+	run.Stopped = true
+	stubHistory(t, nil, run, func(gaba.ListOptions) (*gaba.ListResult, error) { return nil, gaba.ErrCancelled })
+	messages = stubRunFollowUps(t, nil)
+	if _, err := s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1"}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(*messages, []string{"Stopped before every game was checked."}) {
+		t.Errorf("stopped messages = %q", *messages)
+	}
+
+	stubRunFollowUps(t, []grout.PendingConflict{{}})
+	out, err = s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1", FromSync: true})
+	if err != nil || outcomeOf(out).Kind != OutcomeResolve {
+		t.Errorf("from sync outcome = %+v err = %v", out, err)
+	}
+}
+
+func TestRunBackFromSyncRunsFollowUps(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	run := history.Run{ID: "r1", Lines: []engine.Line{pushLine(1), channelChoiceLine(4)}}
+	stubRunFollowUps(t, nil)
+	stubHistory(t, nil, run, func(gaba.ListOptions) (*gaba.ListResult, error) { return nil, gaba.ErrCancelled })
+	out, err := s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1", FromSync: true})
+	if got := outcomeOf(out); err != nil || got.Kind != OutcomePickChannel || !slices.Equal(got.GameIDs, []int{4}) {
+		t.Errorf("from sync outcome = %+v err = %v", got, err)
+	}
+	out, err = s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1"})
+	if err != nil || outcomeOf(out).Kind != OutcomeBack {
+		t.Errorf("outcome = %+v err = %v", out, err)
 	}
 }
 
@@ -286,11 +395,5 @@ func TestStoppedRunsMarked(t *testing.T) {
 	}
 	if got := historyRow(grout.SyncRunSummary{Source: history.SourceUI, Started: started, Counts: counts}, now); got != "5 minutes ago · App · Uploaded 1" {
 		t.Errorf("finished row = %q", got)
-	}
-	if got := runTitle(history.Run{Source: history.SourceCLI, Started: started, Stopped: true}, now); got != "5 minutes ago · CLI · Stopped" {
-		t.Errorf("title = %q", got)
-	}
-	if got := runTitle(history.Run{Source: history.SourceCLI, Started: started}, now); got != "5 minutes ago · CLI" {
-		t.Errorf("finished title = %q", got)
 	}
 }

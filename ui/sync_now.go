@@ -122,7 +122,7 @@ func (s *screens) runSyncScreen(opts grout.SyncOptions, message string) (any, er
 	if opened {
 		return out, nil
 	}
-	return s.afterSync(res.value), nil
+	return s.afterSync(res.value.Lines), nil
 }
 
 func (s *screens) syncFailed(err error, what string) Outcome {
@@ -145,7 +145,7 @@ func (s *screens) showRunSummary(r engine.Report) (Outcome, bool, error) {
 	return Outcome{Kind: OutcomeBack}, false, nil
 }
 
-func (s *screens) afterSync(r engine.Report) Outcome {
+func (s *screens) afterSync(lines []engine.Line) Outcome {
 	conflicts, err := pendingConflicts(s.g, s.ctx)
 	if err != nil {
 		gaba.GetLogger().Error("unable to read the pending conflicts", "error", err)
@@ -153,16 +153,16 @@ func (s *screens) afterSync(r engine.Report) Outcome {
 	if len(conflicts) > 0 {
 		return Outcome{Kind: OutcomeResolve}
 	}
-	if ids := channelChoiceGames(r); len(ids) > 0 {
+	if ids := channelChoiceGames(lines); len(ids) > 0 {
 		return Outcome{Kind: OutcomePickChannel, GameIDs: ids}
 	}
 	return Outcome{Kind: OutcomeBack}
 }
 
-func channelChoiceGames(r engine.Report) []int {
+func channelChoiceGames(lines []engine.Line) []int {
 	var ids []int
 	seen := map[int]bool{}
-	for _, l := range r.Lines {
+	for _, l := range lines {
 		if l.Reason != savesync.ReasonNeedsChannelChoice || l.GameID == 0 || seen[l.GameID] {
 			continue
 		}
