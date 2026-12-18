@@ -17,20 +17,19 @@ import (
 )
 
 type resolveStubs struct {
-	draws     []gaba.OptionListSettings
-	drawn     [][]gaba.ItemWithOptions
-	resolves  []grout.ResolveOptions
-	summaries []engine.Report
-	messages  []string
-	waits     []string
+	draws    []gaba.OptionListSettings
+	drawn    [][]gaba.ItemWithOptions
+	resolves []grout.ResolveOptions
+	messages []string
+	waits    []string
 }
 
 func stubResolve(t *testing.T, conflicts []grout.PendingConflict, pick func([]gaba.ItemWithOptions) (*gaba.OptionsListResult, error), resolve func(grout.ResolveOptions) (engine.Report, error), openRun bool) *resolveStubs {
 	t.Helper()
 	st := &resolveStubs{}
-	previousConflicts, previousDraw, previousResolve, previousSummary, previousMessage, previousWait := pendingConflicts, drawConflicts, runResolve, showSyncSummary, showSyncMessage, waitForSync
+	previousConflicts, previousDraw, previousResolve, previousMessage, previousWait := pendingConflicts, drawConflicts, runResolve, showSyncMessage, waitForSync
 	t.Cleanup(func() {
-		pendingConflicts, drawConflicts, runResolve, showSyncSummary, showSyncMessage, waitForSync = previousConflicts, previousDraw, previousResolve, previousSummary, previousMessage, previousWait
+		pendingConflicts, drawConflicts, runResolve, showSyncMessage, waitForSync = previousConflicts, previousDraw, previousResolve, previousMessage, previousWait
 	})
 	pendingConflicts = func(*grout.Grout, context.Context) ([]grout.PendingConflict, error) { return conflicts, nil }
 	drawConflicts = func(_ string, o gaba.OptionListSettings, items []gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
@@ -41,10 +40,6 @@ func stubResolve(t *testing.T, conflicts []grout.PendingConflict, pick func([]ga
 	runResolve = func(_ *grout.Grout, _ context.Context, o grout.ResolveOptions, _ func(library.Progress)) (engine.Report, error) {
 		st.resolves = append(st.resolves, o)
 		return resolve(o)
-	}
-	showSyncSummary = func(r engine.Report) (bool, error) {
-		st.summaries = append(st.summaries, r)
-		return openRun, nil
 	}
 	showSyncMessage = func(m string) { st.messages = append(st.messages, m) }
 	waitForSync = func(message string, _ gaba.ProcessMessageOptions, finished <-chan struct{}) bool {
@@ -130,9 +125,6 @@ func TestApplyOnlyChangedRows(t *testing.T) {
 	if len(st.waits) != 1 {
 		t.Errorf("waits = %v", st.waits)
 	}
-	if len(st.summaries) != 1 || st.summaries[0].RunID != "r9" {
-		t.Errorf("summaries = %+v", st.summaries)
-	}
 }
 
 func TestApplyAllSkipRunsNothing(t *testing.T) {
@@ -144,8 +136,8 @@ func TestApplyAllSkipRunsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if outcomeOf(out).Kind != OutcomeBack || len(st.resolves) != 0 || len(st.summaries) != 0 {
-		t.Errorf("outcome = %+v resolves = %+v summaries = %d", out, st.resolves, len(st.summaries))
+	if outcomeOf(out).Kind != OutcomeBack || len(st.resolves) != 0 {
+		t.Errorf("outcome = %+v resolves = %+v", out, st.resolves)
 	}
 }
 
@@ -179,20 +171,6 @@ func TestResolveNoConflictsGoesBack(t *testing.T) {
 	}
 }
 
-func TestResolveOpensRun(t *testing.T) {
-	s := syncScreens(t, "dev-1")
-	stubResolve(t, threeConflicts(), pickOptions(2, 0, 0), func(grout.ResolveOptions) (engine.Report, error) {
-		return engine.Report{RunID: "r3", Lines: []engine.Line{pushLine(1)}}, nil
-	}, true)
-	out, err := s.resolveConflicts(Outcome{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := outcomeOf(out); got.Kind != OutcomeOpenRun || got.RunID != "r3" {
-		t.Errorf("outcome = %+v", got)
-	}
-}
-
 func TestResolveErrors(t *testing.T) {
 	cases := []struct {
 		code    grout.Code
@@ -212,8 +190,8 @@ func TestResolveErrors(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.code, err)
 		}
-		if outcomeOf(out).Kind != c.want || (len(st.messages) == 1) != c.message || len(st.summaries) != 0 {
-			t.Errorf("%s: outcome = %+v messages = %v summaries = %d", c.code, out, st.messages, len(st.summaries))
+		if outcomeOf(out).Kind != c.want || (len(st.messages) == 1) != c.message {
+			t.Errorf("%s: outcome = %+v messages = %v", c.code, out, st.messages)
 		}
 	}
 }

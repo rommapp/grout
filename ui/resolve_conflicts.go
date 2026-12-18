@@ -113,9 +113,5 @@ func (s *screens) resolveConflicts(any) (any, error) {
 	if res.err != nil {
 		return s.syncFailed(res.err, "unable to resolve the conflicts"), nil
 	}
-	out, _, err := s.showRunSummary(res.value)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+	return Outcome{Kind: OutcomeBack}, nil
 }

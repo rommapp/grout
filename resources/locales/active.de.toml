@@ -694,10 +694,6 @@ other = "Register Device"
 hash = "sha1-1bf9153fa9336c6e3a5cc76a74d9870ef09e7b7d"
 other = "Failed to connect to server.\nPlease check your connection and try again."
 
-[save_sync_results_title]
-hash = "sha1-e447609c1dcab14c1606d166d50bc212386a4975"
-other = "Synchronisierung abgeschlossen"
-
 [save_sync_scanning]
 hash = "sha1-d6491698e70e30fe3e822b8d8f664fa1bb2b6a4b"
 other = "Spielstände werden gesucht..."

@@ -58,20 +58,19 @@ func untrackedLine(path string) engine.Line {
 }
 
 type syncStubs struct {
-	mu        sync.Mutex
-	options   []grout.SyncOptions
-	waits     []string
-	waitOpts  []gaba.ProcessMessageOptions
-	summaries []engine.Report
-	messages  []string
+	mu       sync.Mutex
+	options  []grout.SyncOptions
+	waits    []string
+	waitOpts []gaba.ProcessMessageOptions
+	messages []string
 }
 
-func stubSyncNow(t *testing.T, run func(grout.SyncOptions) (engine.Report, error), cancel bool, openRun bool, conflicts []grout.PendingConflict) *syncStubs {
+func stubSyncNow(t *testing.T, run func(grout.SyncOptions) (engine.Report, error), cancel bool, conflicts []grout.PendingConflict) *syncStubs {
 	t.Helper()
 	st := &syncStubs{}
-	previousRun, previousWait, previousSummary, previousConflicts, previousMessage := runSync, waitForSync, showSyncSummary, pendingConflicts, showSyncMessage
+	previousRun, previousWait, previousConflicts, previousMessage := runSync, waitForSync, pendingConflicts, showSyncMessage
 	t.Cleanup(func() {
-		runSync, waitForSync, showSyncSummary, pendingConflicts, showSyncMessage = previousRun, previousWait, previousSummary, previousConflicts, previousMessage
+		runSync, waitForSync, pendingConflicts, showSyncMessage = previousRun, previousWait, previousConflicts, previousMessage
 	})
 	runSync = func(_ *grout.Grout, _ context.Context, o grout.SyncOptions, _ func(library.Progress)) (engine.Report, error) {
 		st.mu.Lock()
@@ -87,10 +86,6 @@ func stubSyncNow(t *testing.T, run func(grout.SyncOptions) (engine.Report, error
 		}
 		<-finished
 		return false
-	}
-	showSyncSummary = func(r engine.Report) (bool, error) {
-		st.summaries = append(st.summaries, r)
-		return openRun, nil
 	}
 	pendingConflicts = func(*grout.Grout, context.Context) ([]grout.PendingConflict, error) {
 		return conflicts, nil
@@ -188,61 +183,6 @@ func TestSyncMenuFirstRowSyncsNow(t *testing.T) {
 	}
 }
 
-func TestSummaryRows(t *testing.T) {
-	r := engine.Report{Lines: []engine.Line{
-		pushLine(1), pushLine(2), conflictLine(3),
-		upToDateLine(4), upToDateLine(5), upToDateLine(6), upToDateLine(7),
-		untrackedLine("/roms/gb/x.gb"),
-	}}
-	rows, upToDate := summaryRows(r)
-	want := []summaryRow{
-		{group: grout.SyncGroupUploaded, count: 2},
-		{group: grout.SyncGroupConflict, count: 1},
-		{group: grout.SyncGroupSkipped, count: 1},
-	}
-	if !slices.Equal(rows, want) {
-		t.Errorf("rows = %+v, want %+v", rows, want)
-	}
-	if upToDate != 4 {
-		t.Errorf("upToDate = %d, want 4", upToDate)
-	}
-	sections := summarySections(r)
-	if len(sections) != 2 {
-		t.Fatalf("sections = %+v", sections)
-	}
-	var items []string
-	for _, m := range sections[0].Metadata {
-		items = append(items, m.Label+" "+m.Value)
-	}
-	if wantItems := []string{"Uploaded 2", "Conflicts 1", "Skipped 1"}; !slices.Equal(items, wantItems) {
-		t.Errorf("items = %v, want %v", items, wantItems)
-	}
-	if sections[1].Description != "Up to date: 4" {
-		t.Errorf("up to date = %q", sections[1].Description)
-	}
-}
-
-func TestSummaryEverythingUpToDate(t *testing.T) {
-	r := engine.Report{Lines: []engine.Line{upToDateLine(1), upToDateLine(2)}}
-	rows, upToDate := summaryRows(r)
-	if len(rows) != 0 || upToDate != 2 {
-		t.Errorf("rows = %+v upToDate = %d", rows, upToDate)
-	}
-	sections := summarySections(r)
-	if len(sections) != 1 || sections[0].Description != "Everything is up to date." {
-		t.Errorf("sections = %+v", sections)
-	}
-}
-
-func TestSummaryFooter(t *testing.T) {
-	if got, want := footerPairs(summaryFooter(engine.Report{RunID: "r1"})), []string{"B Back", "A Select"}; !slices.Equal(got, want) {
-		t.Errorf("footer = %v, want %v", got, want)
-	}
-	if got, want := footerPairs(summaryFooter(engine.Report{})), []string{"B Back"}; !slices.Equal(got, want) {
-		t.Errorf("unsaved footer = %v, want %v", got, want)
-	}
-}
-
 func TestSyncNowStopClosesStop(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	partial := engine.Report{Stopped: true, Lines: []engine.Line{pushLine(1)}}
@@ -256,7 +196,7 @@ func TestSyncNowStopClosesStop(t *testing.T) {
 			}
 		}
 		return partial, nil
-	}, true, false, nil)
+	}, true, nil)
 	out, err := s.syncNow(Outcome{})
 	if err != nil {
 		t.Fatal(err)
@@ -277,8 +217,8 @@ func TestSyncNowStopClosesStop(t *testing.T) {
 	if st.waitOpts[1].CancelButton != icons.VirtualButtonUnassigned {
 		t.Errorf("stopping wait can be cancelled")
 	}
-	if len(st.summaries) != 1 || !st.summaries[0].Stopped || len(st.summaries[0].Lines) != 1 {
-		t.Errorf("summaries = %+v", st.summaries)
+	if want := []string{"Stopped before every game was checked."}; !slices.Equal(st.messages, want) {
+		t.Errorf("messages = %v", st.messages)
 	}
 }
 
@@ -288,29 +228,64 @@ func TestSyncNowNextStep(t *testing.T) {
 		name      string
 		report    engine.Report
 		conflicts []grout.PendingConflict
-		openRun   bool
 		want      OutcomeKind
 		runID     string
+		fromSync  bool
 		gameIDs   []int
+		messages  []string
 	}{
-		{"conflicts", engine.Report{RunID: "r1", Lines: []engine.Line{conflictLine(9), channelChoiceLine(4)}}, conflict, false, OutcomeResolve, "", nil},
-		{"older conflict", engine.Report{RunID: "r1", Lines: []engine.Line{pushLine(1)}}, conflict, false, OutcomeResolve, "", nil},
-		{"channel choice", engine.Report{RunID: "r1", Lines: []engine.Line{channelChoiceLine(4), pushLine(1), channelChoiceLine(5), channelChoiceLine(4)}}, nil, false, OutcomePickChannel, "", []int{4, 5}},
-		{"nothing pending", engine.Report{RunID: "r1", Lines: []engine.Line{pushLine(1)}}, nil, false, OutcomeBack, "", nil},
-		{"open run", engine.Report{RunID: "r1", Lines: []engine.Line{conflictLine(9)}}, conflict, true, OutcomeOpenRun, "r1", nil},
-		{"open unsaved run", engine.Report{Lines: []engine.Line{pushLine(1)}}, nil, true, OutcomeBack, "", nil},
+		{"pushed line", engine.Report{RunID: "r1", Lines: []engine.Line{pushLine(1)}}, nil, OutcomeOpenRun, "r1", true, nil, nil},
+		{"conflicts open the run", engine.Report{RunID: "r1", Lines: []engine.Line{conflictLine(9)}}, conflict, OutcomeOpenRun, "r1", true, nil, nil},
+		{"no run id", engine.Report{Lines: []engine.Line{pushLine(1)}}, nil, OutcomeBack, "", false, nil, []string{"Everything is up to date."}},
+		{"no run id conflicts", engine.Report{Lines: []engine.Line{pushLine(1)}}, conflict, OutcomeResolve, "", false, nil, []string{"Everything is up to date."}},
+		{"up to date only", engine.Report{RunID: "r1", Lines: []engine.Line{upToDateLine(1), upToDateLine(2)}}, nil, OutcomeBack, "", false, nil, []string{"Everything is up to date."}},
+		{"stopped with no rows", engine.Report{RunID: "r1", Stopped: true, Lines: []engine.Line{upToDateLine(1)}}, nil, OutcomeBack, "", false, nil, []string{"Stopped before every game was checked."}},
 	}
 	for _, c := range cases {
 		s := syncScreens(t, "dev-1")
-		stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) { return c.report, nil }, false, c.openRun, c.conflicts)
+		st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) { return c.report, nil }, false, c.conflicts)
 		out, err := s.syncNow(Outcome{})
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 		got := outcomeOf(out)
-		if got.Kind != c.want || got.RunID != c.runID || !slices.Equal(got.GameIDs, c.gameIDs) {
-			t.Errorf("%s: outcome = %+v, want %s run %q games %v", c.name, got, c.want, c.runID, c.gameIDs)
+		if got.Kind != c.want || got.RunID != c.runID || got.FromSync != c.fromSync || !slices.Equal(got.GameIDs, c.gameIDs) {
+			t.Errorf("%s: outcome = %+v, want %s run %q fromSync %v games %v", c.name, got, c.want, c.runID, c.fromSync, c.gameIDs)
 		}
+		if !slices.Equal(st.messages, c.messages) {
+			t.Errorf("%s: messages = %v, want %v", c.name, st.messages, c.messages)
+		}
+	}
+}
+
+func TestSyncNowNoRowsStillResolves(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
+		return engine.Report{RunID: "r1", Lines: []engine.Line{upToDateLine(1)}}, nil
+	}, false, []grout.PendingConflict{{GameID: 9, Game: "Zelda"}})
+	out, err := s.syncNow(Outcome{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outcomeOf(out).Kind != OutcomeResolve {
+		t.Errorf("outcome = %+v", out)
+	}
+	if want := []string{"Everything is up to date."}; !slices.Equal(st.messages, want) {
+		t.Errorf("messages = %v", st.messages)
+	}
+}
+
+func TestSyncNowNoRowsPicksChannel(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
+		return engine.Report{Lines: []engine.Line{channelChoiceLine(4)}}, nil
+	}, false, nil)
+	out, err := s.syncNow(Outcome{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := outcomeOf(out); got.Kind != OutcomePickChannel || !slices.Equal(got.GameIDs, []int{4}) {
+		t.Errorf("outcome = %+v", got)
 	}
 }
 
@@ -328,7 +303,7 @@ func TestSyncNowUnauthorizedSignsOut(t *testing.T) {
 		s := syncScreens(t, "dev-1")
 		st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 			return engine.Report{}, &grout.Error{Code: c.code, Err: errors.New(string(c.code))}
-		}, false, false, nil)
+		}, false, nil)
 		out, err := s.syncNow(Outcome{})
 		if err != nil {
 			t.Fatalf("%s: %v", c.code, err)
@@ -339,22 +314,5 @@ func TestSyncNowUnauthorizedSignsOut(t *testing.T) {
 		if (len(st.messages) == 1) != c.message {
 			t.Errorf("%s: messages = %v", c.code, st.messages)
 		}
-		if len(st.summaries) != 0 {
-			t.Errorf("%s: summary shown", c.code)
-		}
-	}
-}
-
-func TestSummaryStopped(t *testing.T) {
-	if got := summaryTitle(engine.Report{}); got != "Sync Complete" {
-		t.Errorf("title = %q", got)
-	}
-	stopped := engine.Report{Stopped: true, Lines: []engine.Line{upToDateLine(1)}}
-	if got := summaryTitle(stopped); got != "Sync Stopped" {
-		t.Errorf("stopped title = %q", got)
-	}
-	sections := summarySections(stopped)
-	if len(sections) != 1 || sections[0].Description != "Stopped before every game was checked." {
-		t.Errorf("stopped sections = %+v", sections)
 	}
 }

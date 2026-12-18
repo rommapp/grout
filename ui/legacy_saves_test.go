@@ -11,7 +11,6 @@ import (
 	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/router"
 	"github.com/BurntSushi/toml"
 	"github.com/rommapp/grout"
-	"github.com/rommapp/grout/core/savesync"
 	"github.com/rommapp/grout/core/savesync/engine"
 	"github.com/rommapp/grout/core/savesync/history"
 )
@@ -174,12 +173,11 @@ func TestLegacyPromptStrings(t *testing.T) {
 		}
 	}
 	for key, value := range map[string]string{
-		"button_not_now":     "Not Now",
-		"button_migrate":     "Migrate",
-		"legacy_checking":    "Checking saves...",
-		"legacy_migrating":   "Migrating saves...",
-		"sync_menu_migrate":  "Migrate Old Saves",
-		"save_sync_migrated": "Migrated",
+		"button_not_now":    "Not Now",
+		"button_migrate":    "Migrate",
+		"legacy_checking":   "Checking saves...",
+		"legacy_migrating":  "Migrating saves...",
+		"sync_menu_migrate": "Migrate Old Saves",
 	} {
 		if got, _ := keys[key].(string); got != value {
 			t.Errorf("%s = %q, want %q", key, got, value)
@@ -208,14 +206,14 @@ func TestSyncMenuMigrateRowOnlyWithLegacy(t *testing.T) {
 	}
 }
 
-func TestMigrateRunPassesMigrate(t *testing.T) {
+func TestMigrateOpensRun(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	s.legacy = legacy(5)
 	st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{RunID: "r1", Lines: []engine.Line{pushLine(1)}}, nil
-	}, false, false, nil)
+	}, false, nil)
 	out, err := s.migrateSaves(Outcome{})
-	if err != nil || outcomeOf(out).Kind != OutcomeBack {
+	if got := outcomeOf(out); err != nil || got.Kind != OutcomeOpenRun || got.RunID != "r1" || !got.FromSync {
 		t.Fatalf("outcome = %+v err = %v", out, err)
 	}
 	if len(st.options) != 1 {
@@ -238,36 +236,13 @@ func TestMigrateRunFailureKeepsLegacy(t *testing.T) {
 	s.legacy = legacy(5)
 	stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{}, &grout.Error{Code: grout.CodeServerUnreachable, Err: errors.New("down")}
-	}, false, false, nil)
+	}, false, nil)
 	out, err := s.migrateSaves(Outcome{})
 	if err != nil || outcomeOf(out).Kind != OutcomeBack {
 		t.Fatalf("outcome = %+v err = %v", out, err)
 	}
 	if len(s.legacy) != 1 {
 		t.Errorf("legacy = %v", s.legacy)
-	}
-}
-
-func TestSummaryCountsMigrated(t *testing.T) {
-	from := 414
-	migrated := func(id int) engine.Line {
-		l := engine.Line{GameID: id, Action: savesync.ActionDownload, Outcome: engine.OutcomeDone}
-		l.MigratedFrom = &from
-		return l
-	}
-	r := engine.Report{Lines: []engine.Line{migrated(1), migrated(2), pushLine(3)}}
-	var items []string
-	for _, m := range summarySections(r)[0].Metadata {
-		items = append(items, m.Label+" "+m.Value)
-	}
-	if !slices.Contains(items, "Migrated 2") {
-		t.Errorf("items = %v", items)
-	}
-	plain := engine.Report{Lines: []engine.Line{pushLine(3)}}
-	for _, m := range summarySections(plain)[0].Metadata {
-		if m.Label == "Migrated" {
-			t.Errorf("migrated row without migrations: %+v", m)
-		}
 	}
 }
 
