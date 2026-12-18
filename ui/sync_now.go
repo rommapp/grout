@@ -90,18 +90,30 @@ func syncProgress(progress *uatomic.Float64) func(library.Progress) {
 }
 
 func (s *screens) syncNow(any) (any, error) {
+	return s.runSyncScreen(grout.SyncOptions{Source: history.SourceUI}, localize("save_sync_syncing", "Syncing saves..."))
+}
+
+func (s *screens) migrateSaves(any) (any, error) {
+	return s.runSyncScreen(grout.SyncOptions{Source: history.SourceUI, Migrate: true}, localize("legacy_migrating", "Migrating saves..."))
+}
+
+func (s *screens) runSyncScreen(opts grout.SyncOptions, message string) (any, error) {
 	s.pauseBackgroundRefresh()
 	progress := uatomic.NewFloat64(0)
-	res := untilStopped(localize("save_sync_syncing", "Syncing saves..."), localize("save_sync_stopping", "Stopping..."),
+	res := untilStopped(message, localize("save_sync_stopping", "Stopping..."),
 		gaba.ProcessMessageOptions{ShowThemeBackground: true, ShowProgressBar: true, Progress: progress},
 		func(stop func() bool) (engine.Report, error) {
-			return runSync(s.g, s.ctx, grout.SyncOptions{Source: history.SourceUI, Stop: stop}, syncProgress(progress))
+			opts.Stop = stop
+			return runSync(s.g, s.ctx, opts, syncProgress(progress))
 		})
 	if s.stopped() {
 		return nil, s.ctx.Err()
 	}
 	if res.err != nil {
 		return s.syncFailed(res.err, "sync failed"), nil
+	}
+	if opts.Migrate {
+		s.legacy = nil
 	}
 	out, opened, err := s.showRunSummary(res.value)
 	if err != nil {
@@ -206,20 +218,33 @@ func summaryTitle(r engine.Report) string {
 
 func summarySections(r engine.Report) []gaba.Section {
 	rows, upToDate := summaryRows(r)
-	if len(rows) == 0 && r.Stopped {
+	items := make([]gaba.MetadataItem, 0, len(rows)+1)
+	for _, row := range rows {
+		items = append(items, gaba.MetadataItem{Label: syncGroupLabel(row.group), Value: strconv.Itoa(row.count)})
+	}
+	if n := migratedCount(r); n > 0 {
+		items = append(items, gaba.MetadataItem{Label: localize("save_sync_migrated", "Migrated"), Value: strconv.Itoa(n)})
+	}
+	if len(items) == 0 && r.Stopped {
 		return []gaba.Section{gaba.NewDescriptionSection("", localize("save_sync_stopped", "Stopped before every game was checked."))}
 	}
-	if len(rows) == 0 {
+	if len(items) == 0 {
 		return []gaba.Section{gaba.NewDescriptionSection("", localize("save_sync_everything_up_to_date", "Everything is up to date."))}
-	}
-	items := make([]gaba.MetadataItem, len(rows))
-	for i, row := range rows {
-		items[i] = gaba.MetadataItem{Label: syncGroupLabel(row.group), Value: strconv.Itoa(row.count)}
 	}
 	return []gaba.Section{
 		gaba.NewInfoSection("", items),
 		gaba.NewDescriptionSection("", localizeWith("save_sync_up_to_date", "Up to date: {{.Count}}", map[string]any{"Count": upToDate})),
 	}
+}
+
+func migratedCount(r engine.Report) int {
+	n := 0
+	for _, l := range r.Lines {
+		if l.MigratedFrom != nil {
+			n++
+		}
+	}
+	return n
 }
 
 func summaryFooter(r engine.Report) []gaba.FooterHelpItem {

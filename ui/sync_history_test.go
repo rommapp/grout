@@ -219,7 +219,8 @@ func TestSyncLineScreen(t *testing.T) {
 func TestHistoryRoutes(t *testing.T) {
 	tbl, stack := newTable(), router.NewStack()
 	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
-	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenSyncMenu)
+	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck)
+	step(t, tbl, stack, ScreenLegacyCheck, OutcomeSkipped, ScreenSyncMenu)
 	step(t, tbl, stack, ScreenSyncMenu, OutcomeOpenHistory, ScreenSyncHistory)
 	step(t, tbl, stack, ScreenSyncHistory, OutcomeOpenRun, ScreenSyncRun)
 	step(t, tbl, stack, ScreenSyncRun, OutcomeOpenLine, ScreenSyncLine)
@@ -230,7 +231,8 @@ func TestHistoryRoutes(t *testing.T) {
 	for _, from := range []Screen{ScreenSyncNow, ScreenResolveConflicts, ScreenChannelPicker} {
 		tbl, stack := newTable(), router.NewStack()
 		step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
-		step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenSyncMenu)
+		step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck)
+		step(t, tbl, stack, ScreenLegacyCheck, OutcomeSkipped, ScreenSyncMenu)
 		step(t, tbl, stack, ScreenSyncMenu, OutcomeSyncNow, ScreenSyncNow)
 		if from != ScreenSyncNow {
 			kind := OutcomeResolve

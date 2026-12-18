@@ -46,6 +46,8 @@ const (
 	ScreenSnapshotDetail
 	ScreenSaveSyncSettings
 	ScreenLanguage
+	ScreenLegacyCheck
+	ScreenMigrateSaves
 )
 
 const screenBack Screen = -2
@@ -59,7 +61,7 @@ func Screens() []Screen {
 		ScreenSettings, ScreenGeneralSettings, ScreenCollectionsSettings, ScreenTools, ScreenAdvanced, ScreenInfo,
 		ScreenSyncMenu, ScreenSyncNow, ScreenResolveConflicts, ScreenChannelPicker,
 		ScreenSyncHistory, ScreenSyncRun, ScreenSyncLine, ScreenSaveTimeline, ScreenSnapshotDetail,
-		ScreenSaveSyncSettings, ScreenLanguage,
+		ScreenSaveSyncSettings, ScreenLanguage, ScreenLegacyCheck, ScreenMigrateSaves,
 	}
 }
 
@@ -115,6 +117,7 @@ const (
 	OutcomeOpenTimeline            OutcomeKind = "open_timeline"
 	OutcomeOpenSnapshot            OutcomeKind = "open_snapshot"
 	OutcomeOpenSaveSync            OutcomeKind = "open_save_sync"
+	OutcomeMigrate                 OutcomeKind = "migrate"
 )
 
 type Outcome struct {

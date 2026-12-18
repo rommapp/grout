@@ -20,6 +20,13 @@ func routes() map[Screen]map[OutcomeKind]route {
 	splash := route{next: ScreenSplash, clear: true}
 	mapping := route{next: ScreenMapping, clear: true}
 	refreshing := route{next: ScreenRefreshing, clear: true}
+	syncRun := map[OutcomeKind]route{
+		OutcomeBack:        to(ScreenSyncMenu),
+		OutcomeOpenRun:     to(ScreenSyncRun),
+		OutcomeResolve:     to(ScreenResolveConflicts),
+		OutcomePickChannel: to(ScreenChannelPicker),
+		OutcomeSignedOut:   splash,
+	}
 	return map[Screen]map[OutcomeKind]route{
 		ScreenSplash: {
 			OutcomeNoServer:          to(ScreenLanguage),
@@ -78,21 +85,22 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeOpenCollections: to(ScreenCollections),
 			OutcomeRetry:           to(ScreenPlatforms),
 			OutcomeOpenSettings:    to(ScreenSettings),
-			OutcomeOpenSync:        to(ScreenSyncMenu),
+			OutcomeOpenSync:        to(ScreenLegacyCheck),
 			OutcomeQuit:            exit,
 		},
+		ScreenLegacyCheck: {
+			OutcomeSkipped:   to(ScreenSyncMenu),
+			OutcomeMigrate:   to(ScreenMigrateSaves),
+			OutcomeSignedOut: splash,
+		},
 		ScreenSyncMenu: {
+			OutcomeMigrate:     to(ScreenMigrateSaves),
 			OutcomeSyncNow:     to(ScreenSyncNow),
 			OutcomeOpenHistory: to(ScreenSyncHistory),
 			OutcomeBack:        back,
 		},
-		ScreenSyncNow: {
-			OutcomeBack:        to(ScreenSyncMenu),
-			OutcomeOpenRun:     to(ScreenSyncRun),
-			OutcomeResolve:     to(ScreenResolveConflicts),
-			OutcomePickChannel: to(ScreenChannelPicker),
-			OutcomeSignedOut:   splash,
-		},
+		ScreenSyncNow:      syncRun,
+		ScreenMigrateSaves: syncRun,
 		ScreenResolveConflicts: {
 			OutcomeBack:      back,
 			OutcomeOpenRun:   to(ScreenSyncRun),
@@ -204,7 +212,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 
 func isTransient(s Screen) bool {
 	switch s {
-	case ScreenSplash, ScreenPairing, ScreenSignOutConfirm, ScreenRefreshing, ScreenMapping, ScreenSyncNow, ScreenResolveConflicts, ScreenChannelPicker:
+	case ScreenSplash, ScreenPairing, ScreenSignOutConfirm, ScreenRefreshing, ScreenMapping, ScreenSyncNow, ScreenResolveConflicts, ScreenChannelPicker, ScreenLegacyCheck, ScreenMigrateSaves:
 		return true
 	}
 	return false

@@ -12,11 +12,15 @@ type syncMenuEntry struct {
 	outcome OutcomeKind
 }
 
-func syncMenuEntries() []syncMenuEntry {
-	return []syncMenuEntry{
-		{localize("sync_menu_sync_now", "Sync Now"), OutcomeSyncNow},
-		{localize("sync_menu_history", "History"), OutcomeOpenHistory},
+func (s *screens) syncMenuEntries() []syncMenuEntry {
+	var entries []syncMenuEntry
+	if len(s.legacy) > 0 {
+		entries = append(entries, syncMenuEntry{localize("sync_menu_migrate", "Migrate Old Saves"), OutcomeMigrate})
 	}
+	return append(entries,
+		syncMenuEntry{localize("sync_menu_sync_now", "Sync Now"), OutcomeSyncNow},
+		syncMenuEntry{localize("sync_menu_history", "History"), OutcomeOpenHistory},
+	)
 }
 
 func deviceRegistered(cfg config.Config) bool {
@@ -28,7 +32,7 @@ func (s *screens) syncAvailable() bool {
 }
 
 func (s *screens) syncMenu(any) (any, error) {
-	entries := syncMenuEntries()
+	entries := s.syncMenuEntries()
 	items := make([]gaba.MenuItem, len(entries))
 	for i, e := range entries {
 		items[i] = gaba.MenuItem{Text: e.label, Metadata: e}

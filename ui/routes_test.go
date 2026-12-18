@@ -91,7 +91,15 @@ func TestRoutes(t *testing.T) {
 		{ScreenMapping, OutcomeSaved, ScreenRefreshing},
 		{ScreenMapping, OutcomeSkipped, ScreenPlatforms},
 		{ScreenMapping, OutcomeQuit, exit},
-		{ScreenPlatforms, OutcomeOpenSync, ScreenSyncMenu},
+		{ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck},
+		{ScreenLegacyCheck, OutcomeSkipped, ScreenSyncMenu},
+		{ScreenLegacyCheck, OutcomeMigrate, ScreenMigrateSaves},
+		{ScreenLegacyCheck, OutcomeSignedOut, ScreenSplash},
+		{ScreenSyncMenu, OutcomeMigrate, ScreenMigrateSaves},
+		{ScreenMigrateSaves, OutcomeBack, ScreenSyncMenu},
+		{ScreenMigrateSaves, OutcomeSignedOut, ScreenSplash},
+		{ScreenMigrateSaves, OutcomeResolve, ScreenResolveConflicts},
+		{ScreenMigrateSaves, OutcomePickChannel, ScreenChannelPicker},
 		{ScreenSyncMenu, OutcomeSyncNow, ScreenSyncNow},
 		{ScreenSyncMenu, OutcomeBack, exit},
 		{ScreenSyncNow, OutcomeBack, ScreenSyncMenu},
@@ -118,7 +126,8 @@ func TestSyncFollowUpsReturnToSyncMenu(t *testing.T) {
 	}{{OutcomeResolve, ScreenResolveConflicts}, {OutcomePickChannel, ScreenChannelPicker}} {
 		tbl, stack := newTable(), router.NewStack()
 		step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
-		step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenSyncMenu)
+		step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck)
+		step(t, tbl, stack, ScreenLegacyCheck, OutcomeSkipped, ScreenSyncMenu)
 		step(t, tbl, stack, ScreenSyncMenu, OutcomeSyncNow, ScreenSyncNow)
 		step(t, tbl, stack, ScreenSyncNow, c.kind, c.to)
 		step(t, tbl, stack, c.to, OutcomeBack, ScreenSyncMenu)
@@ -533,7 +542,8 @@ func TestCollectionsSettingsRoutes(t *testing.T) {
 func TestSyncNowReturnsToSyncMenu(t *testing.T) {
 	tbl, stack := newTable(), router.NewStack()
 	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
-	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenSyncMenu)
+	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck)
+	step(t, tbl, stack, ScreenLegacyCheck, OutcomeSkipped, ScreenSyncMenu)
 	step(t, tbl, stack, ScreenSyncMenu, OutcomeSyncNow, ScreenSyncNow)
 	step(t, tbl, stack, ScreenSyncNow, OutcomeBack, ScreenSyncMenu)
 	if stack.Len() != 1 || stack.Peek().Screen != ScreenPlatforms {
@@ -567,7 +577,7 @@ func TestRemovedSignInScreensAreGone(t *testing.T) {
 			t.Errorf("screen %d has no routes", s)
 		}
 	}
-	if got, want := len(Screens()), int(ScreenLanguage)+1; got != want {
+	if got, want := len(Screens()), int(ScreenMigrateSaves)+1; got != want {
 		t.Errorf("screens = %d, want %d", got, want)
 	}
 }

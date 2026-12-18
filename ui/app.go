@@ -12,6 +12,7 @@ import (
 	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/router"
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/firmware"
+	"github.com/rommapp/grout/core/savesync/engine"
 	"github.com/rommapp/grout/resources"
 )
 
@@ -32,6 +33,7 @@ type screens struct {
 	gamesPosition             int
 	menu                      menuKey
 	kidMode                   atomic.Bool
+	legacy                    []engine.LegacyGame
 }
 
 func Run(ctx context.Context, g *grout.Grout) error {
@@ -92,6 +94,8 @@ func (s *screens) funcs() map[Screen]router.ScreenFunc {
 		ScreenSaveTimeline:        s.saveTimelineList,
 		ScreenSnapshotDetail:      s.snapshotDetail,
 		ScreenSaveSyncSettings:    s.saveSyncSettings,
+		ScreenLegacyCheck:         s.legacyCheck,
+		ScreenMigrateSaves:        s.migrateSaves,
 	}
 }
 
