@@ -10,9 +10,9 @@ import (
 	"grout/catalog"
 	"grout/settings"
 
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	icons "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/i18n"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	icons "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/i18n"
 	goi18n "github.com/nicksnyder/go-i18n/v2/i18n"
 )
 

@@ -21,7 +21,7 @@ import (
 	"time"
 	"unicode"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 )
 
 // maxConcurrentRequests bounds the per-ROM save fetches in the discovery fallback.

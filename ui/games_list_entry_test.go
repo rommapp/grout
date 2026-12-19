@@ -7,7 +7,7 @@ import (
 	"grout/catalog"
 	"grout/settings"
 
-	gabaconst "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	gabaconst "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 )
 
 // The markers say two different things at once: how much of a game is on the

@@ -6,7 +6,7 @@ import (
 	"grout/saves"
 	"grout/settings"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 )
 
 type SaveMappingInput struct {

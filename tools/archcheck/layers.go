@@ -109,7 +109,7 @@ func isExempt(importPath string) bool {
 
 // toolkitPrefix is the UI toolkit. Importing it links SDL, so the package
 // cannot be tested without a display.
-const toolkitPrefix = "github.com/BrandonKowalski/gabagool/v2"
+const toolkitPrefix = "github.com/BrandonKowalski/gabagool/v3"
 
 func mayUseToolkit(l Layer) bool { return l == UI || l == Cmd }
 

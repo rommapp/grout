@@ -4,7 +4,7 @@ import (
 	"embed"
 	"fmt"
 
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/i18n"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/i18n"
 )
 
 //go:embed locales/*.toml splash.png

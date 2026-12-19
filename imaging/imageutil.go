@@ -8,7 +8,7 @@ import (
 	"image/png"
 	"os"
 
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 	goqr "github.com/piglig/go-qr"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp" // Register WebP decoder

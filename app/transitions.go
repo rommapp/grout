@@ -9,9 +9,9 @@ import (
 	"grout/ui"
 	"os"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/i18n"
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/router"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/i18n"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/router"
 	goi18n "github.com/nicksnyder/go-i18n/v2/i18n"
 )
 

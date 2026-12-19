@@ -4,7 +4,7 @@ import (
 	"grout/auth"
 	"grout/settings"
 
-	"github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 )
 
 type ServerAddressInput struct {

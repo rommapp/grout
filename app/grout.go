@@ -7,7 +7,7 @@ import (
 	"os"
 
 	_ "github.com/BrandonKowalski/certifiable"
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 )
 
 func main() {

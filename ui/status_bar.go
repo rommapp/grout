@@ -1,7 +1,7 @@
 package ui
 
 import (
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 )
 
 var defaultStatusBar = gaba.StatusBarOptions{

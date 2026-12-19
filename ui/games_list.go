@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
-	gabaconst "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool/constants"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	gabaconst "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 	uatomic "go.uber.org/atomic"
 )
 

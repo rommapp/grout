@@ -5,7 +5,7 @@ import (
 
 	"grout/romm"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 )
 
 // The Collections row sits among the platforms but is not one. Reading the

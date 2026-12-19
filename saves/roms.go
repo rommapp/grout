@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 )
 
 // ResolveLocalRoms scans local ROM files and resolves them against the cache

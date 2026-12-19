@@ -5,7 +5,7 @@ import (
 
 	"grout/settings"
 
-	gaba "github.com/BrandonKowalski/gabagool/v2/pkg/gabagool"
+	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 )
 
 // settingRow is one row of a settings screen: what it says, and either a value
