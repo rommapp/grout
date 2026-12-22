@@ -90,13 +90,17 @@ type pickedChoice struct {
 	channelID string
 }
 
+func isConflict(l engine.Line) bool {
+	return l.Action == savesync.ActionConflict || l.Outcome != engine.OutcomeDone && l.Reason.Action() == savesync.ActionConflict
+}
+
 func groupOf(r resultRow) resultGroup {
 	l := r.line
 	done := l.Outcome == engine.OutcomeDone
 	switch {
 	case l.Outcome == engine.OutcomeFailed:
 		return groupFailed
-	case l.Action == savesync.ActionConflict || !done && l.Reason.Action() == savesync.ActionConflict:
+	case isConflict(l):
 		return groupNeedsYou
 	case l.Reason == savesync.ReasonSkipLegacySaves, l.Reason == savesync.ReasonNeedsChannelChoice:
 		return groupNeedsYou

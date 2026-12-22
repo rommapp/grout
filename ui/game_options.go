@@ -205,7 +205,25 @@ func (s *screens) saveChannel(gameID int, items []gaba.ItemWithOptions) (Outcome
 		out := s.syncFailed(res.err, "unable to switch the save channel")
 		return out, out.Kind == OutcomeSignedOut, nil
 	}
+	reportChannelSwitch(gameID, res.value.Lines)
 	return Outcome{}, false, nil
+}
+
+func reportChannelSwitch(gameID int, lines []engine.Line) {
+	conflict := false
+	for _, l := range lines {
+		if l.GameID != gameID {
+			continue
+		}
+		if l.Outcome == engine.OutcomeFailed {
+			showFailedRow(failedMessage(resultRow{line: l}))
+			return
+		}
+		conflict = conflict || isConflict(l)
+	}
+	if conflict {
+		showSyncMessage(localize("game_options_channel_conflict", "Switched channel. Run Sync Now to settle the conflict."))
+	}
 }
 
 func (s *screens) gameQR(input any) (any, error) {

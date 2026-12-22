@@ -217,11 +217,11 @@ func TestSyncLineScreen(t *testing.T) {
 	showSyncLine = func(l engine.Line, _ bool) (bool, error) { shown = append(shown, l); return false, nil }
 	t.Cleanup(func() { showSyncLine = previous })
 	l := pushLine(3)
-	out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})
+	out, err := s.syncLine(Outcome{Line: &l})
 	if err != nil || outcomeOf(out).Kind != OutcomeBack || len(shown) != 1 || shown[0].GameID != 3 {
 		t.Errorf("outcome = %+v err = %v shown = %+v", out, err, shown)
 	}
-	out, err = s.syncLine(Outcome{Kind: OutcomeOpenLine})
+	out, err = s.syncLine(Outcome{})
 	if err != nil || outcomeOf(out).Kind != OutcomeBack || len(shown) != 1 {
 		t.Errorf("nil line outcome = %+v err = %v shown = %d", out, err, len(shown))
 	}
@@ -305,7 +305,7 @@ func TestLineOffersMigrateOnlyForLegacy(t *testing.T) {
 		}
 		*offered = nil
 		l := c.line
-		out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})
+		out, err := s.syncLine(Outcome{Line: &l})
 		if err != nil || outcomeOf(out).Kind != OutcomeBack {
 			t.Fatalf("outcome = %+v err = %v", out, err)
 		}
@@ -331,7 +331,7 @@ func TestLineMigrateShowsResults(t *testing.T) {
 	}, false)
 	results := stubResults(t, resultsFakes{})
 	l := legacyLine(3)
-	out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})
+	out, err := s.syncLine(Outcome{Line: &l})
 	if got := outcomeOf(out); err != nil || got.Kind != OutcomeBack || len(results.drawn) != 1 {
 		t.Fatalf("outcome = %+v err = %v drawn = %d", out, err, len(results.drawn))
 	}
@@ -366,7 +366,7 @@ func TestLineMigrateFailureReturnsBack(t *testing.T) {
 			return engine.Report{}, &grout.Error{Code: c.code, Err: errors.New("boom")}
 		}, false)
 		l := legacyLine(3)
-		out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})
+		out, err := s.syncLine(Outcome{Line: &l})
 		if err != nil || outcomeOf(out).Kind != c.want {
 			t.Fatalf("%s: outcome = %+v err = %v", c.code, out, err)
 		}
@@ -389,7 +389,7 @@ func TestLineMigrateWithoutRowsShowsResults(t *testing.T) {
 	}, false)
 	results := stubResults(t, resultsFakes{})
 	l := legacyLine(3)
-	out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})
+	out, err := s.syncLine(Outcome{Line: &l})
 	if got := outcomeOf(out); err != nil || got.Kind != OutcomeBack || len(results.drawn) != 1 {
 		t.Fatalf("outcome = %+v err = %v drawn = %d", out, err, len(results.drawn))
 	}

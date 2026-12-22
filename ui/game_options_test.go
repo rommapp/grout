@@ -14,6 +14,7 @@ import (
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/library"
 	"github.com/rommapp/grout/core/romm"
+	"github.com/rommapp/grout/core/savesync"
 	"github.com/rommapp/grout/core/savesync/engine"
 	"github.com/rommapp/grout/core/savesync/history"
 )
@@ -255,6 +256,45 @@ func TestGameOptionsChannelSwitchShowsNoDetail(t *testing.T) {
 	}
 	if len(st.chooses) != 1 || len(st.lines) != 0 || len(st.draws) != 2 {
 		t.Errorf("chooses = %+v lines = %+v draws = %d", st.chooses, st.lines, len(st.draws))
+	}
+}
+
+func switchReturning(t *testing.T, line engine.Line) (failed, messages []string) {
+	t.Helper()
+	s := syncScreens(t, "dev-1")
+	st := stubGameOptions(t, true, twoChannels, noLatest, startOn(2))
+	chooseChannel = func(*grout.Grout, context.Context, grout.ChooseOptions) (engine.Report, error) {
+		other := engine.Line{GameID: 7, Game: "Other", Action: savesync.ActionConflict, Outcome: engine.OutcomeFailed}
+		return engine.Report{Lines: []engine.Line{other, line}}, nil
+	}
+	previous := showFailedRow
+	showFailedRow = func(m string) { failed = append(failed, m) }
+	t.Cleanup(func() { showFailedRow = previous })
+	out, err := s.gameOptions(Outcome{GameID: 42})
+	if err != nil || outcomeOf(out).Kind != OutcomeBack || len(st.draws) != 2 {
+		t.Fatalf("outcome = %+v err = %v draws = %d", out, err, len(st.draws))
+	}
+	return failed, st.messages
+}
+
+func TestGameOptionsChannelSwitchFailedLine(t *testing.T) {
+	failed, messages := switchReturning(t, engine.Line{GameID: 42, Game: "Zelda", Action: savesync.ActionDownload, Outcome: engine.OutcomeFailed, Error: "boom"})
+	if want := []string{"Zelda\nSomething went wrong reading, sending or placing this save."}; !slices.Equal(failed, want) || len(messages) != 0 {
+		t.Errorf("failed = %q messages = %q", failed, messages)
+	}
+}
+
+func TestGameOptionsChannelSwitchConflict(t *testing.T) {
+	failed, messages := switchReturning(t, engine.Line{GameID: 42, Game: "Zelda", Action: savesync.ActionConflict, Reason: savesync.ReasonConflictBothChanged, Outcome: engine.OutcomeRecorded})
+	if want := []string{"Switched channel. Run Sync Now to settle the conflict."}; !slices.Equal(messages, want) || len(failed) != 0 {
+		t.Errorf("failed = %q messages = %q", failed, messages)
+	}
+}
+
+func TestGameOptionsChannelSwitchSuccessShowsNothing(t *testing.T) {
+	failed, messages := switchReturning(t, engine.Line{GameID: 42, Game: "Zelda", Action: savesync.ActionDownload, Outcome: engine.OutcomeDone})
+	if len(failed) != 0 || len(messages) != 0 {
+		t.Errorf("failed = %q messages = %q", failed, messages)
 	}
 }
 

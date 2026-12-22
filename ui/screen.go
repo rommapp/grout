@@ -106,7 +106,6 @@ const (
 	OutcomeOpenSync                OutcomeKind = "open_sync"
 	OutcomeSyncNow                 OutcomeKind = "sync_now"
 	OutcomeOpenHistory             OutcomeKind = "open_history"
-	OutcomeOpenLine                OutcomeKind = "open_line"
 	OutcomeSyncStatus              OutcomeKind = "sync_status"
 	OutcomeOpenTimeline            OutcomeKind = "open_timeline"
 	OutcomeOpenSnapshot            OutcomeKind = "open_snapshot"
