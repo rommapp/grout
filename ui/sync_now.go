@@ -9,15 +9,12 @@ import (
 	icons "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/library"
-	"github.com/rommapp/grout/core/savesync"
 	"github.com/rommapp/grout/core/savesync/engine"
 	"github.com/rommapp/grout/core/savesync/history"
 	uatomic "go.uber.org/atomic"
 )
 
 var runSync = (*grout.Grout).Sync
-
-var pendingConflicts = (*grout.Grout).PendingConflicts
 
 var showSyncMessage = showMessage
 
@@ -108,13 +105,6 @@ func (s *screens) forgetLegacy(gameID int) {
 	s.legacy = slices.DeleteFunc(s.legacy, func(g engine.LegacyGame) bool { return g.GameID == gameID })
 }
 
-func noRunMessage(r engine.Report) string {
-	if len(runItems(r.Lines)) > 0 {
-		return runCounts(r.Lines, r.Stopped)
-	}
-	return noRowsMessage(r.Stopped)
-}
-
 func (s *screens) syncFailed(err error, what string) Outcome {
 	if grout.CodeOf(err) == grout.CodeUnauthorized {
 		return Outcome{Kind: OutcomeSignedOut}
@@ -122,49 +112,4 @@ func (s *screens) syncFailed(err error, what string) Outcome {
 	gaba.GetLogger().Error(what, "error", err)
 	showSyncMessage(flowErrorMessage(err, s.hostURL()))
 	return Outcome{Kind: OutcomeBack}
-}
-
-func (s *screens) afterSync(lines []engine.Line) Outcome {
-	conflicts, err := pendingConflicts(s.g, s.ctx)
-	if err != nil {
-		gaba.GetLogger().Error("unable to read the pending conflicts", "error", err)
-	}
-	if len(conflicts) > 0 {
-		return Outcome{Kind: OutcomeResolve}
-	}
-	if ids := channelChoiceGames(lines); len(ids) > 0 {
-		return Outcome{Kind: OutcomePickChannel, GameIDs: ids}
-	}
-	return Outcome{Kind: OutcomeBack}
-}
-
-func channelChoiceGames(lines []engine.Line) []int {
-	var ids []int
-	seen := map[int]bool{}
-	for _, l := range lines {
-		if l.Reason != savesync.ReasonNeedsChannelChoice || l.GameID == 0 || seen[l.GameID] {
-			continue
-		}
-		seen[l.GameID] = true
-		ids = append(ids, l.GameID)
-	}
-	return ids
-}
-
-func syncGroupLabel(g grout.SyncGroup) string {
-	switch g {
-	case grout.SyncGroupUploaded:
-		return localize("save_sync_uploaded", "Uploaded")
-	case grout.SyncGroupDownloaded:
-		return localize("save_sync_downloaded", "Downloaded")
-	case grout.SyncGroupConflict:
-		return localize("save_sync_conflicts", "Conflicts")
-	case grout.SyncGroupSkipped:
-		return localize("save_sync_skipped", "Skipped")
-	case grout.SyncGroupFailed:
-		return localize("save_sync_failed", "Failed")
-	case grout.SyncGroupUpToDate:
-		return localize("save_sync_up_to_date_group", "Up to date")
-	}
-	return string(g)
 }

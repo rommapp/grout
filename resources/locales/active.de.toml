@@ -638,18 +638,6 @@ other = "Mit RomM abgleichen"
 hash = "sha1-d96e5b2dd07c1733b2b013bd82922c22baade37d"
 other = "Stabil"
 
-[save_conflict_keep_local]
-hash = "sha1-600672010e8542e8d7e829a8349dfc6c154ed789"
-other = "Lokal behalten"
-
-[save_conflict_keep_remote]
-hash = "sha1-257811abef370d1e4374d01c09977fb7b7bbb72a"
-other = "Remote behalten"
-
-[save_conflict_title]
-hash = "sha1-bf6ccb737415574d8a0672a35fbf5384b67fd929"
-other = "Konflikte lösen"
-
 [save_mapping_no_platforms]
 hash = "sha1-768414e320febf805fe97e0ecaa1d970ada8833b"
 other = "No platforms with multiple emulators found."
@@ -666,17 +654,9 @@ other = "Save Backups"
 hash = "sha1-4e4ff419c4d80fddcbc8f261448db23ce808a400"
 other = "No Limit"
 
-[save_sync_conflicts]
-hash = "sha1-1e6b4f9a091ea30a5e57a2cda4b28e51833ccd62"
-other = "Konflikte"
-
 [save_sync_device_name]
 hash = "sha1-cf507cd5c74a49f686ef3c12a3b7b5cd2d1749cb"
 other = "Gerätename"
-
-[save_sync_downloaded]
-hash = "sha1-c6197029254600e042230dbe5880e70c4b842e07"
-other = "Heruntergeladen"
 
 [save_sync_errors]
 hash = "sha1-805e86a8cbf628e38e4c45612c005a504009e79a"
@@ -701,10 +681,6 @@ other = "Spielstände werden gesucht..."
 [save_sync_syncing]
 hash = "sha1-cf3c39aa4d28234527fd8d9966cae4bbbccfacb3"
 other = "Synchronisiere Spielstände..."
-
-[save_sync_uploaded]
-hash = "sha1-80c494898ac90610a67c95502d2a56b4af4963f1"
-other = "Hochgeladen"
 
 [server_address_validating]
 hash = "sha1-7f28b844503e39828cd64563d6f79e87df9a9c77"

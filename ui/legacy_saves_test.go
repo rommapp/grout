@@ -211,7 +211,7 @@ func TestMigrateOldSavesShowsResults(t *testing.T) {
 	s.legacy = legacy(5)
 	st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{RunID: "r1", Lines: []engine.Line{pushLine(1)}}, nil
-	}, false, nil)
+	}, false)
 	results := stubResults(t, resultsFakes{})
 	out, err := s.migrateSaves(Outcome{})
 	if got := outcomeOf(out); err != nil || got.Kind != OutcomeBack {
@@ -240,7 +240,7 @@ func TestMigrateRunFailureKeepsLegacy(t *testing.T) {
 	s.legacy = legacy(5)
 	stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{}, &grout.Error{Code: grout.CodeServerUnreachable, Err: errors.New("down")}
-	}, false, nil)
+	}, false)
 	out, err := s.migrateSaves(Outcome{})
 	if err != nil || outcomeOf(out).Kind != OutcomeBack {
 		t.Fatalf("outcome = %+v err = %v", out, err)

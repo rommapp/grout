@@ -642,18 +642,6 @@ other = "Coincidir con RomM"
 hash = "sha1-d96e5b2dd07c1733b2b013bd82922c22baade37d"
 other = "Estable"
 
-[save_conflict_keep_local]
-hash = "sha1-600672010e8542e8d7e829a8349dfc6c154ed789"
-other = "Mantener local"
-
-[save_conflict_keep_remote]
-hash = "sha1-257811abef370d1e4374d01c09977fb7b7bbb72a"
-other = "Mantener remoto"
-
-[save_conflict_title]
-hash = "sha1-bf6ccb737415574d8a0672a35fbf5384b67fd929"
-other = "Resolver conflictos"
-
 [save_mapping_no_platforms]
 hash = "sha1-768414e320febf805fe97e0ecaa1d970ada8833b"
 other = "No platforms with multiple emulators found."
@@ -670,17 +658,9 @@ other = "Save Backups"
 hash = "sha1-4e4ff419c4d80fddcbc8f261448db23ce808a400"
 other = "No Limit"
 
-[save_sync_conflicts]
-hash = "sha1-1e6b4f9a091ea30a5e57a2cda4b28e51833ccd62"
-other = "Conflictos"
-
 [save_sync_device_name]
 hash = "sha1-cf507cd5c74a49f686ef3c12a3b7b5cd2d1749cb"
 other = "Nombre del dispositivo"
-
-[save_sync_downloaded]
-hash = "sha1-c6197029254600e042230dbe5880e70c4b842e07"
-other = "Descargado"
 
 [save_sync_errors]
 hash = "sha1-805e86a8cbf628e38e4c45612c005a504009e79a"
@@ -705,10 +685,6 @@ other = "Buscando partidas guardadas..."
 [save_sync_syncing]
 hash = "sha1-cf3c39aa4d28234527fd8d9966cae4bbbccfacb3"
 other = "Sincronizando guardados..."
-
-[save_sync_uploaded]
-hash = "sha1-80c494898ac90610a67c95502d2a56b4af4963f1"
-other = "Subido"
 
 [server_address_validating]
 hash = "sha1-7f28b844503e39828cd64563d6f79e87df9a9c77"

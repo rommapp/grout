@@ -102,17 +102,8 @@ func TestRoutes(t *testing.T) {
 		{ScreenSyncMenu, OutcomeBack, exit},
 		{ScreenSyncNow, OutcomeBack, ScreenSyncMenu},
 		{ScreenSyncNow, OutcomeSignedOut, ScreenSplash},
-		{ScreenSyncRun, OutcomeResolve, ScreenResolveConflicts},
-		{ScreenSyncRun, OutcomePickChannel, ScreenChannelPicker},
-		{ScreenSyncLine, OutcomeOpenRun, ScreenSyncRun},
-		{ScreenSyncLine, OutcomeResolve, ScreenResolveConflicts},
-		{ScreenSyncLine, OutcomePickChannel, ScreenChannelPicker},
+		{ScreenSyncLine, OutcomeBack, exit},
 		{ScreenSyncLine, OutcomeSignedOut, ScreenSplash},
-		{ScreenResolveConflicts, OutcomeOpenRun, ScreenSyncRun},
-		{ScreenResolveConflicts, OutcomeBack, exit},
-		{ScreenResolveConflicts, OutcomeSignedOut, ScreenSplash},
-		{ScreenChannelPicker, OutcomeBack, exit},
-		{ScreenChannelPicker, OutcomeSignedOut, ScreenSplash},
 	}
 	for _, r := range rows {
 		got, _ := newTable().transition(r.from, Outcome{Kind: r.kind}, router.NewStack())
@@ -576,8 +567,7 @@ func TestLineMigrateFromGameOptions(t *testing.T) {
 	step(t, tbl, stack, ScreenGames, OutcomeOpenGame, ScreenDetails)
 	step(t, tbl, stack, ScreenDetails, OutcomeOptions, ScreenGameOptions)
 	step(t, tbl, stack, ScreenGameOptions, OutcomeSyncStatus, ScreenSyncLine)
-	step(t, tbl, stack, ScreenSyncLine, OutcomeOpenRun, ScreenSyncRun)
-	step(t, tbl, stack, ScreenSyncRun, OutcomeBack, ScreenGameOptions)
+	step(t, tbl, stack, ScreenSyncLine, OutcomeBack, ScreenGameOptions)
 }
 
 func walkToEntryMigrate(t *testing.T, tbl *table, stack *router.Stack) {

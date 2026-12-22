@@ -37,10 +37,7 @@ const (
 	ScreenInfo
 	ScreenSyncMenu
 	ScreenSyncNow
-	ScreenResolveConflicts
-	ScreenChannelPicker
 	ScreenSyncHistory
-	ScreenSyncRun
 	ScreenSyncLine
 	ScreenSaveTimeline
 	ScreenSnapshotDetail
@@ -59,8 +56,8 @@ func Screens() []Screen {
 		ScreenCollectionPlatforms, ScreenGames, ScreenSearch, ScreenFilters, ScreenDetails,
 		ScreenMapping, ScreenGameOptions, ScreenGameQR, ScreenBios,
 		ScreenSettings, ScreenGeneralSettings, ScreenCollectionsSettings, ScreenTools, ScreenAdvanced, ScreenInfo,
-		ScreenSyncMenu, ScreenSyncNow, ScreenResolveConflicts, ScreenChannelPicker,
-		ScreenSyncHistory, ScreenSyncRun, ScreenSyncLine, ScreenSaveTimeline, ScreenSnapshotDetail,
+		ScreenSyncMenu, ScreenSyncNow,
+		ScreenSyncHistory, ScreenSyncLine, ScreenSaveTimeline, ScreenSnapshotDetail,
 		ScreenSaveSyncSettings, ScreenLanguage, ScreenLegacyCheck, ScreenMigrateSaves,
 	}
 }
@@ -109,9 +106,6 @@ const (
 	OutcomeOpenSync                OutcomeKind = "open_sync"
 	OutcomeSyncNow                 OutcomeKind = "sync_now"
 	OutcomeOpenHistory             OutcomeKind = "open_history"
-	OutcomeResolve                 OutcomeKind = "resolve"
-	OutcomePickChannel             OutcomeKind = "pick_channel"
-	OutcomeOpenRun                 OutcomeKind = "open_run"
 	OutcomeOpenLine                OutcomeKind = "open_line"
 	OutcomeSyncStatus              OutcomeKind = "sync_status"
 	OutcomeOpenTimeline            OutcomeKind = "open_timeline"
@@ -129,11 +123,8 @@ type Outcome struct {
 	GameID     int
 	Title      string
 	Unified    bool
-	RunID      string
 	Line       *engine.Line
-	GameIDs    []int
 	Snapshot   *grout.TimelineSnapshot
-	FromSync   bool
 }
 
 func outcomeOf(input any) Outcome {

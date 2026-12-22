@@ -53,10 +53,6 @@ func channelChoiceLine(id int) engine.Line {
 	return engine.Line{GameID: id, Action: savesync.ActionSkip, Reason: savesync.ReasonNeedsChannelChoice, Outcome: engine.OutcomeSkipped}
 }
 
-func untrackedLine(path string) engine.Line {
-	return engine.Line{RomPath: path, Action: savesync.ActionSkip, Reason: savesync.ReasonUntracked, Outcome: engine.OutcomeSkipped}
-}
-
 type syncStubs struct {
 	mu       sync.Mutex
 	options  []grout.SyncOptions
@@ -65,12 +61,12 @@ type syncStubs struct {
 	messages []string
 }
 
-func stubSyncNow(t *testing.T, run func(grout.SyncOptions) (engine.Report, error), cancel bool, conflicts []grout.PendingConflict) *syncStubs {
+func stubSyncNow(t *testing.T, run func(grout.SyncOptions) (engine.Report, error), cancel bool) *syncStubs {
 	t.Helper()
 	st := &syncStubs{}
-	previousRun, previousWait, previousConflicts, previousMessage := runSync, waitForSync, pendingConflicts, showSyncMessage
+	previousRun, previousWait, previousMessage := runSync, waitForSync, showSyncMessage
 	t.Cleanup(func() {
-		runSync, waitForSync, pendingConflicts, showSyncMessage = previousRun, previousWait, previousConflicts, previousMessage
+		runSync, waitForSync, showSyncMessage = previousRun, previousWait, previousMessage
 	})
 	runSync = func(_ *grout.Grout, _ context.Context, o grout.SyncOptions, _ func(library.Progress)) (engine.Report, error) {
 		st.mu.Lock()
@@ -86,9 +82,6 @@ func stubSyncNow(t *testing.T, run func(grout.SyncOptions) (engine.Report, error
 		}
 		<-finished
 		return false
-	}
-	pendingConflicts = func(*grout.Grout, context.Context) ([]grout.PendingConflict, error) {
-		return conflicts, nil
 	}
 	showSyncMessage = func(message string) { st.messages = append(st.messages, message) }
 	return st
@@ -196,7 +189,7 @@ func TestSyncNowStopClosesStop(t *testing.T) {
 			}
 		}
 		return partial, nil
-	}, true, nil)
+	}, true)
 	results := stubResults(t, resultsFakes{})
 	out, err := s.syncNow(Outcome{})
 	if err != nil {
@@ -227,7 +220,7 @@ func TestSyncNowShowsResultsThenReturnsToMenu(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	sync := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{RunID: "r1", Lines: []engine.Line{pushLine(1), upToDateLine(2)}}, nil
-	}, false, nil)
+	}, false)
 	st := stubResults(t, resultsFakes{})
 	out, err := s.syncNow(Outcome{})
 	if err != nil || outcomeOf(out).Kind != OutcomeBack {
@@ -264,7 +257,7 @@ func TestSyncNowAllHiddenShowsUpToDateMessage(t *testing.T) {
 		s := syncScreens(t, "dev-1")
 		sync := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 			return engine.Report{RunID: "r1", Stopped: c.stopped, Lines: []engine.Line{upToDateLine(1), noSave}}, nil
-		}, false, nil)
+		}, false)
 		st := stubResults(t, resultsFakes{})
 		out, err := s.syncNow(Outcome{})
 		if err != nil || outcomeOf(out).Kind != OutcomeBack {
@@ -293,7 +286,7 @@ func TestSyncNowUnauthorizedSignsOut(t *testing.T) {
 		s := syncScreens(t, "dev-1")
 		st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 			return engine.Report{}, &grout.Error{Code: c.code, Err: errors.New(string(c.code))}
-		}, false, nil)
+		}, false)
 		out, err := s.syncNow(Outcome{})
 		if err != nil {
 			t.Fatalf("%s: %v", c.code, err)

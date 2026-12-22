@@ -205,11 +205,6 @@ func (s *screens) saveChannel(gameID int, items []gaba.ItemWithOptions) (Outcome
 		out := s.syncFailed(res.err, "unable to switch the save channel")
 		return out, out.Kind == OutcomeSignedOut, nil
 	}
-	if l, ok := gameLine(res.value, gameID); ok {
-		if _, err := showSyncLine(l, false); err != nil {
-			return Outcome{}, true, err
-		}
-	}
 	return Outcome{}, false, nil
 }
 

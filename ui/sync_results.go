@@ -15,6 +15,12 @@ import (
 
 var drawResults = gaba.OptionsList
 
+var runResolve = (*grout.Grout).ResolveConflicts
+
+var syncChannels = (*grout.Grout).SyncChannels
+
+var chooseChannel = (*grout.Grout).ChooseChannel
+
 var showFailedRow = func(message string) {
 	_, _ = gaba.ConfirmationMessage(message, []gaba.FooterHelpItem{footerItem("A", "button_close", "Close")}, gaba.MessageOptions{})
 }
@@ -189,6 +195,8 @@ func pickedChoices(items []gaba.ItemWithOptions) []pickedChoice {
 	}
 	return picked
 }
+
+func footerApply() gaba.FooterHelpItem { return footerItem(icons.Start, "button_apply", "Apply") }
 
 func resultsFooter(items []gaba.ItemWithOptions, selected int) []gaba.FooterHelpItem {
 	footer := []gaba.FooterHelpItem{footerItem("B", "button_close", "Close")}

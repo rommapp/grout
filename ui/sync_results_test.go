@@ -357,7 +357,7 @@ func TestApplyWithNothingPickedDoesNothing(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	sync := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{Lines: []engine.Line{conflictLine(1), legacyLine(2)}}, nil
-	}, false, nil)
+	}, false)
 	st := stubResults(t, resultsFakes{presses: []resultsPress{pressStart(nil), pressB()}})
 	out, err := s.syncNow(Outcome{})
 	if err != nil || outcomeOf(out).Kind != OutcomeBack {
@@ -383,7 +383,7 @@ func TestApplyRunsEveryChoiceOnce(t *testing.T) {
 			return engine.Report{Lines: []engine.Line{{GameID: 2, Action: savesync.ActionDownload, Reason: savesync.ReasonDownloadFirstSync, Outcome: engine.OutcomeDone, MigratedFrom: &from}}}, nil
 		}
 		return engine.Report{Lines: []engine.Line{conflictLine(1), legacyLine(2), channelChoiceLine(3)}}, nil
-	}, false, nil)
+	}, false)
 	st := stubResults(t, resultsFakes{
 		channels: map[int][]engine.ChannelInfo{3: {{ID: "c1", Label: "default"}, {ID: "c2", Label: "speedrun"}}},
 		resolve: func(grout.ResolveOptions) (engine.Report, error) {
@@ -428,7 +428,7 @@ func TestApplyRedrawsInPlace(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{RunID: "r1", Lines: []engine.Line{pushLine(5), conflictLine(1)}}, nil
-	}, false, nil)
+	}, false)
 	st := stubResults(t, resultsFakes{
 		resolve: func(grout.ResolveOptions) (engine.Report, error) {
 			return engine.Report{RunID: "r2", Lines: []engine.Line{keptRemoteLine(1)}}, nil
@@ -467,7 +467,7 @@ func TestMigrateEndingInConflictReturnsToNeedsYou(t *testing.T) {
 			return engine.Report{Lines: []engine.Line{l}}, nil
 		}
 		return engine.Report{Lines: []engine.Line{pushLine(5), legacyLine(2)}}, nil
-	}, false, nil)
+	}, false)
 	st := stubResults(t, resultsFakes{presses: []resultsPress{pressStart(map[int]string{2: "Migrate"}), pressB()}})
 	if _, err := s.syncNow(Outcome{}); err != nil {
 		t.Fatal(err)
@@ -534,7 +534,7 @@ func TestApplyFailureMovesRowToFailed(t *testing.T) {
 				return c.migrate()
 			}
 			return engine.Report{Lines: []engine.Line{conflictLine(1), conflictLine(2), legacyLine(3), channelChoiceLine(4)}}, nil
-		}, false, nil)
+		}, false)
 		st := stubResults(t, resultsFakes{
 			channels: map[int][]engine.ChannelInfo{4: {{ID: "c1", Label: "default"}, {ID: "c2", Label: "speedrun"}}},
 			resolve:  c.resolve,
@@ -569,7 +569,7 @@ func TestApplyUnauthorizedSignsOut(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{Lines: []engine.Line{conflictLine(1)}}, nil
-	}, false, nil)
+	}, false)
 	st := stubResults(t, resultsFakes{
 		resolve: func(grout.ResolveOptions) (engine.Report, error) {
 			return engine.Report{}, &grout.Error{Code: grout.CodeUnauthorized, Err: errors.New("401")}
@@ -590,7 +590,7 @@ func TestFailedRowShowsOneSentence(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{Lines: []engine.Line{broken, named(conflictLine(1), "Kirby")}}, nil
-	}, false, nil)
+	}, false)
 	st := stubResults(t, resultsFakes{
 		resolve: func(grout.ResolveOptions) (engine.Report, error) {
 			return engine.Report{}, &grout.Error{Code: grout.CodeServerUnreachable, Err: errors.New("down")}
@@ -620,7 +620,7 @@ func TestOtherRowsIgnoreA(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	sync := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{Lines: []engine.Line{pushLine(1), conflictLine(2)}}, nil
-	}, false, nil)
+	}, false)
 	st := stubResults(t, resultsFakes{presses: []resultsPress{pressA(1), pressA(2), pressB()}})
 	if _, err := s.syncNow(Outcome{}); err != nil {
 		t.Fatal(err)

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/router"
@@ -35,27 +34,6 @@ func TestEveryReasonHasSentence(t *testing.T) {
 			t.Errorf("%s: sentence = %q, want %q", r, got, value)
 		}
 	}
-}
-
-func stubHistory(t *testing.T, run history.Run, pick func(gaba.ListOptions) (*gaba.ListResult, error)) *[]gaba.ListOptions {
-	t.Helper()
-	var lists []gaba.ListOptions
-	previousRun, previousList, previousClock := syncHistoryRun, showList, clock
-	t.Cleanup(func() {
-		syncHistoryRun, showList, clock = previousRun, previousList, previousClock
-	})
-	clock = func() time.Time { return time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC) }
-	syncHistoryRun = func(_ *grout.Grout, _ context.Context, id string) (history.Run, error) {
-		if id != run.ID {
-			t.Errorf("run id = %q, want %q", id, run.ID)
-		}
-		return run, nil
-	}
-	showList = func(o gaba.ListOptions) (*gaba.ListResult, error) {
-		lists = append(lists, o)
-		return pick(o)
-	}
-	return &lists
 }
 
 func itemTexts(items []gaba.MenuItem) []string {
@@ -195,186 +173,6 @@ func TestHistoryRowsAreReadOnly(t *testing.T) {
 	}
 }
 
-func TestRunGroups(t *testing.T) {
-	failed := engine.Line{GameID: 8, Game: "Metroid", Action: savesync.ActionPush, Reason: savesync.ReasonPushLocalChanged, Outcome: engine.OutcomeFailed, Error: "boom"}
-	down := engine.Line{GameID: 6, Game: "Zelda", Action: savesync.ActionDownload, Reason: savesync.ReasonDownloadServerAhead, Outcome: engine.OutcomeDone}
-	named := func(l engine.Line, name string) engine.Line { l.Game = name; return l }
-	run := history.Run{ID: "r9", Source: history.SourceUI, Lines: []engine.Line{
-		named(upToDateLine(1), "Tetris"),
-		named(pushLine(2), "Mario"),
-		failed,
-		named(conflictLine(3), "Kirby"),
-		named(pushLine(4), "Wario"),
-		untrackedLine("/roms/gb/x.gb"),
-		down,
-	}}
-	s := syncScreens(t, "dev-1")
-	lists := stubHistory(t, run, pickRow(1))
-	out, err := s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r9"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{
-		"Uploaded", "Mario", "Wario",
-		"Downloaded", "Zelda",
-		"Conflicts", "Kirby",
-		"Skipped", "x.gb",
-		"Failed", "Metroid",
-	}
-	if len(*lists) != 1 {
-		t.Fatalf("lists = %d", len(*lists))
-	}
-	items := (*lists)[0].Items
-	if got := itemTexts(items); !slices.Equal(got, want) {
-		t.Errorf("rows = %q, want %q", got, want)
-	}
-	headers := []int{0, 3, 5, 7, 9}
-	for i, item := range items {
-		header := slices.Contains(headers, i)
-		if item.Header != header {
-			t.Errorf("row %d %q: header = %v, want %v", i, item.Text, item.Header, header)
-		}
-		if _, isLine := item.Metadata.(engine.Line); isLine == header {
-			t.Errorf("row %d %q: line metadata = %v", i, item.Text, isLine)
-		}
-	}
-	if items[1].Value != shortReason(pushLine(2)) {
-		t.Errorf("Mario value = %q, want %q", items[1].Value, shortReason(pushLine(2)))
-	}
-	if items[4].Value != shortReason(down) || items[4].Value == "" {
-		t.Errorf("Zelda value = %q", items[4].Value)
-	}
-	got := outcomeOf(out)
-	if got.Kind != OutcomeOpenLine || got.RunID != "r9" || got.Line == nil || got.Line.Game != "Mario" {
-		t.Errorf("outcome = %+v", got)
-	}
-	if got := footerPairs((*lists)[0].FooterHelpItems); !slices.Equal(got, []string{"B Back", "A Select"}) {
-		t.Errorf("footer = %v", got)
-	}
-}
-
-func TestShortReasons(t *testing.T) {
-	var keys map[string]any
-	if _, err := toml.DecodeFile("../resources/locales/active.en.toml", &keys); err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range savesync.Reasons() {
-		key := "sync_reason_short_" + strings.ReplaceAll(string(r), "-", "_")
-		value, _ := keys[key].(string)
-		if strings.TrimSpace(value) == "" {
-			t.Errorf("%s: no short reason under %s", r, key)
-			continue
-		}
-		if n := utf8.RuneCountInString(value); n > 16 {
-			t.Errorf("%s: %q is %d runes", key, value, n)
-		}
-		if got := shortReason(engine.Line{Reason: r}); got != value {
-			t.Errorf("%s: short reason = %q, want %q", r, got, value)
-		}
-	}
-	id := 7
-	if got := shortReason(engine.Line{Reason: savesync.ReasonPushEmptyChannel, MigratedFrom: &id}); got != "Migrated" {
-		t.Errorf("migrated = %q", got)
-	}
-}
-
-func TestFailedLinesShortReason(t *testing.T) {
-	want := shortReason(engine.Line{Reason: savesync.ReasonFailed})
-	push := engine.Line{GameID: 1, Action: savesync.ActionPush, Reason: savesync.ReasonPushLocalChanged, Outcome: engine.OutcomeFailed}
-	if got := shortReason(push); got != want {
-		t.Errorf("failed push = %q, want %q", got, want)
-	}
-	id := 7
-	migrated := engine.Line{GameID: 2, Action: savesync.ActionPush, Reason: savesync.ReasonPushEmptyChannel, Outcome: engine.OutcomeFailed, MigratedFrom: &id}
-	if got := shortReason(migrated); got != want {
-		t.Errorf("failed migrated = %q, want %q", got, want)
-	}
-}
-
-func TestRunTitleCounts(t *testing.T) {
-	lines := []engine.Line{pushLine(1), upToDateLine(2), downloadLine(3), downloadLine(4), conflictLine(5)}
-	if got := runCounts(lines, false); got != "1 uploaded, 2 downloaded, 1 in conflict" {
-		t.Errorf("counts = %q", got)
-	}
-	if got := runCounts(lines, true); got != "1 uploaded, 2 downloaded, 1 in conflict · Stopped" {
-		t.Errorf("stopped counts = %q", got)
-	}
-	failed := engine.Line{GameID: 9, Action: savesync.ActionPush, Outcome: engine.OutcomeFailed}
-	if got := runCounts([]engine.Line{untrackedLine("/x.gb"), failed}, false); got != "1 skipped, 1 failed" {
-		t.Errorf("skip counts = %q", got)
-	}
-	s := syncScreens(t, "dev-1")
-	lists := stubHistory(t, history.Run{ID: "r1", Lines: lines}, pickRow(1))
-	if _, err := s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := (*lists)[0].Title; got != "1 uploaded, 2 downloaded, 1 in conflict" {
-		t.Errorf("title = %q", got)
-	}
-}
-
-func downloadLine(id int) engine.Line {
-	return engine.Line{GameID: id, Action: savesync.ActionDownload, Reason: savesync.ReasonDownloadServerAhead, Outcome: engine.OutcomeDone}
-}
-
-func stubRunFollowUps(t *testing.T, conflicts []grout.PendingConflict) *[]string {
-	t.Helper()
-	var messages []string
-	previousConflicts, previousMessage := pendingConflicts, showSyncMessage
-	t.Cleanup(func() { pendingConflicts, showSyncMessage = previousConflicts, previousMessage })
-	pendingConflicts = func(*grout.Grout, context.Context) ([]grout.PendingConflict, error) { return conflicts, nil }
-	showSyncMessage = func(m string) { messages = append(messages, m) }
-	return &messages
-}
-
-func TestRunNoRowsShowsMessage(t *testing.T) {
-	s := syncScreens(t, "dev-1")
-	run := history.Run{ID: "r1", Lines: []engine.Line{upToDateLine(1), upToDateLine(2)}}
-	messages := stubRunFollowUps(t, nil)
-	lists := stubHistory(t, run, func(gaba.ListOptions) (*gaba.ListResult, error) {
-		t.Error("list shown for a run with no rows")
-		return nil, gaba.ErrCancelled
-	})
-	out, err := s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1"})
-	if err != nil || outcomeOf(out).Kind != OutcomeBack {
-		t.Errorf("outcome = %+v err = %v", out, err)
-	}
-	if !slices.Equal(*messages, []string{"Everything is up to date."}) || len(*lists) != 0 {
-		t.Errorf("messages = %q lists = %d", *messages, len(*lists))
-	}
-
-	run.Stopped = true
-	stubHistory(t, run, func(gaba.ListOptions) (*gaba.ListResult, error) { return nil, gaba.ErrCancelled })
-	messages = stubRunFollowUps(t, nil)
-	if _, err := s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1"}); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(*messages, []string{"Stopped before every game was checked."}) {
-		t.Errorf("stopped messages = %q", *messages)
-	}
-
-	stubRunFollowUps(t, []grout.PendingConflict{{}})
-	out, err = s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1", FromSync: true})
-	if err != nil || outcomeOf(out).Kind != OutcomeResolve {
-		t.Errorf("from sync outcome = %+v err = %v", out, err)
-	}
-}
-
-func TestRunBackFromSyncRunsFollowUps(t *testing.T) {
-	s := syncScreens(t, "dev-1")
-	run := history.Run{ID: "r1", Lines: []engine.Line{pushLine(1), channelChoiceLine(4)}}
-	stubRunFollowUps(t, nil)
-	stubHistory(t, run, func(gaba.ListOptions) (*gaba.ListResult, error) { return nil, gaba.ErrCancelled })
-	out, err := s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1", FromSync: true})
-	if got := outcomeOf(out); err != nil || got.Kind != OutcomePickChannel || !slices.Equal(got.GameIDs, []int{4}) {
-		t.Errorf("from sync outcome = %+v err = %v", got, err)
-	}
-	out, err = s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1"})
-	if err != nil || outcomeOf(out).Kind != OutcomeBack {
-		t.Errorf("outcome = %+v err = %v", out, err)
-	}
-}
-
 func TestLineRowsOnlyWhenSet(t *testing.T) {
 	snap := 42
 	l := engine.Line{
@@ -437,7 +235,7 @@ func TestHistoryRoutes(t *testing.T) {
 	step(t, tbl, stack, ScreenSyncMenu, OutcomeOpenHistory, ScreenSyncHistory)
 	step(t, tbl, stack, ScreenSyncHistory, OutcomeBack, ScreenSyncMenu)
 
-	for _, from := range []Screen{ScreenSyncHistory, ScreenSyncRun} {
+	for _, from := range []Screen{ScreenSyncHistory, ScreenSyncLine} {
 		if next, _ := newTable().transition(from, Outcome{Kind: OutcomeSignedOut}, router.NewStack()); next != ScreenSplash {
 			t.Errorf("%d signed out = %d", from, next)
 		}
@@ -530,7 +328,7 @@ func TestLineMigrateShowsResults(t *testing.T) {
 	from := 414
 	st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{RunID: "r2", Lines: []engine.Line{{GameID: 3, Action: savesync.ActionDownload, Reason: savesync.ReasonDownloadFirstSync, Outcome: engine.OutcomeDone, MigratedFrom: &from}}}, nil
-	}, false, nil)
+	}, false)
 	results := stubResults(t, resultsFakes{})
 	l := legacyLine(3)
 	out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})
@@ -566,7 +364,7 @@ func TestLineMigrateFailureReturnsBack(t *testing.T) {
 		stubLine(t, true)
 		st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 			return engine.Report{}, &grout.Error{Code: c.code, Err: errors.New("boom")}
-		}, false, nil)
+		}, false)
 		l := legacyLine(3)
 		out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})
 		if err != nil || outcomeOf(out).Kind != c.want {
@@ -588,7 +386,7 @@ func TestLineMigrateWithoutRowsShowsResults(t *testing.T) {
 	from := 414
 	st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{RunID: "r2", Lines: []engine.Line{{GameID: 3, Action: savesync.ActionNothing, Reason: savesync.ReasonNothingUpToDate, Outcome: engine.OutcomeDone, MigratedFrom: &from}}}, nil
-	}, false, []grout.PendingConflict{{}})
+	}, false)
 	results := stubResults(t, resultsFakes{})
 	l := legacyLine(3)
 	out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})

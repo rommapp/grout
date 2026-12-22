@@ -100,32 +100,13 @@ func routes() map[Screen]map[OutcomeKind]route {
 		},
 		ScreenSyncNow:      syncRun,
 		ScreenMigrateSaves: syncRun,
-		ScreenResolveConflicts: {
-			OutcomeOpenRun:   to(ScreenSyncRun),
-			OutcomeBack:      back,
-			OutcomeSignedOut: splash,
-		},
-		ScreenChannelPicker: {
-			OutcomeBack:      back,
-			OutcomeSignedOut: splash,
-		},
 		ScreenSyncHistory: {
 			OutcomeBack:      back,
 			OutcomeSignedOut: splash,
 		},
-		ScreenSyncRun: {
-			OutcomeOpenLine:    to(ScreenSyncLine),
-			OutcomeResolve:     {next: ScreenResolveConflicts, replace: true},
-			OutcomePickChannel: {next: ScreenChannelPicker, replace: true},
-			OutcomeBack:        back,
-			OutcomeSignedOut:   splash,
-		},
 		ScreenSyncLine: {
-			OutcomeOpenRun:     {next: ScreenSyncRun, replace: true},
-			OutcomeResolve:     {next: ScreenResolveConflicts, replace: true},
-			OutcomePickChannel: {next: ScreenChannelPicker, replace: true},
-			OutcomeBack:        back,
-			OutcomeSignedOut:   splash,
+			OutcomeBack:      back,
+			OutcomeSignedOut: splash,
 		},
 		ScreenSaveTimeline: {
 			OutcomeOpenSnapshot: to(ScreenSnapshotDetail),
@@ -215,7 +196,7 @@ func routes() map[Screen]map[OutcomeKind]route {
 
 func isTransient(s Screen) bool {
 	switch s {
-	case ScreenSplash, ScreenPairing, ScreenSignOutConfirm, ScreenRefreshing, ScreenMapping, ScreenSyncNow, ScreenResolveConflicts, ScreenChannelPicker, ScreenLegacyCheck, ScreenMigrateSaves:
+	case ScreenSplash, ScreenPairing, ScreenSignOutConfirm, ScreenRefreshing, ScreenMapping, ScreenSyncNow, ScreenLegacyCheck, ScreenMigrateSaves:
 		return true
 	}
 	return false

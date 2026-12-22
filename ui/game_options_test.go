@@ -13,24 +13,61 @@ import (
 	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/router"
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/library"
+	"github.com/rommapp/grout/core/romm"
 	"github.com/rommapp/grout/core/savesync/engine"
 	"github.com/rommapp/grout/core/savesync/history"
 )
 
 type gameOptionsStubs struct {
-	*pickerStubs
-	draws  [][]gaba.ItemWithOptions
-	waits  []string
-	latest []int
+	channels []grout.GameRef
+	chooses  []grout.ChooseOptions
+	lines    []engine.Line
+	messages []string
+	draws    [][]gaba.ItemWithOptions
+	waits    []string
+	latest   []int
+}
+
+func strPtr(s string) *string { return &s }
+
+func twoChannels(grout.GameRef) ([]engine.ChannelInfo, error) {
+	at := time.Date(2026, 12, 11, 11, 55, 0, 0, time.UTC)
+	return []engine.ChannelInfo{
+		{ID: "c1", Label: "Main", IsOwn: true, Current: &romm.Snapshot{ID: 1, CreatedAt: at, Device: &romm.SnapshotDevice{Name: strPtr("Miyoo"), IsOwn: true}}},
+		{ID: "c2", Label: "Couch", Current: &romm.Snapshot{ID: 2, CreatedAt: at.Add(-3 * time.Hour), Device: &romm.SnapshotDevice{Name: strPtr("Steam Deck")}}},
+		{ID: "c3", Label: "Empty"},
+	}, nil
+}
+
+func chooseLine(o grout.ChooseOptions) (engine.Report, error) {
+	return engine.Report{RunID: "run-" + o.ChannelID, Lines: []engine.Line{
+		{GameID: o.Ref.ID + 100, ChannelID: "other", Outcome: engine.OutcomeDone},
+		{GameID: o.Ref.ID, ChannelID: o.ChannelID, Outcome: engine.OutcomeDone},
+	}}, nil
 }
 
 func stubGameOptions(t *testing.T, onCard bool, channels func(grout.GameRef) ([]engine.ChannelInfo, error), latest func(int) (engine.Line, bool, error), picks ...func([]gaba.ItemWithOptions) (*gaba.OptionsListResult, error)) *gameOptionsStubs {
 	t.Helper()
-	st := &gameOptionsStubs{pickerStubs: stubPicker(t, channels, pickRow(0), chooseLine)}
+	st := &gameOptionsStubs{}
+	previousChannels, previousChoose, previousLine, previousMessage, previousWait := syncChannels, chooseChannel, showSyncLine, showSyncMessage, waitForSync
 	previousDraw, previousOnCard, previousLatest := drawGameOptions, gameOnCard, latestSyncLine
 	t.Cleanup(func() {
+		syncChannels, chooseChannel, showSyncLine, showSyncMessage, waitForSync = previousChannels, previousChoose, previousLine, previousMessage, previousWait
 		drawGameOptions, gameOnCard, latestSyncLine = previousDraw, previousOnCard, previousLatest
 	})
+	syncChannels = func(_ *grout.Grout, _ context.Context, ref grout.GameRef) ([]engine.ChannelInfo, error) {
+		st.channels = append(st.channels, ref)
+		return channels(ref)
+	}
+	chooseChannel = func(_ *grout.Grout, _ context.Context, o grout.ChooseOptions) (engine.Report, error) {
+		st.chooses = append(st.chooses, o)
+		return chooseLine(o)
+	}
+	showSyncLine = func(l engine.Line, _ bool) (bool, error) {
+		st.lines = append(st.lines, l)
+		return false, nil
+	}
+	showSyncMessage = func(m string) { st.messages = append(st.messages, m) }
 	gameOnCard = func(*screens, int) bool { return onCard }
 	latestSyncLine = func(_ *grout.Grout, _ context.Context, id int) (engine.Line, history.Run, bool, error) {
 		st.latest = append(st.latest, id)
@@ -201,14 +238,23 @@ func TestSaveChannelStartSyncs(t *testing.T) {
 	if !slices.Equal(st.waits, []string{"Loading save channels...", "Syncing saves..."}) {
 		t.Errorf("waits = %v", st.waits)
 	}
-	if len(st.lines) != 1 || st.lines[0].GameID != 42 || st.lines[0].ChannelID != "c2" {
-		t.Errorf("lines = %+v", st.lines)
-	}
 	if len(st.draws) != 2 || st.draws[1][0].SelectedOption != 2 {
 		t.Errorf("redraw = %+v", st.draws)
 	}
 	if len(st.channels) != 1 {
 		t.Errorf("channel loads = %d", len(st.channels))
+	}
+}
+
+func TestGameOptionsChannelSwitchShowsNoDetail(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	st := stubGameOptions(t, true, twoChannels, noLatest, startOn(2))
+	out, err := s.gameOptions(Outcome{GameID: 42})
+	if err != nil || outcomeOf(out).Kind != OutcomeBack {
+		t.Fatalf("outcome = %+v err = %v", out, err)
+	}
+	if len(st.chooses) != 1 || len(st.lines) != 0 || len(st.draws) != 2 {
+		t.Errorf("chooses = %+v lines = %+v draws = %d", st.chooses, st.lines, len(st.draws))
 	}
 }
 
