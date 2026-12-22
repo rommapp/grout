@@ -13,7 +13,10 @@ import (
 	"github.com/rommapp/grout/core/store"
 )
 
-const SchemaVersion = 2
+const (
+	SchemaVersion          = 2
+	UnshippedSchemaVersion = 1
+)
 
 const FileName = "sync.db"
 

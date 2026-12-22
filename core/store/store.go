@@ -37,10 +37,8 @@ func Open(path string, tables []Table) (*Store, error) {
 	}
 	if version != 0 && version != SchemaVersion {
 		db.Close()
-		for _, suffix := range []string{"", "-wal", "-shm"} {
-			if err := os.Remove(path + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return nil, fmt.Errorf("removing %s: %w", path+suffix, err)
-			}
+		if err := remove(path); err != nil {
+			return nil, err
 		}
 		if db, err = openDB(path); err != nil {
 			return nil, err
@@ -72,6 +70,32 @@ func OpenDurable(path string, version int, tables []Table) (*Store, error) {
 		return nil, fmt.Errorf("preparing %s: %w", path, err)
 	}
 	return &Store{DB: db}, nil
+}
+
+func Discard(path string, version int) error {
+	db, err := openDB(path)
+	if err != nil {
+		return err
+	}
+	var current int
+	err = db.QueryRow("PRAGMA user_version").Scan(&current)
+	db.Close()
+	if err != nil {
+		return fmt.Errorf("reading %s: %w", path, err)
+	}
+	if current != version {
+		return nil
+	}
+	return remove(path)
+}
+
+func remove(path string) error {
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if err := os.Remove(path + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("removing %s: %w", path+suffix, err)
+		}
+	}
+	return nil
 }
 
 func openDB(path string) (*sql.DB, error) {

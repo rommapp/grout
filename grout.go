@@ -166,7 +166,11 @@ func (g *Grout) open(o Options) error {
 		return newError(CodeStorage, err)
 	}
 	g.store = s
-	saves, err := store.OpenDurable(filepath.Join(g.dataDir, engine.FileName), engine.SchemaVersion, engine.Tables())
+	savesPath := filepath.Join(g.dataDir, engine.FileName)
+	if err := store.Discard(savesPath, engine.UnshippedSchemaVersion); err != nil {
+		return newError(CodeStorage, err)
+	}
+	saves, err := store.OpenDurable(savesPath, engine.SchemaVersion, engine.Tables())
 	if err != nil {
 		return newError(CodeStorage, err)
 	}
