@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
@@ -327,18 +328,7 @@ func (s *screens) showSyncResults(lines []engine.Line, stopped bool) (Outcome, e
 
 func (s *screens) applyChoices(rows []resultRow, picked []pickedChoice) ([]resultRow, error) {
 	applied := map[int][]resultRow{}
-	failAll := func(ps []pickedChoice, err error) {
-		for _, p := range ps {
-			for _, r := range rows {
-				if r.line.GameID != p.gameID {
-					continue
-				}
-				r.line.Outcome, r.line.Error, r.err, r.kept = engine.OutcomeFailed, err.Error(), err, p.choice
-				applied[p.gameID] = append(applied[p.gameID], r)
-			}
-		}
-	}
-	keep := func(ps []pickedChoice, lines []engine.Line) {
+	settle := func(ps []pickedChoice, lines []engine.Line, err error) {
 		kept := map[int]resultChoice{}
 		for _, p := range ps {
 			kept[p.gameID] = p.choice
@@ -346,6 +336,21 @@ func (s *screens) applyChoices(rows []resultRow, picked []pickedChoice) ([]resul
 		for _, l := range lines {
 			if c, ok := kept[l.GameID]; ok {
 				applied[l.GameID] = append(applied[l.GameID], resultRow{line: l, kept: c})
+			}
+		}
+		for _, p := range ps {
+			if _, ok := applied[p.gameID]; ok {
+				continue
+			}
+			for _, r := range rows {
+				if r.line.GameID != p.gameID {
+					continue
+				}
+				r.line.Outcome, r.err, r.kept = engine.OutcomeFailed, err, p.choice
+				if err != nil {
+					r.line.Error = err.Error()
+				}
+				applied[p.gameID] = append(applied[p.gameID], r)
 			}
 		}
 	}
@@ -369,10 +374,8 @@ func (s *screens) applyChoices(rows []resultRow, picked []pickedChoice) ([]resul
 		}
 		if err != nil {
 			gaba.GetLogger().Error("unable to resolve the conflicts", "error", err)
-			failAll(resolves, err)
-		} else {
-			keep(resolves, report.Lines)
 		}
+		settle(resolves, report.Lines, err)
 	}
 	for _, p := range picked {
 		var report engine.Report
@@ -390,13 +393,11 @@ func (s *screens) applyChoices(rows []resultRow, picked []pickedChoice) ([]resul
 		}
 		if err != nil {
 			gaba.GetLogger().Error("unable to apply a sync choice", "game", p.gameID, "choice", string(p.choice), "error", err)
-			failAll([]pickedChoice{p}, err)
-			continue
 		}
-		if p.choice == choiceMigrate {
+		settle([]pickedChoice{p}, report.Lines, err)
+		if p.choice == choiceMigrate && slices.ContainsFunc(applied[p.gameID], func(r resultRow) bool { return r.line.Outcome != engine.OutcomeFailed }) {
 			s.forgetLegacy(p.gameID)
 		}
-		keep([]pickedChoice{p}, report.Lines)
 	}
 	return mergeRows(rows, applied), nil
 }

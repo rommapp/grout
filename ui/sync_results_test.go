@@ -489,26 +489,58 @@ func TestMigrateEndingInConflictReturnsToNeedsYou(t *testing.T) {
 }
 
 func TestApplyFailureMovesRowToFailed(t *testing.T) {
+	down := func() error { return &grout.Error{Code: grout.CodeServerUnreachable, Err: errors.New("down")} }
 	failedLine := conflictLine(1)
 	failedLine.Outcome = engine.OutcomeFailed
 	failedLine.Error = "boom"
+	keptLocal := engine.Line{GameID: 1, Action: savesync.ActionPush, Reason: savesync.ReasonConflictBothChanged, Outcome: engine.OutcomeDone}
+	all := map[int]string{1: "Keep Local", 2: "Keep Local", 3: "Migrate", 4: "speedrun"}
 	cases := []struct {
 		name    string
+		picks   map[int]string
 		resolve func(grout.ResolveOptions) (engine.Report, error)
+		migrate func() (engine.Report, error)
+		choose  func(grout.ChooseOptions) (engine.Report, error)
+		want    map[int]string
 	}{
-		{"call error", func(grout.ResolveOptions) (engine.Report, error) {
-			return engine.Report{}, &grout.Error{Code: grout.CodeServerUnreachable, Err: errors.New("down")}
-		}},
-		{"failed line", func(grout.ResolveOptions) (engine.Report, error) {
-			return engine.Report{Lines: []engine.Line{failedLine}}, nil
-		}},
+		{name: "call error", picks: map[int]string{1: "Keep Local"},
+			resolve: func(grout.ResolveOptions) (engine.Report, error) { return engine.Report{}, down() },
+			want:    map[int]string{1: "Failed"}},
+		{name: "failed line", picks: map[int]string{1: "Keep Local"},
+			resolve: func(grout.ResolveOptions) (engine.Report, error) {
+				return engine.Report{Lines: []engine.Line{failedLine}}, nil
+			},
+			want: map[int]string{1: "Failed"}},
+		{name: "partial resolve", picks: map[int]string{1: "Keep Local", 2: "Keep Local"},
+			resolve: func(grout.ResolveOptions) (engine.Report, error) {
+				return engine.Report{Lines: []engine.Line{keptLocal}}, down()
+			},
+			want: map[int]string{1: "Uploaded", 2: "Failed"}},
+		{name: "no line back", picks: all,
+			want: map[int]string{1: "Failed", 2: "Failed", 3: "Failed", 4: "Failed"}},
+		{name: "migrate and channel errors", picks: map[int]string{3: "Migrate", 4: "speedrun"},
+			migrate: func() (engine.Report, error) { return engine.Report{}, down() },
+			choose:  func(grout.ChooseOptions) (engine.Report, error) { return engine.Report{}, down() },
+			want:    map[int]string{3: "Failed", 4: "Failed"}},
 	}
 	for _, c := range cases {
 		s := syncScreens(t, "dev-1")
-		sync := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
-			return engine.Report{Lines: []engine.Line{conflictLine(1)}}, nil
+		s.legacy = legacy(3)
+		sync := stubSyncNow(t, func(o grout.SyncOptions) (engine.Report, error) {
+			if o.GameID == 3 {
+				if c.migrate == nil {
+					return engine.Report{}, nil
+				}
+				return c.migrate()
+			}
+			return engine.Report{Lines: []engine.Line{conflictLine(1), conflictLine(2), legacyLine(3), channelChoiceLine(4)}}, nil
 		}, false, nil)
-		st := stubResults(t, resultsFakes{resolve: c.resolve, presses: []resultsPress{pressStart(map[int]string{1: "Keep Local"}), pressB()}})
+		st := stubResults(t, resultsFakes{
+			channels: map[int][]engine.ChannelInfo{4: {{ID: "c1", Label: "default"}, {ID: "c2", Label: "speedrun"}}},
+			resolve:  c.resolve,
+			choose:   c.choose,
+			presses:  []resultsPress{pressStart(c.picks), pressB()},
+		})
 		out, err := s.syncNow(Outcome{})
 		if err != nil || outcomeOf(out).Kind != OutcomeBack {
 			t.Fatalf("%s: outcome = %+v err = %v", c.name, out, err)
@@ -516,11 +548,19 @@ func TestApplyFailureMovesRowToFailed(t *testing.T) {
 		if len(st.drawn) != 2 {
 			t.Fatalf("%s: drawn %d", c.name, len(st.drawn))
 		}
-		if sectionOf(st.drawn[1], 1) != "Failed" || shownChoice(st.drawn[1], 1) != "Failed" {
-			t.Errorf("%s: row under %q as %q", c.name, sectionOf(st.drawn[1], 1), shownChoice(st.drawn[1], 1))
+		for id, section := range c.want {
+			if got := sectionOf(st.drawn[1], id); got != section {
+				t.Errorf("%s: game %d under %q, want %q", c.name, id, got, section)
+			}
+			if section == "Failed" && shownChoice(st.drawn[1], id) != "Failed" {
+				t.Errorf("%s: game %d shown as %q", c.name, id, shownChoice(st.drawn[1], id))
+			}
 		}
 		if len(sync.messages) != 0 {
 			t.Errorf("%s: messages %v", c.name, sync.messages)
+		}
+		if c.want[3] == "Failed" && len(s.legacy) != 1 {
+			t.Errorf("%s: legacy %v", c.name, s.legacy)
 		}
 	}
 }
