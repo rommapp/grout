@@ -267,9 +267,9 @@ func switchReturning(t *testing.T, line engine.Line) (failed, messages []string)
 		other := engine.Line{GameID: 7, Game: "Other", Action: savesync.ActionConflict, Outcome: engine.OutcomeFailed}
 		return engine.Report{Lines: []engine.Line{other, line}}, nil
 	}
-	previous := showFailedRow
-	showFailedRow = func(m string) { failed = append(failed, m) }
-	t.Cleanup(func() { showFailedRow = previous })
+	previous := showRowMessage
+	showRowMessage = func(m string) { failed = append(failed, m) }
+	t.Cleanup(func() { showRowMessage = previous })
 	out, err := s.gameOptions(Outcome{GameID: 42})
 	if err != nil || outcomeOf(out).Kind != OutcomeBack || len(st.draws) != 2 {
 		t.Fatalf("outcome = %+v err = %v draws = %d", out, err, len(st.draws))

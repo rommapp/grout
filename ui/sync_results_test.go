@@ -232,6 +232,7 @@ type resultsPress func(items []gaba.ItemWithOptions) (*gaba.OptionsListResult, e
 
 type resultsFakes struct {
 	channels map[int][]engine.ChannelInfo
+	listErr  map[int]error
 	resolve  func(grout.ResolveOptions) (engine.Report, error)
 	choose   func(grout.ChooseOptions) (engine.Report, error)
 	presses  []resultsPress
@@ -250,9 +251,9 @@ type resultsStubs struct {
 func stubResults(t *testing.T, f resultsFakes) *resultsStubs {
 	t.Helper()
 	st := &resultsStubs{}
-	previousDraw, previousResolve, previousChoose, previousChannels, previousFailed, previousList := drawResults, runResolve, chooseChannel, syncChannels, showFailedRow, showList
+	previousDraw, previousResolve, previousChoose, previousChannels, previousFailed, previousList := drawResults, runResolve, chooseChannel, syncChannels, showRowMessage, showList
 	t.Cleanup(func() {
-		drawResults, runResolve, chooseChannel, syncChannels, showFailedRow, showList = previousDraw, previousResolve, previousChoose, previousChannels, previousFailed, previousList
+		drawResults, runResolve, chooseChannel, syncChannels, showRowMessage, showList = previousDraw, previousResolve, previousChoose, previousChannels, previousFailed, previousList
 	})
 	drawResults = func(title string, o gaba.OptionListSettings, items []gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
 		st.titles = append(st.titles, title)
@@ -280,9 +281,9 @@ func stubResults(t *testing.T, f resultsFakes) *resultsStubs {
 	}
 	syncChannels = func(_ *grout.Grout, _ context.Context, ref grout.GameRef) ([]engine.ChannelInfo, error) {
 		st.listed = append(st.listed, ref.ID)
-		return f.channels[ref.ID], nil
+		return f.channels[ref.ID], f.listErr[ref.ID]
 	}
-	showFailedRow = func(message string) { st.failed = append(st.failed, message) }
+	showRowMessage = func(message string) { st.failed = append(st.failed, message) }
 	showList = func(gaba.ListOptions) (*gaba.ListResult, error) {
 		t.Errorf("a list was opened")
 		return nil, gaba.ErrCancelled
@@ -413,7 +414,7 @@ func TestApplyRunsEveryChoiceOnce(t *testing.T) {
 	if len(st.chooses) != 1 || st.chooses[0] != (grout.ChooseOptions{Ref: grout.GameRef{ID: 3}, ChannelID: "c2", Source: history.SourceUI}) {
 		t.Errorf("chooses %+v", st.chooses)
 	}
-	if want := []string{"Syncing saves...", "Applying..."}; !slices.Equal(sync.waits, want) {
+	if want := []string{"Syncing saves...", "Loading channels...", "Applying..."}; !slices.Equal(sync.waits, want) {
 		t.Errorf("waits %v", sync.waits)
 	}
 	if !slices.Equal(st.listed, []int{3}) {
@@ -633,5 +634,108 @@ func TestOtherRowsIgnoreA(t *testing.T) {
 	}
 	if st.settings[1].InitialSelectedIndex != rowAt(st.drawn[0], 1) {
 		t.Errorf("cursor moved to %d", st.settings[1].InitialSelectedIndex)
+	}
+}
+
+func TestFailedRowSentenceFollowsItsCause(t *testing.T) {
+	busy := named(engine.Line{GameID: 4, Action: savesync.ActionSkip, Reason: savesync.ReasonFailed, Outcome: engine.OutcomeFailed,
+		Error: "the game is downloading", Err: &grout.Error{Code: grout.CodeBusy, Err: errors.New("the game is downloading")}}, "Zelda")
+	down := named(engine.Line{GameID: 5, Action: savesync.ActionPush, Reason: savesync.ReasonPushLocalChanged, Outcome: engine.OutcomeFailed,
+		Error: "dial", Err: &grout.Error{Code: grout.CodeServerUnreachable, Err: errors.New("dial")}}, "Kirby")
+	s := syncScreens(t, "dev-1")
+	stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
+		return engine.Report{Lines: []engine.Line{busy, down}}, nil
+	}, false)
+	st := stubResults(t, resultsFakes{presses: []resultsPress{pressA(4), pressA(5), pressB()}})
+	if _, err := s.syncNow(Outcome{}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Zelda\nGrout is busy, try again.", "Kirby\nCould not reach the server."}
+	if !slices.Equal(st.failed, want) {
+		t.Errorf("failed %q", st.failed)
+	}
+}
+
+func TestLostChannelRowWithoutChannels(t *testing.T) {
+	down := &grout.Error{Code: grout.CodeServerUnreachable, Err: errors.New("down")}
+	keptLocal := engine.Line{GameID: 1, Action: savesync.ActionPush, Reason: savesync.ReasonConflictBothChanged, Outcome: engine.OutcomeDone}
+	s := syncScreens(t, "dev-1")
+	stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
+		return engine.Report{Lines: []engine.Line{channelChoiceLine(4), conflictLine(1)}}, nil
+	}, false)
+	st := stubResults(t, resultsFakes{
+		listErr: map[int]error{4: down},
+		resolve: func(grout.ResolveOptions) (engine.Report, error) {
+			return engine.Report{Lines: []engine.Line{keptLocal}}, nil
+		},
+		presses: []resultsPress{pressStart(map[int]string{1: "Keep Local"}), pressB()},
+	})
+	if _, err := s.syncNow(Outcome{}); err != nil {
+		t.Fatal(err)
+	}
+	first := st.drawn[0]
+	var help []string
+	for _, f := range resultsFooter(first, rowAt(first, 4)) {
+		help = append(help, f.HelpText)
+	}
+	if !slices.Equal(help, []string{"Close"}) {
+		t.Errorf("footer %v", help)
+	}
+	if !slices.Equal(st.listed, []int{4, 4}) {
+		t.Errorf("listed %v", st.listed)
+	}
+}
+
+func TestChannelsLoadBehindAProgress(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	sync := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
+		return engine.Report{Lines: []engine.Line{channelChoiceLine(4)}}, nil
+	}, false)
+	stubResults(t, resultsFakes{
+		channels: map[int][]engine.ChannelInfo{4: {{ID: "c1", Label: "default"}, {ID: "c2", Label: "speedrun"}}},
+		presses:  []resultsPress{pressB()},
+	})
+	if _, err := s.syncNow(Outcome{}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sync.waits, []string{"Syncing saves...", "Loading channels..."}) {
+		t.Errorf("waits %q", sync.waits)
+	}
+}
+
+func TestNoChannelRowsSkipTheChannelProgress(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	sync := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
+		return engine.Report{Lines: []engine.Line{conflictLine(1)}}, nil
+	}, false)
+	stubResults(t, resultsFakes{presses: []resultsPress{pressB()}})
+	if _, err := s.syncNow(Outcome{}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sync.waits, []string{"Syncing saves..."}) {
+		t.Errorf("waits %q", sync.waits)
+	}
+}
+
+func TestApplyRacingAServerMoveSaysSo(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
+		return engine.Report{Lines: []engine.Line{named(conflictLine(1), "Kirby"), named(conflictLine(2), "Zelda")}}, nil
+	}, false)
+	keptLocal := engine.Line{GameID: 2, Game: "Zelda", Action: savesync.ActionPush, Reason: savesync.ReasonConflictBothChanged, Outcome: engine.OutcomeDone}
+	st := stubResults(t, resultsFakes{
+		resolve: func(grout.ResolveOptions) (engine.Report, error) {
+			return engine.Report{Lines: []engine.Line{named(conflictLine(1), "Kirby"), keptLocal}}, nil
+		},
+		presses: []resultsPress{pressStart(map[int]string{1: "Keep Local", 2: "Keep Local"}), pressB()},
+	})
+	if _, err := s.syncNow(Outcome{}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"Kirby\nThe save changed on the server. Choose again."}; !slices.Equal(st.failed, want) {
+		t.Errorf("messages %q", st.failed)
+	}
+	if next := st.drawn[1]; sectionOf(next, 1) != "Needs You" || shownChoice(next, 1) != "Skip" {
+		t.Errorf("row 1 under %q as %q", sectionOf(next, 1), shownChoice(next, 1))
 	}
 }

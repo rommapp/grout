@@ -216,7 +216,7 @@ func reportChannelSwitch(gameID int, lines []engine.Line) {
 			continue
 		}
 		if l.Outcome == engine.OutcomeFailed {
-			showFailedRow(failedMessage(resultRow{line: l}))
+			showRowMessage(failedMessage(resultRow{line: l}))
 			return
 		}
 		conflict = conflict || isConflict(l)

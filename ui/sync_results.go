@@ -21,7 +21,7 @@ var syncChannels = (*grout.Grout).SyncChannels
 
 var chooseChannel = (*grout.Grout).ChooseChannel
 
-var showFailedRow = func(message string) {
+var showRowMessage = func(message string) {
 	_, _ = gaba.ConfirmationMessage(message, []gaba.FooterHelpItem{footerItem("A", "button_close", "Close")}, gaba.MessageOptions{})
 }
 
@@ -171,12 +171,8 @@ func resultItems(rows []resultRow, channels map[int][]engine.ChannelInfo) []gaba
 		}
 		items = append(items, gaba.ItemWithOptions{Item: gaba.MenuItem{Text: g.title(), Header: true}})
 		for _, r := range groups[g] {
-			name := r.line.Game
-			if name == "" {
-				name = r.line.RomPath
-			}
 			items = append(items, gaba.ItemWithOptions{
-				Item:    gaba.MenuItem{Text: name, Metadata: r},
+				Item:    gaba.MenuItem{Text: rowName(r.line), Metadata: r},
 				Options: rowOptions(r, channels[r.line.GameID]),
 			})
 		}
@@ -205,7 +201,7 @@ func footerApply() gaba.FooterHelpItem { return footerItem(icons.Start, "button_
 func resultsFooter(items []gaba.ItemWithOptions, selected int) []gaba.FooterHelpItem {
 	footer := []gaba.FooterHelpItem{footerItem("B", "button_close", "Close")}
 	if selected >= 0 && selected < len(items) {
-		if row, ok := items[selected].Item.Metadata.(resultRow); ok && groupOf(row) == groupNeedsYou {
+		if row, ok := items[selected].Item.Metadata.(resultRow); ok && groupOf(row) == groupNeedsYou && len(items[selected].Options) > 1 {
 			footer = append(footer, footerItem(icons.LeftRight, "button_choose", "Choose"))
 		}
 	}
@@ -241,19 +237,44 @@ func firstRow(items []gaba.ItemWithOptions) int {
 	return 0
 }
 
-func (s *screens) loadChannels(rows []resultRow, channels map[int][]engine.ChannelInfo) error {
+func channelsToLoad(rows []resultRow, channels map[int][]engine.ChannelInfo) []int {
+	var ids []int
 	for _, r := range rows {
 		id := r.line.GameID
-		if _, seen := channels[id]; seen || r.line.Reason != savesync.ReasonNeedsChannelChoice || id == 0 {
+		if _, seen := channels[id]; seen || r.line.Reason != savesync.ReasonNeedsChannelChoice || id == 0 || slices.Contains(ids, id) {
 			continue
 		}
-		list, err := syncChannels(s.g, s.ctx, grout.GameRef{ID: id})
-		if grout.CodeOf(err) == grout.CodeUnauthorized {
-			return err
-		}
-		if err != nil {
-			gaba.GetLogger().Error("unable to list the save channels", "game", id, "error", err)
-		}
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+func (s *screens) loadChannels(rows []resultRow, channels map[int][]engine.ChannelInfo) error {
+	ids := channelsToLoad(rows, channels)
+	if len(ids) == 0 {
+		return nil
+	}
+	res := untilDone(localize("sync_results_loading", "Loading channels..."),
+		gaba.ProcessMessageOptions{ShowThemeBackground: true},
+		func() (map[int][]engine.ChannelInfo, error) {
+			loaded := map[int][]engine.ChannelInfo{}
+			for _, id := range ids {
+				list, err := syncChannels(s.g, s.ctx, grout.GameRef{ID: id})
+				if grout.CodeOf(err) == grout.CodeUnauthorized {
+					return nil, err
+				}
+				if err != nil {
+					gaba.GetLogger().Error("unable to list the save channels", "game", id, "error", err)
+					continue
+				}
+				loaded[id] = list
+			}
+			return loaded, nil
+		})
+	if res.err != nil {
+		return res.err
+	}
+	for id, list := range res.value {
 		channels[id] = list
 	}
 	return nil
@@ -271,12 +292,27 @@ func failedSentence(err error) string {
 	return localize("sync_reason_failed", "Something went wrong reading, sending or placing this save.")
 }
 
-func failedMessage(r resultRow) string {
-	name := r.line.Game
-	if name == "" {
-		name = r.line.RomPath
+func rowName(l engine.Line) string {
+	if l.Game == "" {
+		return l.RomPath
 	}
-	return localizeWith("sync_failed_message", "{{.Game}}\n{{.Sentence}}", map[string]any{"Game": name, "Sentence": failedSentence(r.err)})
+	return l.Game
+}
+
+func rowMessage(r resultRow, sentence string) string {
+	return localizeWith("sync_failed_message", "{{.Game}}\n{{.Sentence}}", map[string]any{"Game": rowName(r.line), "Sentence": sentence})
+}
+
+func failedMessage(r resultRow) string {
+	err := r.err
+	if err == nil {
+		err = r.line.Err
+	}
+	return rowMessage(r, failedSentence(err))
+}
+
+func movedOnServer(r resultRow) bool {
+	return groupOf(r) == groupNeedsYou && (r.kept == choiceKeepLocal || r.kept == choiceKeepRemote)
 }
 
 func (s *screens) showSyncResults(lines []engine.Line, stopped bool) (Outcome, error) {
@@ -316,7 +352,7 @@ func (s *screens) showSyncResults(lines []engine.Line, stopped bool) (Outcome, e
 		case gaba.ListActionSelected:
 			if selected >= 0 && selected < len(items) {
 				if row, ok := items[selected].Item.Metadata.(resultRow); ok && groupOf(row) == groupFailed {
-					showFailedRow(failedMessage(row))
+					showRowMessage(failedMessage(row))
 				}
 			}
 		case gaba.ListActionConfirmed:
@@ -334,6 +370,11 @@ func (s *screens) showSyncResults(lines []engine.Line, stopped bool) (Outcome, e
 				return s.syncFailed(res.err, "unable to apply the sync choices"), nil
 			}
 			rows, items = res.value, nil
+			for _, r := range rows {
+				if movedOnServer(r) {
+					showRowMessage(rowMessage(r, localize("sync_server_moved", "The save changed on the server. Choose again.")))
+				}
+			}
 		}
 	}
 }
