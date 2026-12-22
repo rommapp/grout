@@ -52,9 +52,9 @@ func (s *screens) drawGames(in Outcome, games []library.Game) (any, error) {
 	}
 	items := make([]gaba.MenuItem, len(games))
 	for i, g := range games {
-		text := entryText(g, mode)
+		text := entryText(g, mode, cfg.ShowFileTags)
 		if in.Unified {
-			text = unifiedText(g, slugs, mode)
+			text = unifiedText(g, slugs, mode, cfg.ShowFileTags)
 		}
 		items[i] = gaba.MenuItem{Text: text, Metadata: g}
 	}
@@ -119,8 +119,8 @@ func (s *screens) platformSlugs() map[int]string {
 	return slugs
 }
 
-func unifiedText(g library.Game, slugs map[int]string, mode config.DownloadedGamesMode) string {
-	text := entryText(g, mode)
+func unifiedText(g library.Game, slugs map[int]string, mode config.DownloadedGamesMode, showTags bool) string {
+	text := entryText(g, mode, showTags)
 	if slug, ok := slugs[g.PlatformID]; ok && slug != "" {
 		return "[" + slug + "] " + text
 	}
@@ -335,7 +335,7 @@ func resetFilters(q library.Query, hideDefault, unified bool) library.Query {
 	return q
 }
 
-func entryText(g library.Game, mode config.DownloadedGamesMode) string {
+func entryText(g library.Game, mode config.DownloadedGamesMode, showTags bool) string {
 	nested := g.Versions
 	state := g.State
 	if mode != config.DownloadedGamesModeMark {
@@ -355,7 +355,20 @@ func entryText(g library.Game, mode config.DownloadedGamesMode) string {
 	if nested {
 		prefix += multipleFilesIcon + " "
 	}
+	if showTags {
+		return prefix + taggedName(g)
+	}
 	return prefix + g.Name
+}
+
+func taggedName(g library.Game) string {
+	name := g.Name
+	for _, tag := range library.FileTags(g.FileName) {
+		if !strings.Contains(g.Name, tag) {
+			name += " " + tag
+		}
+	}
+	return name
 }
 
 func letterOf(item gaba.MenuItem) rune {

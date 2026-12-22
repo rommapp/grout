@@ -35,6 +35,7 @@ type SettingsPatch struct {
 	GamelistOmitsRegion          *bool
 
 	ShowBoxArt      *bool
+	ShowFileTags    *bool
 	SwapFaceButtons *bool
 	KidMode         *bool
 	CollectionView  *config.CollectionView
@@ -175,6 +176,7 @@ func (p SettingsPatch) apply(c *config.Config) {
 	p.AdditionalDownloads.apply(&c.AdditionalDownloads)
 	setIf(&c.GamelistOmitsRegion, p.GamelistOmitsRegion)
 	setIf(&c.ShowBoxArt, p.ShowBoxArt)
+	setIf(&c.ShowFileTags, p.ShowFileTags)
 	setIf(&c.SwapFaceButtons, p.SwapFaceButtons)
 	setIf(&c.KidMode, p.KidMode)
 	setIf(&c.CollectionView, p.CollectionView)

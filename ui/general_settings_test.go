@@ -25,7 +25,7 @@ func TestGeneralRowsOrder(t *testing.T) {
 		labels = append(labels, r.label)
 	}
 	want := []string{
-		"Box Art", "Downloaded Games", "Archived Downloads", "Download Art", "Download Art Kind",
+		"Box Art", "File Tags in Game List", "Downloaded Games", "Archived Downloads", "Download Art", "Download Art Kind",
 		"Download Screenshot Preview", "Download Splash Art", "Download Game Thumbnail", "Download Marquee Image",
 		"Download Game Video", "Download Game Bezel", "Download Game Manual", "Download Game Box back",
 		"Download Game Fan Art", "Region in Gamelist Names", "Language", "Swap Face Buttons",
@@ -127,6 +127,9 @@ func TestGeneralPatch(t *testing.T) {
 	rows := generalRows(loadFirmware(t, "knulli"), config.Config{})
 	if p := patchFor(rows, settingKeyBoxArt, true); p.ShowBoxArt == nil || !*p.ShowBoxArt {
 		t.Error("box art")
+	}
+	if p := patchFor(rows, settingKeyFileTags, true); p.ShowFileTags == nil || !*p.ShowFileTags {
+		t.Error("file tags")
 	}
 	if p := patchFor(rows, settingKeySwapFaceButtons, true); p.SwapFaceButtons == nil || !*p.SwapFaceButtons {
 		t.Error("swap face buttons")

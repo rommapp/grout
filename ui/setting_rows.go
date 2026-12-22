@@ -14,6 +14,7 @@ type settingKey string
 
 const (
 	settingKeyBoxArt            settingKey = "box_art"
+	settingKeyFileTags          settingKey = "file_tags"
 	settingKeyDownloadedGames   settingKey = "downloaded_games"
 	settingKeyArchivedDownloads settingKey = "archived_downloads"
 	settingKeyDownloadArt       settingKey = "download_art"

@@ -48,6 +48,7 @@ type Config struct {
 	DirectoryMappings            map[string]DirectoryMapping `json:"directory_mappings,omitempty"`
 	DownloadArt                  bool                        `json:"download_art,omitempty"`
 	ShowBoxArt                   bool                        `json:"show_box_art,omitempty"`
+	ShowFileTags                 bool                        `json:"show_file_tags,omitempty"`
 	UnzipDownloads               bool                        `json:"unzip_downloads,omitempty"`
 	ShowRegularCollections       bool                        `json:"show_collections"`
 	ShowSmartCollections         bool                        `json:"show_smart_collections"`

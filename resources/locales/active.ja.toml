@@ -810,6 +810,10 @@ other = "ダウンロード済みゲーム"
 hash = "sha1-b03742e94a46dd9476e23dd8a3486b38dda3ae3c"
 other = "ディレクトリマッピング"
 
+[settings_file_tags]
+hash = "sha1-2fb1406d35859759c21174758cad5c05456f08bf"
+other = "リストにファイルタグを表示"
+
 [settings_general]
 hash = "sha1-9239ee2cda84eca4c3440e2a7b50148af67da3d4"
 other = "一般"

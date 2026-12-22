@@ -28,9 +28,40 @@ func TestEntryText(t *testing.T) {
 		{library.Game{Name: "Tecmo", Kind: library.KindNested, State: library.Downloaded}, icons.Download + " Tecmo"},
 	}
 	for _, c := range cases {
-		if got := entryText(c.game, mark); got != c.want {
+		if got := entryText(c.game, mark, false); got != c.want {
 			t.Errorf("entryText(%+v) = %q, want %q", c.game, got, c.want)
 		}
+	}
+}
+
+func TestEntryTextFileTags(t *testing.T) {
+	mark := config.DownloadedGamesModeMark
+	translated := library.Game{Name: "Chrono Trigger", Kind: library.KindSingle, FileName: "Chrono Trigger (USA) [T+Por].sfc"}
+	original := library.Game{Name: "Chrono Trigger", Kind: library.KindSingle, FileName: "Chrono Trigger (USA).sfc"}
+	cases := []struct {
+		name string
+		game library.Game
+		show bool
+		want string
+	}{
+		{"hidden by default", translated, false, "Chrono Trigger"},
+		{"shown without regions", translated, true, "Chrono Trigger [T+Por]"},
+		{"region only file", original, true, "Chrono Trigger"},
+		{"several tags", library.Game{Name: "Zelda", FileName: "Zelda (USA) (Rev 1) [!].sfc"}, true, "Zelda (Rev 1) [!]"},
+		{"tags already in the name", library.Game{Name: "Zelda (Rev 1)", FileName: "Zelda (USA) (Rev 1) [!].sfc"}, true, "Zelda (Rev 1) [!]"},
+		{"with download marker", library.Game{Name: "Doom", State: library.Downloaded, FileName: "Doom (Beta).wad"}, true, icons.Download + " Doom (Beta)"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := entryText(c.game, mark, c.show); got != c.want {
+				t.Errorf("entryText = %q, want %q", got, c.want)
+			}
+		})
+	}
+	slugs := map[int]string{3: "snes"}
+	translated.PlatformID = 3
+	if got := unifiedText(translated, slugs, mark, true); got != "[snes] Chrono Trigger [T+Por]" {
+		t.Errorf("unifiedText = %q", got)
 	}
 }
 
@@ -47,7 +78,7 @@ func TestUnifiedText(t *testing.T) {
 		{library.Game{PlatformID: 9, Name: "Lost", Kind: library.KindSingle}, "Lost"},
 	}
 	for _, c := range cases {
-		if got := unifiedText(c.game, slugs, mark); got != c.want {
+		if got := unifiedText(c.game, slugs, mark, false); got != c.want {
 			t.Errorf("unifiedText(%+v) = %q, want %q", c.game, got, c.want)
 		}
 	}
@@ -135,14 +166,14 @@ func TestEntryTextMarksOnlyInMarkMode(t *testing.T) {
 	done := library.Game{Name: "Doom", Kind: library.KindSingle, State: library.Downloaded}
 	nested := library.Game{Name: "FF7", Kind: library.KindNested, Versions: true, State: library.Downloaded}
 	for _, mode := range []config.DownloadedGamesMode{config.DownloadedGamesModeDoNothing, config.DownloadedGamesModeFilter} {
-		if got := entryText(done, mode); got != "Doom" {
+		if got := entryText(done, mode, false); got != "Doom" {
 			t.Errorf("%s: entryText = %q, want no marker", mode, got)
 		}
-		if got := entryText(nested, mode); got != multipleFilesIcon+" FF7" {
+		if got := entryText(nested, mode, false); got != multipleFilesIcon+" FF7" {
 			t.Errorf("%s: nested entryText = %q", mode, got)
 		}
 	}
-	if got := entryText(done, config.DownloadedGamesModeMark); got != icons.Download+" Doom" {
+	if got := entryText(done, config.DownloadedGamesModeMark, false); got != icons.Download+" Doom" {
 		t.Errorf("mark: entryText = %q", got)
 	}
 }

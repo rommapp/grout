@@ -85,6 +85,12 @@ func generalRows(fw *firmware.Firmware, cfg config.Config) []settingRow {
 			set:     func(p *grout.SettingsPatch, v any) { b := v.(bool); p.ShowBoxArt = &b },
 		},
 		{
+			key: settingKeyFileTags, label: localize("settings_file_tags", "File Tags in Game List"),
+			options: showHide(),
+			get:     func(c config.Config) any { return c.ShowFileTags },
+			set:     func(p *grout.SettingsPatch, v any) { b := v.(bool); p.ShowFileTags = &b },
+		},
+		{
 			key: settingKeyDownloadedGames, label: localize("settings_downloaded_games", "Downloaded Games"),
 			options: []gaba.Option{
 				{DisplayName: localize("downloaded_games_do_nothing", "Do Nothing"), Value: config.DownloadedGamesModeDoNothing},

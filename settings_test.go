@@ -296,6 +296,7 @@ func TestUpdateSettingsNewFieldsRoundTrip(t *testing.T) {
 	}
 	got, err := g.UpdateSettings(SettingsPatch{
 		ShowBoxArt:      ptr(true),
+		ShowFileTags:    ptr(true),
 		SwapFaceButtons: ptr(true),
 		KidMode:         ptr(true),
 		CollectionView:  ptr(config.CollectionViewUnified),
@@ -306,7 +307,7 @@ func TestUpdateSettingsNewFieldsRoundTrip(t *testing.T) {
 	}
 	check := func(c config.Config) {
 		t.Helper()
-		if !c.ShowBoxArt || !c.SwapFaceButtons || !c.KidMode || c.CollectionView != config.CollectionViewUnified || c.MuOSRomStorage != config.RomStorageSD2 {
+		if !c.ShowBoxArt || !c.ShowFileTags || !c.SwapFaceButtons || !c.KidMode || c.CollectionView != config.CollectionViewUnified || c.MuOSRomStorage != config.RomStorageSD2 {
 			t.Fatalf("settings = %+v", c)
 		}
 	}
