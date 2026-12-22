@@ -53,7 +53,7 @@ func TestLegacyGuardSkipsNoSave(t *testing.T) {
 func TestNoLegacyWhenAnyChannelHasCurrent(t *testing.T) {
 	r := newRunEnv(t)
 	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "data")
-	if err := r.e.Records.SetChoice(context.Background(), 5, "ch-2"); err != nil {
+	if err := r.e.Records.SetChoice(context.Background(), "dev-a", 5, "ch-2"); err != nil {
 		t.Fatal(err)
 	}
 	r.srv.Channel = []romm.Channel{

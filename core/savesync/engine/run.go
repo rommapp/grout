@@ -183,13 +183,13 @@ func (e *Engine) syncGame(ctx context.Context, g Game, channels []romm.Channel, 
 	if err != nil {
 		return fail(err)
 	}
-	chosen, _, err := e.Records.Choice(ctx, g.RomFileID)
+	chosen, _, err := e.Records.Choice(ctx, e.DeviceID, g.RomFileID)
 	if err != nil {
 		return fail(err)
 	}
 	pick := PickChannel(channels, rec.ChannelID, chosen, g.LegacyLabel)
 	if pick.Seeded != "" && !o.DryRun {
-		if err := e.Records.SetChoice(ctx, g.RomFileID, pick.Seeded); err != nil {
+		if err := e.Records.SetChoice(ctx, e.DeviceID, g.RomFileID, pick.Seeded); err != nil {
 			return fail(err)
 		}
 	}
@@ -274,7 +274,7 @@ func (e *Engine) act(ctx context.Context, g Game, t target, l local, snap *romm.
 		return nil
 	case savesync.ActionConflict:
 		if !o.DryRun {
-			if err := e.Records.PutConflict(ctx, e.conflictFor(g, t, l, snap, onPicked, rec, d)); err != nil {
+			if err := e.Records.PutConflict(ctx, e.DeviceID, e.conflictFor(g, t, l, snap, onPicked, rec, d)); err != nil {
 				return err
 			}
 		}

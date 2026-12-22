@@ -36,7 +36,7 @@ func (e *Engine) Resolve(ctx context.Context, g Game, choice Choice, dryRun bool
 	if choice != ChoiceKeepLocal && choice != ChoiceKeepServer {
 		return Report{}, fmt.Errorf("resolving %s: unknown choice %q", g.Name, choice)
 	}
-	c, ok, err := e.Records.Conflict(ctx, g.RomFileID)
+	c, ok, err := e.Records.Conflict(ctx, e.DeviceID, g.RomFileID)
 	if err != nil {
 		return Report{}, err
 	}
@@ -139,7 +139,7 @@ func (e *Engine) recordMoved(ctx context.Context, c Conflict, ch *romm.Channel, 
 		}
 	}
 	c.RecordedAt = e.Clock()
-	if err := e.Records.PutConflict(ctx, c); err != nil {
+	if err := e.Records.PutConflict(ctx, e.DeviceID, c); err != nil {
 		return err
 	}
 	line.Outcome = OutcomeRecorded
@@ -153,7 +153,7 @@ func (e *Engine) Choose(ctx context.Context, g Game, channelID string) (Report, 
 	}
 	target := channelID
 	if channelID == "" {
-		if err := e.Records.ClearChoice(ctx, g.RomFileID); err != nil {
+		if err := e.Records.ClearChoice(ctx, e.DeviceID, g.RomFileID); err != nil {
 			return Report{}, err
 		}
 		rec, _, err := e.Records.Record(ctx, e.DeviceID, g.RomFileID)
@@ -169,16 +169,16 @@ func (e *Engine) Choose(ctx context.Context, g Game, channelID string) (Report, 
 		if channelByID(channels, channelID) == nil {
 			return Report{}, ErrUnknownChannel
 		}
-		if err := e.Records.SetChoice(ctx, g.RomFileID, channelID); err != nil {
+		if err := e.Records.SetChoice(ctx, e.DeviceID, g.RomFileID, channelID); err != nil {
 			return Report{}, err
 		}
 	}
-	c, ok, err := e.Records.Conflict(ctx, g.RomFileID)
+	c, ok, err := e.Records.Conflict(ctx, e.DeviceID, g.RomFileID)
 	if err != nil {
 		return Report{}, err
 	}
 	if ok && c.ChannelID != target {
-		if err := e.Records.ClearConflict(ctx, g.RomFileID); err != nil {
+		if err := e.Records.ClearConflict(ctx, e.DeviceID, g.RomFileID); err != nil {
 			return Report{}, err
 		}
 	}
@@ -194,7 +194,7 @@ func (e *Engine) Channels(ctx context.Context, g Game) ([]ChannelInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	chosen, _, err := e.Records.Choice(ctx, g.RomFileID)
+	chosen, _, err := e.Records.Choice(ctx, e.DeviceID, g.RomFileID)
 	if err != nil {
 		return nil, err
 	}

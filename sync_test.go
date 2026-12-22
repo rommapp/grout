@@ -699,14 +699,14 @@ func TestChooseChannelAutomatic(t *testing.T) {
 		t.Fatal(err)
 	}
 	recs := engine.Records{DB: e.g.saves.DB}
-	if _, ok, err := recs.Choice(ctx, 101); err != nil || !ok {
+	if _, ok, err := recs.Choice(ctx, "dev-1", 101); err != nil || !ok {
 		t.Fatalf("choice ok = %v err = %v", ok, err)
 	}
 	r, err := e.g.ChooseChannel(ctx, ChooseOptions{Ref: GameRef{ID: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := recs.Choice(ctx, 101); err != nil || ok {
+	if _, ok, err := recs.Choice(ctx, "dev-1", 101); err != nil || ok {
 		t.Fatalf("choice ok = %v err = %v", ok, err)
 	}
 	if l := lineFor(t, r, 1); l.Outcome == engine.OutcomeFailed {
@@ -887,5 +887,24 @@ func TestSyncMigrateOneGame(t *testing.T) {
 	}
 	if l := lineFor(t, r, 2); l.Reason != savesync.ReasonSkipLegacySaves || l.MigratedFrom != nil {
 		t.Fatalf("game 2 line = %+v", l)
+	}
+}
+
+func TestPendingConflictsOnlyForSignedInDevice(t *testing.T) {
+	e := newSyncEnv(t)
+	ctx := context.Background()
+	recs := engine.Records{DB: e.g.saves.DB}
+	c := engine.Conflict{RomFileID: 101, GameID: 1, ChannelID: "c1", Reason: savesync.Reasons()[0], LocalShape: romm.ShapeSingle, LocalFormat: romm.FormatNative, RecordedAt: time.Now()}
+	if err := recs.PutConflict(ctx, "dev-other", c); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.g.PendingConflicts(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("conflicts = %+v err = %v", got, err)
+	}
+	if err := recs.PutConflict(ctx, "dev-1", c); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.g.PendingConflicts(ctx); err != nil || len(got) != 1 || got[0].GameID != 1 {
+		t.Fatalf("conflicts = %+v err = %v", got, err)
 	}
 }

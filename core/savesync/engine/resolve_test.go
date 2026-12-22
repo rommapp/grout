@@ -22,14 +22,14 @@ func putConflict(t *testing.T, r *runEnv, reason savesync.Reason, currentID int)
 		HeldID:      3,
 		BranchID:    9,
 	}
-	if err := r.e.Records.PutConflict(context.Background(), c); err != nil {
+	if err := r.e.Records.PutConflict(context.Background(), "dev-a", c); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func hasConflict(t *testing.T, r *runEnv) bool {
 	t.Helper()
-	_, ok, err := r.e.Records.Conflict(context.Background(), 5)
+	_, ok, err := r.e.Records.Conflict(context.Background(), "dev-a", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestResolveKeepLocalConflictRecordsAgain(t *testing.T) {
 	if line.Outcome != OutcomeRecorded {
 		t.Fatalf("line %+v", line)
 	}
-	c, ok, _ := r.e.Records.Conflict(context.Background(), 5)
+	c, ok, _ := r.e.Records.Conflict(context.Background(), "dev-a", 5)
 	if !ok || c.CurrentID != 8 {
 		t.Fatalf("conflict %+v", c)
 	}
@@ -166,7 +166,7 @@ func TestResolveCurrentMovedRecordsAgain(t *testing.T) {
 	if line.Outcome != OutcomeRecorded || line.Reason != savesync.ReasonConflictBothChanged || line.ServerCurrent == nil || *line.ServerCurrent != 6 {
 		t.Fatalf("line %+v", line)
 	}
-	c, ok, _ := r.e.Records.Conflict(context.Background(), 5)
+	c, ok, _ := r.e.Records.Conflict(context.Background(), "dev-a", 5)
 	if !ok || c.CurrentID != 6 || c.Current.Content != moved.Save.ContentHash {
 		t.Fatalf("conflict %+v", c)
 	}
@@ -228,7 +228,7 @@ func TestChooseUnknownChannel(t *testing.T) {
 	if !errors.Is(err, ErrUnknownChannel) {
 		t.Fatalf("err = %v", err)
 	}
-	if _, ok, _ := r.e.Records.Choice(context.Background(), 5); ok {
+	if _, ok, _ := r.e.Records.Choice(context.Background(), "dev-a", 5); ok {
 		t.Fatal("choice stored")
 	}
 }
@@ -257,7 +257,7 @@ func TestChooseSwitchesAndSyncs(t *testing.T) {
 	if !ok || rec.ChannelID != "B" || rec.Held != 4 {
 		t.Fatalf("record %+v", rec)
 	}
-	if chosen, _, _ := r.e.Records.Choice(ctx, 5); chosen != "B" {
+	if chosen, _, _ := r.e.Records.Choice(ctx, "dev-a", 5); chosen != "B" {
 		t.Fatalf("choice %q", chosen)
 	}
 }
@@ -269,7 +269,7 @@ func TestChannelsMarksInUse(t *testing.T) {
 	other := channelFor("B", "Other", 5, nil)
 	other.IsHardcore = true
 	r.srv.Channel = []romm.Channel{channelFor("A", "Main", 5, cur), other}
-	if err := r.e.Records.SetChoice(ctx, 5, "B"); err != nil {
+	if err := r.e.Records.SetChoice(ctx, "dev-a", 5, "B"); err != nil {
 		t.Fatal(err)
 	}
 	got, err := r.e.Channels(ctx, gbaGame())
@@ -324,7 +324,7 @@ func TestResolveDryRunCurrentMovedStoresNothing(t *testing.T) {
 	if line.Outcome != OutcomePlanned {
 		t.Fatalf("line %+v", line)
 	}
-	c, ok, _ := r.e.Records.Conflict(context.Background(), 5)
+	c, ok, _ := r.e.Records.Conflict(context.Background(), "dev-a", 5)
 	if !ok || c.CurrentID != 4 || c.BranchID != 9 {
 		t.Fatalf("conflict %+v", c)
 	}
@@ -354,7 +354,7 @@ func TestChooseAutomaticClearsChoice(t *testing.T) {
 		channelFor("ch-1", "Main", 5, r.snapshot(t, 3, "other")),
 		channelFor("B", "default", 5, r.snapshot(t, 4, "mine")),
 	}
-	if err := r.e.Records.SetChoice(ctx, 5, "ch-1"); err != nil {
+	if err := r.e.Records.SetChoice(ctx, "dev-a", 5, "ch-1"); err != nil {
 		t.Fatal(err)
 	}
 	putConflict(t, r, savesync.ReasonConflictBothChanged, 3)
@@ -362,7 +362,7 @@ func TestChooseAutomaticClearsChoice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := r.e.Records.Choice(ctx, 5); ok {
+	if _, ok, _ := r.e.Records.Choice(ctx, "dev-a", 5); ok {
 		t.Fatal("choice remains")
 	}
 	if hasConflict(t, r) {
@@ -379,14 +379,14 @@ func TestChooseAutomaticKeepsConflictOnPickedChannel(t *testing.T) {
 	ctx := context.Background()
 	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "mine")
 	r.srv.Channel = []romm.Channel{channelFor("ch-1", "default", 5, r.snapshot(t, 3, "other"))}
-	if err := r.e.Records.SetChoice(ctx, 5, "ch-1"); err != nil {
+	if err := r.e.Records.SetChoice(ctx, "dev-a", 5, "ch-1"); err != nil {
 		t.Fatal(err)
 	}
 	putConflict(t, r, savesync.ReasonConflictBothChanged, 3)
 	if _, err := r.e.Choose(ctx, gbaGame(), ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := r.e.Records.Choice(ctx, 5); ok {
+	if _, ok, _ := r.e.Records.Choice(ctx, "dev-a", 5); ok {
 		t.Fatal("choice remains")
 	}
 	if !hasConflict(t, r) {

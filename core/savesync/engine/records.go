@@ -13,7 +13,7 @@ import (
 	"github.com/rommapp/grout/core/store"
 )
 
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 const FileName = "sync.db"
 
@@ -77,11 +77,14 @@ func Tables() []store.Table {
 			PRIMARY KEY (device_id, rom_file_id)
 		)`, recordShapes, recordFormats)}},
 		{Name: "sync_choices", DDL: []string{`CREATE TABLE sync_choices (
-			rom_file_id INTEGER PRIMARY KEY,
-			channel_id TEXT NOT NULL
+			device_id TEXT NOT NULL,
+			rom_file_id INTEGER NOT NULL,
+			channel_id TEXT NOT NULL,
+			PRIMARY KEY (device_id, rom_file_id)
 		)`}},
 		{Name: "sync_conflicts", DDL: []string{fmt.Sprintf(`CREATE TABLE sync_conflicts (
-			rom_file_id INTEGER PRIMARY KEY,
+			device_id TEXT NOT NULL,
+			rom_file_id INTEGER NOT NULL,
 			game_id INTEGER NOT NULL,
 			channel_id TEXT NOT NULL,
 			reason TEXT NOT NULL CHECK (reason IN (%s)),
@@ -94,7 +97,8 @@ func Tables() []store.Table {
 			current_content TEXT NOT NULL,
 			current_identity TEXT NOT NULL,
 			branch_id INTEGER NOT NULL,
-			recorded_at TEXT NOT NULL
+			recorded_at TEXT NOT NULL,
+			PRIMARY KEY (device_id, rom_file_id)
 		)`, reasons, shapes, formats)}},
 	}
 }
@@ -161,9 +165,10 @@ func (r Records) SetPreState(ctx context.Context, deviceID string, romFileID int
 	return nil
 }
 
-func (r Records) Choice(ctx context.Context, romFileID int) (string, bool, error) {
+func (r Records) Choice(ctx context.Context, deviceID string, romFileID int) (string, bool, error) {
 	var channelID string
-	err := r.DB.QueryRowContext(ctx, "SELECT channel_id FROM sync_choices WHERE rom_file_id = ?", romFileID).Scan(&channelID)
+	err := r.DB.QueryRowContext(ctx, "SELECT channel_id FROM sync_choices WHERE device_id = ? AND rom_file_id = ?",
+		deviceID, romFileID).Scan(&channelID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
@@ -173,24 +178,25 @@ func (r Records) Choice(ctx context.Context, romFileID int) (string, bool, error
 	return channelID, true, nil
 }
 
-func (r Records) SetChoice(ctx context.Context, romFileID int, channelID string) error {
-	_, err := r.DB.ExecContext(ctx, `INSERT INTO sync_choices (rom_file_id, channel_id) VALUES (?, ?)
-		ON CONFLICT(rom_file_id) DO UPDATE SET channel_id = excluded.channel_id`, romFileID, channelID)
+func (r Records) SetChoice(ctx context.Context, deviceID string, romFileID int, channelID string) error {
+	_, err := r.DB.ExecContext(ctx, `INSERT INTO sync_choices (device_id, rom_file_id, channel_id) VALUES (?, ?, ?)
+		ON CONFLICT(device_id, rom_file_id) DO UPDATE SET channel_id = excluded.channel_id`, deviceID, romFileID, channelID)
 	if err != nil {
 		return fmt.Errorf("saving choice %d: %w", romFileID, err)
 	}
 	return nil
 }
 
-func (r Records) ClearChoice(ctx context.Context, romFileID int) error {
-	if _, err := r.DB.ExecContext(ctx, "DELETE FROM sync_choices WHERE rom_file_id = ?", romFileID); err != nil {
+func (r Records) ClearChoice(ctx context.Context, deviceID string, romFileID int) error {
+	if _, err := r.DB.ExecContext(ctx, "DELETE FROM sync_choices WHERE device_id = ? AND rom_file_id = ?", deviceID, romFileID); err != nil {
 		return fmt.Errorf("clearing choice %d: %w", romFileID, err)
 	}
 	return nil
 }
 
-func (r Records) Conflicts(ctx context.Context) ([]Conflict, error) {
-	rows, err := r.DB.QueryContext(ctx, `SELECT rom_file_id FROM sync_conflicts ORDER BY recorded_at DESC, rom_file_id`)
+func (r Records) Conflicts(ctx context.Context, deviceID string) ([]Conflict, error) {
+	rows, err := r.DB.QueryContext(ctx, `SELECT rom_file_id FROM sync_conflicts WHERE device_id = ?
+		ORDER BY recorded_at DESC, rom_file_id`, deviceID)
 	if err != nil {
 		return nil, fmt.Errorf("listing conflicts: %w", err)
 	}
@@ -210,7 +216,7 @@ func (r Records) Conflicts(ctx context.Context) ([]Conflict, error) {
 	}
 	out := make([]Conflict, 0, len(ids))
 	for _, id := range ids {
-		c, ok, err := r.Conflict(ctx, id)
+		c, ok, err := r.Conflict(ctx, deviceID, id)
 		if err != nil {
 			return nil, err
 		}
@@ -221,12 +227,12 @@ func (r Records) Conflicts(ctx context.Context) ([]Conflict, error) {
 	return out, nil
 }
 
-func (r Records) Conflict(ctx context.Context, romFileID int) (Conflict, bool, error) {
+func (r Records) Conflict(ctx context.Context, deviceID string, romFileID int) (Conflict, bool, error) {
 	var c Conflict
 	var reason, shape, format, recorded string
 	err := r.DB.QueryRowContext(ctx, `SELECT rom_file_id, game_id, channel_id, reason, local_content, local_identity,
 		local_shape, local_format, held_id, current_id, current_content, current_identity, branch_id, recorded_at
-		FROM sync_conflicts WHERE rom_file_id = ?`, romFileID).Scan(&c.RomFileID, &c.GameID, &c.ChannelID, &reason,
+		FROM sync_conflicts WHERE device_id = ? AND rom_file_id = ?`, deviceID, romFileID).Scan(&c.RomFileID, &c.GameID, &c.ChannelID, &reason,
 		&c.Local.Content, &c.Local.Identity, &shape, &format, &c.HeldID, &c.CurrentID, &c.Current.Content,
 		&c.Current.Identity, &c.BranchID, &recorded)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -244,11 +250,11 @@ func (r Records) Conflict(ctx context.Context, romFileID int) (Conflict, bool, e
 	return c, true, nil
 }
 
-func (r Records) PutConflict(ctx context.Context, c Conflict) error {
-	_, err := r.DB.ExecContext(ctx, `INSERT OR REPLACE INTO sync_conflicts (rom_file_id, game_id, channel_id, reason,
+func (r Records) PutConflict(ctx context.Context, deviceID string, c Conflict) error {
+	_, err := r.DB.ExecContext(ctx, `INSERT OR REPLACE INTO sync_conflicts (device_id, rom_file_id, game_id, channel_id, reason,
 		local_content, local_identity, local_shape, local_format, held_id, current_id, current_content,
-		current_identity, branch_id, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.RomFileID, c.GameID, c.ChannelID, string(c.Reason), c.Local.Content, c.Local.Identity,
+		current_identity, branch_id, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		deviceID, c.RomFileID, c.GameID, c.ChannelID, string(c.Reason), c.Local.Content, c.Local.Identity,
 		string(c.LocalShape), string(c.LocalFormat), c.HeldID, c.CurrentID, c.Current.Content,
 		c.Current.Identity, c.BranchID, stamp(c.RecordedAt))
 	if err != nil {
@@ -257,8 +263,8 @@ func (r Records) PutConflict(ctx context.Context, c Conflict) error {
 	return nil
 }
 
-func (r Records) ClearConflict(ctx context.Context, romFileID int) error {
-	if _, err := r.DB.ExecContext(ctx, "DELETE FROM sync_conflicts WHERE rom_file_id = ?", romFileID); err != nil {
+func (r Records) ClearConflict(ctx context.Context, deviceID string, romFileID int) error {
+	if _, err := r.DB.ExecContext(ctx, "DELETE FROM sync_conflicts WHERE device_id = ? AND rom_file_id = ?", deviceID, romFileID); err != nil {
 		return fmt.Errorf("clearing conflict %d: %w", romFileID, err)
 	}
 	return nil

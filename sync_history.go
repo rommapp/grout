@@ -167,7 +167,11 @@ func (g *Grout) PendingConflicts(ctx context.Context) ([]PendingConflict, error)
 		return nil, err
 	}
 	defer end()
-	conflicts, err := engine.Records{DB: g.saves.DB}.Conflicts(ctx)
+	var deviceID string
+	if cfg, _ := g.settings(); len(cfg.Hosts) > 0 {
+		deviceID = cfg.Hosts[0].DeviceID
+	}
+	conflicts, err := engine.Records{DB: g.saves.DB}.Conflicts(ctx, deviceID)
 	if err != nil {
 		return nil, classify(ctx, err, CodeStorage)
 	}

@@ -414,7 +414,7 @@ func TestDownloadLocalChangedRecordsConflict(t *testing.T) {
 	if len(d.srv.HoldCalls) != 0 {
 		t.Fatal("held on conflict")
 	}
-	c, ok, err := d.e.Records.Conflict(context.Background(), 7)
+	c, ok, err := d.e.Records.Conflict(context.Background(), "dev-a", 7)
 	if err != nil || !ok {
 		t.Fatalf("conflict: %v %v", ok, err)
 	}

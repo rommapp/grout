@@ -135,7 +135,7 @@ func TestPendingConflictsOnlyOnCard(t *testing.T) {
 	if got, err = e.g.PendingConflicts(ctx); err != nil || len(got) != 0 {
 		t.Fatalf("after sync conflicts = %+v err = %v", got, err)
 	}
-	records, err := engine.Records{DB: e.g.saves.DB}.Conflicts(ctx)
+	records, err := engine.Records{DB: e.g.saves.DB}.Conflicts(ctx, "dev-1")
 	if err != nil {
 		t.Fatal(err)
 	}

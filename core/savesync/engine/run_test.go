@@ -156,7 +156,7 @@ func TestRunRecordsFirstSyncConflict(t *testing.T) {
 	if line.Reason != savesync.ReasonConflictFirstSync || line.Outcome != OutcomeRecorded {
 		t.Fatalf("line %+v", line)
 	}
-	c, ok, _ := r.e.Records.Conflict(context.Background(), 5)
+	c, ok, _ := r.e.Records.Conflict(context.Background(), "dev-a", 5)
 	if !ok || c.ChannelID != "ch-1" || c.CurrentID != 4 || c.HeldID != 0 || c.BranchID != 0 || c.Local.Content != sum("mine") {
 		t.Fatalf("conflict %+v", c)
 	}
@@ -215,7 +215,7 @@ func TestRunDryRunWritesNothing(t *testing.T) {
 		if _, ok, _ := r.e.Records.Record(ctx, "dev-a", id); ok {
 			t.Fatalf("record %d written", id)
 		}
-		if _, ok, _ := r.e.Records.Choice(ctx, id); ok {
+		if _, ok, _ := r.e.Records.Choice(ctx, "dev-a", id); ok {
 			t.Fatalf("choice %d written", id)
 		}
 	}
@@ -236,7 +236,7 @@ func TestRunDryRunStoresNoConflict(t *testing.T) {
 	if line.Action != savesync.ActionConflict || line.Outcome != OutcomePlanned {
 		t.Fatalf("line %+v", line)
 	}
-	if _, ok, _ := r.e.Records.Conflict(context.Background(), 5); ok {
+	if _, ok, _ := r.e.Records.Conflict(context.Background(), "dev-a", 5); ok {
 		t.Fatal("conflict stored")
 	}
 }
@@ -289,7 +289,7 @@ func TestRunChoiceWinsOverRecord(t *testing.T) {
 	if err := r.e.Records.PutRecord(ctx, Record{DeviceID: "dev-a", RomFileID: 5, ChannelID: "ch-1", Held: 3, Hashes: h, Shape: romm.ShapeSingle, Format: romm.FormatNative}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.e.Records.SetChoice(ctx, 5, "ch-2"); err != nil {
+	if err := r.e.Records.SetChoice(ctx, "dev-a", 5, "ch-2"); err != nil {
 		t.Fatal(err)
 	}
 	r.srv.Channel = []romm.Channel{
@@ -373,7 +373,7 @@ func TestRunLegacyLabelSeedsChoice(t *testing.T) {
 	if line.ChannelID != "ch-9" || line.Outcome != OutcomeDone {
 		t.Fatalf("line %+v", line)
 	}
-	if id, ok, _ := r.e.Records.Choice(context.Background(), 5); !ok || id != "ch-9" {
+	if id, ok, _ := r.e.Records.Choice(context.Background(), "dev-a", 5); !ok || id != "ch-9" {
 		t.Fatalf("choice %q %v", id, ok)
 	}
 }

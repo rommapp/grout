@@ -243,7 +243,7 @@ func TestPushMovedRecordsConflict(t *testing.T) {
 	if err := e.push(context.Background(), pushGame(), target{Channel: ch, Label: "Main"}, neutralLocal(), false, &line); err != nil {
 		t.Fatal(err)
 	}
-	c, ok, _ := e.Records.Conflict(context.Background(), 7)
+	c, ok, _ := e.Records.Conflict(context.Background(), "dev-a", 7)
 	if !ok {
 		t.Fatal("no conflict")
 	}
@@ -283,7 +283,7 @@ func TestPushHardcoreDowngradeRecorded(t *testing.T) {
 	if err := e.push(context.Background(), pushGame(), target{Channel: &romm.Channel{ID: "ch-1"}}, neutralLocal(), false, &line); err != nil {
 		t.Fatal(err)
 	}
-	c, ok, _ := e.Records.Conflict(context.Background(), 7)
+	c, ok, _ := e.Records.Conflict(context.Background(), "dev-a", 7)
 	if !ok || c.Reason != savesync.ReasonConflictHardcoreDowngrade || c.CurrentID != 30 || c.BranchID != 0 {
 		t.Fatalf("conflict %+v", c)
 	}
@@ -326,14 +326,14 @@ func TestPushStoresSigilState(t *testing.T) {
 
 func TestPushClearsConflictOnSuccess(t *testing.T) {
 	e, srv := newPushEngine(t)
-	if err := e.Records.PutConflict(context.Background(), Conflict{RomFileID: 7, Reason: savesync.ReasonConflictMoved, LocalShape: romm.ShapeFolder, LocalFormat: romm.FormatNeutral}); err != nil {
+	if err := e.Records.PutConflict(context.Background(), "dev-a", Conflict{RomFileID: 7, Reason: savesync.ReasonConflictMoved, LocalShape: romm.ShapeFolder, LocalFormat: romm.FormatNeutral}); err != nil {
 		t.Fatal(err)
 	}
 	srv.Pushes = []pushResult{{R: written(18)}}
 	if err := e.push(context.Background(), pushGame(), target{Channel: &romm.Channel{ID: "ch-1"}}, neutralLocal(), false, &Line{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := e.Records.Conflict(context.Background(), 7); ok {
+	if _, ok, _ := e.Records.Conflict(context.Background(), "dev-a", 7); ok {
 		t.Fatal("conflict kept")
 	}
 }
@@ -347,7 +347,7 @@ func TestPushConflictHeldFromOtherChannelIsZero(t *testing.T) {
 	if err := e.push(context.Background(), pushGame(), target{Channel: &romm.Channel{ID: "ch-1"}}, neutralLocal(), false, &Line{}); err != nil {
 		t.Fatal(err)
 	}
-	c, ok, _ := e.Records.Conflict(context.Background(), 7)
+	c, ok, _ := e.Records.Conflict(context.Background(), "dev-a", 7)
 	if !ok || c.HeldID != 0 {
 		t.Fatalf("conflict %+v", c)
 	}

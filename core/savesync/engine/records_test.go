@@ -101,16 +101,16 @@ func TestPutRecordKeepsPreState(t *testing.T) {
 func TestChoiceOverwrite(t *testing.T) {
 	r := testRecords(t)
 	ctx := context.Background()
-	if _, ok, err := r.Choice(ctx, 3); err != nil || ok {
+	if _, ok, err := r.Choice(ctx, "dev-a", 3); err != nil || ok {
 		t.Fatalf("ok=%v err=%v", ok, err)
 	}
-	if err := r.SetChoice(ctx, 3, "a"); err != nil {
+	if err := r.SetChoice(ctx, "dev-a", 3, "a"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.SetChoice(ctx, 3, "b"); err != nil {
+	if err := r.SetChoice(ctx, "dev-a", 3, "b"); err != nil {
 		t.Fatal(err)
 	}
-	got, ok, err := r.Choice(ctx, 3)
+	got, ok, err := r.Choice(ctx, "dev-a", 3)
 	if err != nil || !ok || got != "b" {
 		t.Fatalf("got %q ok=%v err=%v", got, ok, err)
 	}
@@ -133,10 +133,10 @@ func TestConflictPutAndClear(t *testing.T) {
 		BranchID:    3,
 		RecordedAt:  time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC),
 	}
-	if err := r.PutConflict(ctx, want); err != nil {
+	if err := r.PutConflict(ctx, "dev-a", want); err != nil {
 		t.Fatal(err)
 	}
-	got, ok, err := r.Conflict(ctx, 5)
+	got, ok, err := r.Conflict(ctx, "dev-a", 5)
 	if err != nil || !ok {
 		t.Fatalf("ok=%v err=%v", ok, err)
 	}
@@ -147,10 +147,10 @@ func TestConflictPutAndClear(t *testing.T) {
 	if got != want {
 		t.Fatalf("got %+v want %+v", got, want)
 	}
-	if err := r.ClearConflict(ctx, 5); err != nil {
+	if err := r.ClearConflict(ctx, "dev-a", 5); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := r.Conflict(ctx, 5); ok {
+	if _, ok, _ := r.Conflict(ctx, "dev-a", 5); ok {
 		t.Fatal("still present")
 	}
 }
@@ -191,7 +191,7 @@ func TestSetPreStateWithoutRecord(t *testing.T) {
 func TestRecordsConflictsListsAll(t *testing.T) {
 	r := testRecords(t)
 	ctx := context.Background()
-	got, err := r.Conflicts(ctx)
+	got, err := r.Conflicts(ctx, "dev-a")
 	if err != nil || len(got) != 0 {
 		t.Fatalf("got %v err %v", got, err)
 	}
@@ -205,11 +205,11 @@ func TestRecordsConflictsListsAll(t *testing.T) {
 			LocalFormat: romm.FormatNative,
 			RecordedAt:  base.Add(offset),
 		}
-		if err := r.PutConflict(ctx, c); err != nil {
+		if err := r.PutConflict(ctx, "dev-a", c); err != nil {
 			t.Fatal(err)
 		}
 	}
-	got, err = r.Conflicts(ctx)
+	got, err = r.Conflicts(ctx, "dev-a")
 	if err != nil || len(got) != 3 {
 		t.Fatalf("got %v err %v", got, err)
 	}
@@ -221,16 +221,51 @@ func TestRecordsConflictsListsAll(t *testing.T) {
 func TestClearChoice(t *testing.T) {
 	r := testRecords(t)
 	ctx := context.Background()
-	if err := r.SetChoice(ctx, 4, "a"); err != nil {
+	if err := r.SetChoice(ctx, "dev-a", 4, "a"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.ClearChoice(ctx, 4); err != nil {
+	if err := r.ClearChoice(ctx, "dev-a", 4); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := r.Choice(ctx, 4); ok {
+	if _, ok, _ := r.Choice(ctx, "dev-a", 4); ok {
 		t.Fatal("choice remains")
 	}
-	if err := r.ClearChoice(ctx, 4); err != nil {
+	if err := r.ClearChoice(ctx, "dev-a", 4); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestChoicesArePerDevice(t *testing.T) {
+	r := testRecords(t)
+	ctx := context.Background()
+	if err := r.SetChoice(ctx, "dev-a", 7, "ch-a"); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok, err := r.Choice(ctx, "dev-b", 7); err != nil || ok {
+		t.Fatalf("got %q ok=%v err=%v", got, ok, err)
+	}
+	if got, ok, err := r.Choice(ctx, "dev-a", 7); err != nil || !ok || got != "ch-a" {
+		t.Fatalf("got %q ok=%v err=%v", got, ok, err)
+	}
+}
+
+func TestConflictsArePerDevice(t *testing.T) {
+	r := testRecords(t)
+	ctx := context.Background()
+	c := Conflict{RomFileID: 7, ChannelID: "ch", Reason: savesync.Reasons()[0], LocalShape: romm.ShapeSingle, LocalFormat: romm.FormatNative}
+	if err := r.PutConflict(ctx, "dev-a", c); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.Conflicts(ctx, "dev-b"); err != nil || len(got) != 0 {
+		t.Fatalf("got %v err %v", got, err)
+	}
+	if got, err := r.Conflicts(ctx, "dev-a"); err != nil || len(got) != 1 || got[0].RomFileID != 7 {
+		t.Fatalf("got %v err %v", got, err)
+	}
+	if err := r.ClearConflict(ctx, "dev-b", 7); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := r.Conflict(ctx, "dev-a", 7); err != nil || !ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
 	}
 }

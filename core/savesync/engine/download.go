@@ -248,7 +248,7 @@ func (e *Engine) claim(ctx context.Context, g Game, t target, current romm.Snaps
 	if err := e.Records.SetPreState(ctx, e.DeviceID, g.RomFileID, nil); err != nil {
 		return err
 	}
-	if err := e.Records.ClearConflict(ctx, g.RomFileID); err != nil {
+	if err := e.Records.ClearConflict(ctx, e.DeviceID, g.RomFileID); err != nil {
 		return err
 	}
 	line.Outcome = OutcomeDone
@@ -291,7 +291,7 @@ func (e *Engine) recordDownloadConflict(ctx context.Context, g Game, t target, l
 	} else if ok && rec.ChannelID == t.Channel.ID {
 		c.HeldID = rec.Held
 	}
-	if err := e.Records.PutConflict(ctx, c); err != nil {
+	if err := e.Records.PutConflict(ctx, e.DeviceID, c); err != nil {
 		return err
 	}
 	line.Outcome = OutcomeRecorded

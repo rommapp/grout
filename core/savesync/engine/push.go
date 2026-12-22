@@ -159,7 +159,7 @@ func (e *Engine) recordPush(ctx context.Context, g Game, channelID string, l loc
 	if err := e.Records.SetPreState(ctx, e.DeviceID, g.RomFileID, nil); err != nil {
 		return err
 	}
-	if err := e.Records.ClearConflict(ctx, g.RomFileID); err != nil {
+	if err := e.Records.ClearConflict(ctx, e.DeviceID, g.RomFileID); err != nil {
 		return err
 	}
 	line.Outcome = OutcomeDone
@@ -193,7 +193,7 @@ func (e *Engine) recordPushConflict(ctx context.Context, g Game, channelID strin
 	if res.Kind == romm.PushMoved && res.Snapshot != nil {
 		c.BranchID = res.Snapshot.ID
 	}
-	if err := e.Records.PutConflict(ctx, c); err != nil {
+	if err := e.Records.PutConflict(ctx, e.DeviceID, c); err != nil {
 		return err
 	}
 	line.Outcome = OutcomeRecorded
