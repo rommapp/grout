@@ -61,6 +61,7 @@ type Config struct {
 	DirectoryMappings            map[string]DirectoryMapping `json:"directory_mappings,omitempty"`
 	DownloadArt                  bool                        `json:"download_art,omitempty"`
 	ShowBoxArt                   bool                        `json:"show_box_art,omitempty"`
+	ShowFileTags                 bool                        `json:"show_file_tags,omitempty"` // every file name tag in the games list, not only regions
 	UnzipDownloads               bool                        `json:"unzip_downloads,omitempty"`
 	ShowRegularCollections       bool                        `json:"show_collections"`
 	ShowSmartCollections         bool                        `json:"show_smart_collections"`
@@ -112,6 +113,7 @@ func (c Config) ToLoggable() any {
 		"download_art":            c.DownloadArt,
 		"art_kind":                c.ArtKind,
 		"show_box_art":            c.ShowBoxArt,
+		"show_file_tags":          c.ShowFileTags,
 		"collections":             c.ShowRegularCollections,
 		"smart_collections":       c.ShowSmartCollections,
 		"virtual_collections":     c.ShowVirtualCollections,

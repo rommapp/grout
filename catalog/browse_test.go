@@ -135,6 +135,96 @@ func TestBrowse_UnifiedCollectionNamesThePlatform(t *testing.T) {
 	}
 }
 
+// The file's tags only reach the list when the setting asks for them, so a
+// translation can be told apart from the original it shares a name with.
+func TestBrowse_FileTagsFollowTheSetting(t *testing.T) {
+	game := romm.Rom{
+		ID: 1, Name: "Chrono Trigger", Regions: []string{"USA"},
+		FsNameNoExt: "Chrono Trigger (USA) [T+Por]", PlatformFSSlug: "snes",
+	}
+	platform := romm.Platform{ID: 3, Name: "SNES"}
+
+	tests := []struct {
+		name string
+		show bool
+		want string
+	}{
+		{"regions only by default", false, "Chrono Trigger (USA)"},
+		{"every file tag when shown", true, "Chrono Trigger (USA) [T+Por]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			list := Browse(BrowseRequest{
+				Games: []romm.Rom{game}, Platform: platform,
+				Config: settings.Config{ShowFileTags: tt.show},
+			})
+			if got := list.Entries[0].Name; got != tt.want {
+				t.Errorf("name = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// A rom in a folder of its own is named after the folder, so its tags are read
+// from the file inside when there is only one version to read them from.
+func TestBrowse_FileTagsOfANestedRom(t *testing.T) {
+	platform := romm.Platform{ID: 3, Name: "SNES"}
+	config := settings.Config{ShowFileTags: true}
+
+	tests := []struct {
+		name string
+		game romm.Rom
+		want string
+	}{
+		{
+			name: "single version in an untagged folder",
+			game: romm.Rom{
+				ID: 1, Name: "Chrono Trigger", Regions: []string{"USA"},
+				FsName: "Chrono Trigger", FsNameNoExt: "Chrono Trigger",
+				HasNestedSingleFile: true,
+				Files: []romm.RomFile{
+					{FileName: "Chrono Trigger (USA) [T+Por].sfc"},
+					{FileName: "Chrono Trigger (Manual).pdf", Category: "manual"},
+				},
+			},
+			want: "Chrono Trigger (USA) [T+Por]",
+		},
+		{
+			name: "several versions keep the folder's name",
+			game: romm.Rom{
+				ID: 2, Name: "Chrono Trigger", Regions: []string{"USA"},
+				FsName: "Chrono Trigger", FsNameNoExt: "Chrono Trigger",
+				HasNestedSingleFile: true,
+				Files: []romm.RomFile{
+					{FileName: "Chrono Trigger (USA).sfc"},
+					{FileName: "Chrono Trigger (USA) [T+Por].sfc"},
+				},
+			},
+			want: "Chrono Trigger (USA)",
+		},
+		{
+			name: "multi-disc keeps the folder's name",
+			game: romm.Rom{
+				ID: 3, Name: "Final Fantasy VII", Regions: []string{"USA"},
+				FsName: "Final Fantasy VII (USA)", FsNameNoExt: "Final Fantasy VII (USA)",
+				HasMultipleFiles: true,
+				Files: []romm.RomFile{
+					{FileName: "Final Fantasy VII (USA) (Disc 1).chd"},
+				},
+			},
+			want: "Final Fantasy VII (USA)",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			list := Browse(BrowseRequest{Games: []romm.Rom{tt.game}, Platform: platform, Config: config})
+			if got := list.Entries[0].Name; got != tt.want {
+				t.Errorf("name = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestBrowse_Title(t *testing.T) {
 	tests := []struct {
 		name       string

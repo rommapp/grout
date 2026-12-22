@@ -42,6 +42,16 @@ When set to show, Grout displays cover art thumbnails next to game names in the 
 automatically cached in the background as you browse. This provides a visual preview similar to your frontend's game
 library view.
 
+### File Tags in Game List
+
+Whether the game list shows every tag of a game's file name, or only its regions. Turn this on to tell apart
+translations, hacks and dumps that share a name and region:
+
+- **Hide** - `Chrono Trigger (USA)`
+- **Show** - `Chrono Trigger (USA) [T+Por]`
+
+Only the game list changes. The name written to your frontend's gamelist is unaffected.
+
 ### Downloaded Games
 
 Controls how already-downloaded games appear in game lists:

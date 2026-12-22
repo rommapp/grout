@@ -100,6 +100,12 @@ func generalSettings(config settings.Config) []settingRow {
 			set:     assign(func(c *settings.Config, v bool) { c.ShowBoxArt = v }),
 		},
 		{
+			key: "file_tags", label: localize("settings_file_tags", "File Tags in Game List"),
+			options: showHide(),
+			get:     func(c settings.Config) any { return c.ShowFileTags },
+			set:     assign(func(c *settings.Config, v bool) { c.ShowFileTags = v }),
+		},
+		{
 			key: "downloaded_games", label: localize("settings_downloaded_games", "Downloaded Games"),
 			options: []gaba.Option{
 				{DisplayName: localize("downloaded_games_do_nothing", "Do Nothing"), Value: settings.DownloadedGamesModeDoNothing},
