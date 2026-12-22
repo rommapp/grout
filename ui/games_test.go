@@ -294,27 +294,43 @@ func TestGamesFooter(t *testing.T) {
 func TestMenuKeyFor(t *testing.T) {
 	cases := []struct {
 		id, file  string
+		label     firmware.MenuButton
 		want      string
 		reachable bool
 	}{
-		{"onion", "miyoo.json", "L2", true},
-		{"allium", "miyoo.json", "L2", true},
-		{"spruce", "miyoo.json", "", false},
-		{"spruce", "a30.json", "Menu", true},
-		{"muos", "anbernic.json", "Menu", true},
+		{"onion", "miyoo.json", "", "L2", true},
+		{"allium", "miyoo.json", "", "L2", true},
+		{"spruce", "miyoo.json", "", "", false},
+		{"spruce", "a30.json", "", "Menu", true},
+		{"muos", "anbernic.json", "", "Menu", true},
+		{"spruce", "rgb30.json", "", "Menu", true},
+		{"spruce", "rgb30.json", firmware.MenuButtonL2, "L2", true},
 	}
 	for _, c := range cases {
 		data, err := firmware.InputFile(c.id, c.file)
 		if err != nil {
 			t.Fatalf("%s/%s: %v", c.id, c.file, err)
 		}
-		got := menuKeyFor(data)
+		got := menuKeyFor(data, c.label)
 		if got.name != c.want || got.reachable != c.reachable {
 			t.Errorf("menuKeyFor(%s/%s) = %+v, want %q reachable %v", c.id, c.file, got, c.want, c.reachable)
 		}
 	}
-	if got := menuKeyFor(nil); got.name != "Menu" || !got.reachable {
+	if got := menuKeyFor(nil, ""); got.name != "Menu" || !got.reachable {
 		t.Errorf("menuKeyFor(nil) = %+v, want the default Menu", got)
+	}
+}
+
+func TestSpruceRGB30MenuOnL2(t *testing.T) {
+	def, err := firmware.Load("spruce")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in := def.Devices.Inputs["rgb30"]; in.File != "rgb30.json" {
+		t.Fatalf("spruce rgb30 input = %+v", in)
+	}
+	if q := def.Devices.Quirks["rgb30"]; q.MenuButton != firmware.MenuButtonL2 {
+		t.Fatalf("spruce rgb30 quirks = %+v", q)
 	}
 }
 
@@ -361,5 +377,20 @@ func TestSelectedGamesKeepsListOrder(t *testing.T) {
 	}
 	if sel.Selected[0] != 3 {
 		t.Errorf("selectedGames reordered the result: %v", sel.Selected)
+	}
+}
+
+func TestMenuButtonFor(t *testing.T) {
+	fw := loadFirmware(t, "spruce")
+	fw.Device = "rgb30"
+	if got := menuButtonFor(fw, false); got != firmware.MenuButtonL2 {
+		t.Errorf("menuButtonFor(rgb30) = %q, want L2", got)
+	}
+	if got := menuButtonFor(fw, true); got != "" {
+		t.Errorf("menuButtonFor(rgb30, custom mapping) = %q, want none", got)
+	}
+	fw.Device = "a30"
+	if got := menuButtonFor(fw, false); got != "" {
+		t.Errorf("menuButtonFor(a30) = %q, want none", got)
 	}
 }

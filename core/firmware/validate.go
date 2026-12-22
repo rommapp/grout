@@ -427,6 +427,9 @@ func (v *validator) devices() {
 		if !names[name] {
 			v.errorf("devices.quirks.%s: device is not in devices.rules or devices.default", name)
 		}
+		if mb := dv.Quirks[name].MenuButton; mb != "" && !slices.Contains(MenuButtons(), mb) {
+			v.errorf("devices.quirks.%s.menu_button: %q is not one of %s", name, mb, joinEnum(MenuButtons()))
+		}
 	}
 }
 

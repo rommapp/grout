@@ -456,6 +456,9 @@ func quirksCell(d *firmware.Definition) string {
 		if q.DisableKeyboardJoystick {
 			parts = append(parts, "disable_keyboard_joystick")
 		}
+		if q.MenuButton != "" {
+			parts = append(parts, "menu_button "+string(q.MenuButton))
+		}
 		lines = append(lines, cellText(k+": "+strings.Join(parts, ", ")))
 	}
 	return strings.Join(lines, "<br>")

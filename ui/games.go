@@ -9,6 +9,7 @@ import (
 	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 	icons "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 	"github.com/rommapp/grout/core/config"
+	"github.com/rommapp/grout/core/firmware"
 	"github.com/rommapp/grout/core/library"
 )
 
@@ -213,7 +214,17 @@ type inputMap struct {
 	} `json:"joystick_axis_map"`
 }
 
-func menuKeyFor(mapping []byte) menuKey {
+func menuButtonFor(fw *firmware.Firmware, customMapping bool) firmware.MenuButton {
+	if customMapping {
+		return ""
+	}
+	return fw.Quirks().MenuButton
+}
+
+func menuKeyFor(mapping []byte, label firmware.MenuButton) menuKey {
+	if label != "" {
+		return menuKey{name: string(label), reachable: true}
+	}
 	named := menuKey{name: localize("button_menu", "Menu"), reachable: true}
 	if mapping == nil {
 		return named

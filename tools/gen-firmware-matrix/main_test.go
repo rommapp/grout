@@ -173,7 +173,7 @@ a = "a.json"
 b = { hook = "muos_b" }
 
 [devices.quirks]
-a = { rotation = 90, disable_keyboard_joystick = true }
+a = { rotation = 90, disable_keyboard_joystick = true, menu_button = "L2" }
 
 [packaging]
 asset = "a.zip"
@@ -191,7 +191,7 @@ func TestRenderEveryFact(t *testing.T) {
 		"| default | generic |",
 		"a: env DEV = x<br>b: env DEV prefix y<br>c: file /proc/cpuinfo contains z",
 		"a: a.json<br>b: hook: muos_b",
-		"a: rotation 90, disable_keyboard_joystick",
+		"a: rotation 90, disable_keyboard_joystick, menu_button L2",
 		"{roms}/gl.txt in Grout",
 		"[/opt/retroarch.cfg](https://github.com/example/muos/blob/v2/ra/cfg)",
 		"[/opt/overrides](https://github.com/example/muos/blob/v2/ra/ov)",

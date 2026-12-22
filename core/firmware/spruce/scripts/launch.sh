@@ -81,6 +81,12 @@ case "$PLATFORM" in
         ./grout64
     ;;
 
+    "RGB30" )
+        export LD_LIBRARY_PATH="$CUR_DIR/grout/lib64:$LD_LIBRARY_PATH"
+        export SPRUCE_DEVICE="RGB30"
+        ./grout64
+    ;;
+
 
 ############################################################
 # Unknown

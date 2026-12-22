@@ -41,10 +41,11 @@ func Run(ctx context.Context, g *grout.Grout) error {
 	if err := setLanguage(g.Settings().Language); err != nil {
 		gaba.GetLogger().Error("unable to apply the language", "language", g.Settings().Language, "error", err)
 	}
+	customMapping := g.HasInputMapping()
 	mapping := setupInputMapping(g, g.Firmware())
 	gaba.Init(gabaOptions(g.Firmware(), g.Settings().SwapFaceButtons))
 	defer gaba.Close()
-	s := &screens{ctx: ctx, g: g, refreshIcon: gaba.NewDynamicStatusBarIcon(""), menu: menuKeyFor(mapping)}
+	s := &screens{ctx: ctx, g: g, refreshIcon: gaba.NewDynamicStatusBarIcon(""), menu: menuKeyFor(mapping, menuButtonFor(g.Firmware(), customMapping))}
 	s.kidMode.Store(g.Settings().KidMode)
 	s.registerKidModeUnlock()
 	r := router.New().OnTransition(newTable().transition)

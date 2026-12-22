@@ -88,7 +88,7 @@ roms = "skeleton/Roms"
 default = "generic"
 rules = [{ device = "d", env = "E", equals = "v" }, { device = "e", file = "/f", contains = "z" }]
 [devices.quirks]
-d = { rotation = 90, disable_keyboard_joystick = true }
+d = { rotation = 90, disable_keyboard_joystick = true, menu_button = "L2" }
 [packaging]
 asset = "G.zip"
 launch_script = "launch.sh"
@@ -104,7 +104,7 @@ files = ["launch.sh"]
 	if d.Gamelist.LauncherEntry == nil || d.Gamelist.LauncherEntry.Path != "./Grout" || d.RetroArch == nil || d.RetroArch.Overrides != nil {
 		t.Fatalf("%+v", d)
 	}
-	if len(d.Devices.Rules) != 2 || d.Devices.Rules[1].Contains != "z" || d.Devices.Quirks["d"].Rotation != 90 || !d.Devices.Quirks["d"].DisableKeyboardJoystick {
+	if len(d.Devices.Rules) != 2 || d.Devices.Rules[1].Contains != "z" || d.Devices.Quirks["d"].Rotation != 90 || !d.Devices.Quirks["d"].DisableKeyboardJoystick || d.Devices.Quirks["d"].MenuButton != MenuButtonL2 {
 		t.Fatalf("%+v", d.Devices)
 	}
 	if d.Packaging.InstallDepth != 1 || d.PlatformSources["roms"] != "skeleton/Roms" {

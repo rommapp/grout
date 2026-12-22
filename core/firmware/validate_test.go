@@ -516,6 +516,16 @@ func TestValidateUnknownQuirkDevice(t *testing.T) {
 	wantErr(t, check(d), "devices.quirks.ghost")
 }
 
+func TestValidateQuirkMenuButton(t *testing.T) {
+	d := valid(t)
+	d.Devices.Quirks["flip"] = Quirks{MenuButton: MenuButtonL2}
+	if errs := check(d); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	d.Devices.Quirks["flip"] = Quirks{MenuButton: "Start"}
+	wantErr(t, check(d), "devices.quirks.flip.menu_button")
+}
+
 func TestValidateDefaultDeviceAllowed(t *testing.T) {
 	d := valid(t)
 	d.Devices.Quirks["generic"] = Quirks{Rotation: 90}

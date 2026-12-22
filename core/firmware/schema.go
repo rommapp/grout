@@ -222,9 +222,18 @@ type DeviceRule struct {
 	Contains string `toml:"contains"`
 }
 
+type MenuButton string
+
+const MenuButtonL2 MenuButton = "L2"
+
+func MenuButtons() []MenuButton {
+	return []MenuButton{MenuButtonL2}
+}
+
 type Quirks struct {
-	Rotation                int  `toml:"rotation"`
-	DisableKeyboardJoystick bool `toml:"disable_keyboard_joystick"`
+	Rotation                int        `toml:"rotation"`
+	DisableKeyboardJoystick bool       `toml:"disable_keyboard_joystick"`
+	MenuButton              MenuButton `toml:"menu_button"`
 }
 
 type Packaging struct {

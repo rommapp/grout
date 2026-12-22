@@ -184,6 +184,7 @@ rules = [
   { device = "trimui", env = "SPRUCE_DEVICE", equals = "TRIMUI" },
   { device = "pixel", env = "SPRUCE_DEVICE", equals = "PIXEL" },
   { device = "h700", env = "SPRUCE_DEVICE", equals = "H700" },
+  { device = "rgb30", env = "SPRUCE_DEVICE", equals = "RGB30" },
 ]
 
 [devices.inputs]
@@ -191,9 +192,11 @@ miyoomini = "miyoo.json"
 a30 = "a30.json"
 pixel = "gkd_pixel_2.json"
 h700 = "h700.json"
+rgb30 = "rgb30.json"
 
 [devices.quirks]
 a30 = { rotation = 270 }
+rgb30 = { menu_button = "L2" }
 
 [packaging]
 asset = "Grout.spruce.zip"
