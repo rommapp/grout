@@ -73,12 +73,32 @@ func (m MoveLog) Append(moves []Move) error {
 	if err := os.MkdirAll(filepath.Dir(m.Path), 0o755); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(m.Path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+	f, err := os.OpenFile(m.Path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o644)
 	if err != nil {
 		return err
 	}
-	_, werr := f.Write(buf.Bytes())
+	torn, err := endsTorn(f)
+	if err != nil {
+		return errors.Join(err, f.Close())
+	}
+	out := buf.Bytes()
+	if torn {
+		out = append([]byte("\n"), out...)
+	}
+	_, werr := f.Write(out)
 	return errors.Join(werr, f.Close())
+}
+
+func endsTorn(f *os.File) (bool, error) {
+	info, err := f.Stat()
+	if err != nil || info.Size() == 0 {
+		return false, err
+	}
+	last := make([]byte, 1)
+	if _, err := f.ReadAt(last, info.Size()-1); err != nil {
+		return false, err
+	}
+	return last[0] != '\n', nil
 }
 
 func (m MoveLog) Newest(deviceID string, limit int) ([]Move, error) {

@@ -95,3 +95,17 @@ func TestMoveLogMissingFileIsEmpty(t *testing.T) {
 		t.Fatalf("moves = %+v err = %v", got, err)
 	}
 }
+
+func TestMoveLogSurvivesATornLine(t *testing.T) {
+	m := MoveLog{Path: filepath.Join(t.TempDir(), "sync-moves.jsonl")}
+	if err := os.WriteFile(m.Path, []byte(`{"at":"2026-12-21T10:00:00Z","device_id":"dev-a","ga`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Append([]Move{{DeviceID: "dev-a", GameID: 7, Direction: DirectionUpload}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := m.Newest("dev-a", 10)
+	if err != nil || len(got) != 1 || got[0].GameID != 7 {
+		t.Fatalf("moves = %+v err = %v", got, err)
+	}
+}
