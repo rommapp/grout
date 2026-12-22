@@ -117,15 +117,8 @@ func groupOf(r resultRow) resultGroup {
 }
 
 func rowLabel(r resultRow) string {
-	switch g := groupOf(r); {
-	case g == groupFailed:
+	if groupOf(r) == groupFailed {
 		return localize("sync_label_failed", "Failed")
-	case g == groupMigrated:
-		return localize("sync_label_migrated", "Migrated")
-	case g == groupUploaded && r.kept == choiceKeepLocal:
-		return localize("sync_label_kept_local", "Kept Local")
-	case g == groupDownloaded && r.kept == choiceKeepRemote:
-		return localize("sync_label_kept_remote", "Kept Remote")
 	}
 	return localize("sync_label_"+strings.ReplaceAll(string(r.line.Reason), "-", "_"), string(r.line.Reason))
 }
@@ -135,12 +128,14 @@ func choiceItemOption(name string, choice resultChoice) gaba.Option {
 }
 
 func rowOptions(r resultRow, channels []engine.ChannelInfo) []gaba.Option {
-	if g := groupOf(r); g != groupUnresolved {
-		option := gaba.Option{DisplayName: rowLabel(r)}
-		if g == groupFailed {
-			option.Type = gaba.OptionTypeClickable
-		}
-		return []gaba.Option{option}
+	switch groupOf(r) {
+	case groupSkipped:
+		return []gaba.Option{{DisplayName: rowLabel(r)}}
+	case groupFailed:
+		return []gaba.Option{{Type: gaba.OptionTypeClickable}}
+	case groupUnresolved:
+	default:
+		return []gaba.Option{{}}
 	}
 	options := []gaba.Option{choiceItemOption(localize("sync_choice_skip", "Skip"), choiceSkip)}
 	switch r.line.Reason {

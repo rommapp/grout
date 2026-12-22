@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
@@ -97,15 +98,7 @@ func TestRowLabel(t *testing.T) {
 		{"hardcore", resultLine(1, savesync.ReasonConflictHardcoreDowngrade, savesync.ActionConflict, engine.OutcomeRecorded), "Hardcore Downgrade"},
 		{"legacy", skipped(1, savesync.ReasonSkipLegacySaves), "Needs Migrating"},
 		{"lost channel", skipped(1, savesync.ReasonNeedsChannelChoice), "Pick a Channel"},
-		{"newer here", uploaded(1), "Newer Here"},
-		{"new on server", resultLine(1, savesync.ReasonPushEmptyChannel, savesync.ActionPush, engine.OutcomeDone), "New on Server"},
-		{"newer on server", downloaded(1), "Newer on Server"},
-		{"download first sync", resultLine(1, savesync.ReasonDownloadFirstSync, savesync.ActionDownload, engine.OutcomeDone), "First Sync"},
-		{"restored", resultLine(1, savesync.ReasonDownloadLocalMissing, savesync.ActionDownload, engine.OutcomeDone), "Restored"},
-		{"kept remote", keptRow(resultLine(1, savesync.ReasonConflictBothChanged, savesync.ActionDownload, engine.OutcomeDone), choiceKeepRemote), "Kept Remote"},
-		{"kept local", keptRow(resultLine(1, savesync.ReasonConflictBothChanged, savesync.ActionPush, engine.OutcomeDone), choiceKeepLocal), "Kept Local"},
 		{"kept local into a conflict", keptRow(conflictResult(1), choiceKeepLocal), "Conflict"},
-		{"migrated", migratedRow(downloaded(1)), "Migrated"},
 		{"untracked", skipped(1, savesync.ReasonUntracked), "Not in RomM"},
 		{"unsupported", skipped(1, savesync.ReasonUnsupported), "Unsupported"},
 		{"needs sigil choice", skipped(1, savesync.ReasonNeedsSigilChoice), "Pick a Save"},
@@ -135,16 +128,15 @@ func TestResultItemsOrderAndHeaders(t *testing.T) {
 			got = append(got, "# "+item.Item.Text)
 			continue
 		}
-		row, ok := item.Item.Metadata.(resultRow)
-		if !ok {
+		if _, ok := item.Item.Metadata.(resultRow); !ok {
 			t.Fatalf("metadata %T", item.Item.Metadata)
 		}
-		got = append(got, item.Item.Text+" "+rowLabel(row))
+		got = append(got, strings.TrimSpace(item.Item.Text+" "+item.Options[item.SelectedOption].DisplayName))
 	}
 	want := []string{
-		"# Unresolved", "Game Conflict",
-		"# Downloaded", "Game Newer on Server",
-		"# Uploaded", "Game Newer Here",
+		"# Unresolved", "Game Skip",
+		"# Downloaded", "Game",
+		"# Uploaded", "Game",
 		"# Skipped", "Game Not in RomM",
 	}
 	if !slices.Equal(got, want) {
@@ -175,13 +167,6 @@ func TestNeedsYouChoices(t *testing.T) {
 		if got := optionNames(item); !slices.Equal(got, c.want) || item.SelectedOption != 0 {
 			t.Errorf("game %d: options %v selected %d", c.row.line.GameID, got, item.SelectedOption)
 		}
-	}
-}
-
-func TestOtherRowsShowLabelOnly(t *testing.T) {
-	item := resultItems([]resultRow{uploaded(1)}, nil)[1]
-	if got := optionNames(item); !slices.Equal(got, []string{"Newer Here"}) {
-		t.Fatalf("options %v", got)
 	}
 }
 
@@ -450,7 +435,7 @@ func TestApplyRedrawsInPlace(t *testing.T) {
 		t.Fatalf("drawn %d", len(st.drawn))
 	}
 	next := st.drawn[1]
-	if sectionOf(next, 1) != "Downloaded" || shownChoice(next, 1) != "Kept Remote" {
+	if sectionOf(next, 1) != "Downloaded" || shownChoice(next, 1) != "" {
 		t.Errorf("row 1 under %q as %q", sectionOf(next, 1), shownChoice(next, 1))
 	}
 	if sectionOf(next, 5) != "Uploaded" {
@@ -558,9 +543,6 @@ func TestApplyFailureMovesRowToFailed(t *testing.T) {
 		for id, section := range c.want {
 			if got := sectionOf(st.drawn[1], id); got != section {
 				t.Errorf("%s: game %d under %q, want %q", c.name, id, got, section)
-			}
-			if section == "Failed" && shownChoice(st.drawn[1], id) != "Failed" {
-				t.Errorf("%s: game %d shown as %q", c.name, id, shownChoice(st.drawn[1], id))
 			}
 		}
 		if len(sync.messages) != 0 {
@@ -790,5 +772,27 @@ func TestAOnUnresolvedRowShowsDetail(t *testing.T) {
 	}
 	if len(st.drawn) != 3 || st.settings[1].InitialSelectedIndex != rowAt(st.drawn[0], 1) {
 		t.Errorf("drawn %d cursor %d", len(st.drawn), st.settings[1].InitialSelectedIndex)
+	}
+}
+
+func TestFinishedRowsShowOnlyTheName(t *testing.T) {
+	failedRow := uploaded(4)
+	failedRow.line.Outcome = engine.OutcomeFailed
+	rows := []resultRow{
+		keptRow(uploaded(1), choiceKeepLocal),
+		downloaded(2),
+		migratedRow(uploaded(3)),
+		failedRow,
+		skipped(5, savesync.ReasonUntracked),
+	}
+	items := resultItems(rows, nil)
+	want := map[int]string{1: "", 2: "", 3: "", 4: "", 5: "Not in RomM"}
+	for id, label := range want {
+		if got := shownChoice(items, id); got != label {
+			t.Errorf("game %d shows %q want %q", id, got, label)
+		}
+	}
+	if i := rowAt(items, 4); items[i].Options[0].Type != gaba.OptionTypeClickable {
+		t.Errorf("failed row is not clickable")
 	}
 }
