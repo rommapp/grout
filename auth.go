@@ -399,7 +399,14 @@ func (g *Grout) Logout() error {
 		return err
 	}
 	defer end()
-	err = g.updateHost(clearSignIn)
+	err = g.update(func(c *config.Config) error {
+		if len(c.Hosts) == 0 || c.Hosts[0].RootURI == "" {
+			return newError(CodeNotConfigured, errNoHost)
+		}
+		clearSignIn(&c.Hosts[0])
+		c.LegacyPromptDismissed = nil
+		return nil
+	})
 	if err == nil {
 		g.log.Info("signed out")
 	}

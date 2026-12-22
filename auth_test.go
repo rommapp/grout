@@ -430,6 +430,22 @@ func TestLogoutKeepsServerAndClientDeviceID(t *testing.T) {
 	wantCode(t, openTest(t).Logout(), CodeNotConfigured)
 }
 
+func TestSignOutForgetsDismissedLegacyPrompts(t *testing.T) {
+	g := openTest(t)
+	if err := g.SetHost(config.Host{RootURI: "http://romm.local", Username: "alice", Token: "tok"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.UpdateSettings(SettingsPatch{LegacyPromptDismissed: ptr([]int{303})}); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.Settings().LegacyPromptDismissed; len(got) != 0 {
+		t.Fatalf("dismissed = %v, want none", got)
+	}
+}
+
 func TestRegisterDeviceRegistersOnceThenUpdatesVersion(t *testing.T) {
 	ctx := context.Background()
 	srv := pairServer(t)
