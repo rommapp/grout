@@ -63,6 +63,7 @@ type Grout struct {
 	saves   *store.Store
 	lists   atomic.Pointer[gamelist.Writer]
 	history history.Store
+	moves   history.MoveLog
 
 	root       context.Context
 	cancel     context.CancelFunc
@@ -171,6 +172,7 @@ func (g *Grout) open(o Options) error {
 	}
 	g.saves = saves
 	g.history = history.Store{Dir: filepath.Join(g.dataDir, "logs", "sync-runs"), Keep: 50}
+	g.moves = history.MoveLog{Path: filepath.Join(g.dataDir, "logs", "sync-moves.jsonl")}
 	g.storeLists(fw)
 	if o.LauncherEntry {
 		g.writeLauncher()

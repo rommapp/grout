@@ -80,12 +80,13 @@ func (g *Grout) saveRun(rep *engine.Report, source history.Source, scope history
 	if phase == "" {
 		phase = engine.PhaseAll
 	}
+	ended := time.Now()
 	id, err := g.history.Save(history.Run{
 		Source:  source,
 		Scope:   scope,
 		Phase:   phase,
 		Started: started,
-		Ended:   time.Now(),
+		Ended:   ended,
 		Stopped: rep.Stopped,
 		Lines:   rep.Lines,
 	})
@@ -94,6 +95,16 @@ func (g *Grout) saveRun(rep *engine.Report, source history.Source, scope history
 		return
 	}
 	rep.RunID = id
+	if err := g.moves.Append(history.MovesOf(rep.Lines, g.deviceID(), ended)); err != nil {
+		g.log.Warn("logging save moves", "err", err)
+	}
+}
+
+func (g *Grout) deviceID() string {
+	if cfg, _ := g.settings(); len(cfg.Hosts) > 0 {
+		return cfg.Hosts[0].DeviceID
+	}
+	return ""
 }
 
 func summarize(r history.Run) SyncRunSummary {
@@ -148,6 +159,19 @@ func (g *Grout) SyncHistoryRun(ctx context.Context, id string) (history.Run, err
 	return r, nil
 }
 
+func (g *Grout) SyncMoves(ctx context.Context, limit int) ([]history.Move, error) {
+	_, end, err := g.begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer end()
+	moves, err := g.moves.Newest(g.deviceID(), limit)
+	if err != nil {
+		return nil, newError(CodeStorage, err)
+	}
+	return moves, nil
+}
+
 func (g *Grout) LatestSyncLine(ctx context.Context, gameID int) (engine.Line, history.Run, bool, error) {
 	_, end, err := g.begin(ctx)
 	if err != nil {
@@ -167,11 +191,7 @@ func (g *Grout) PendingConflicts(ctx context.Context) ([]PendingConflict, error)
 		return nil, err
 	}
 	defer end()
-	var deviceID string
-	if cfg, _ := g.settings(); len(cfg.Hosts) > 0 {
-		deviceID = cfg.Hosts[0].DeviceID
-	}
-	conflicts, err := engine.Records{DB: g.saves.DB}.Conflicts(ctx, deviceID)
+	conflicts, err := engine.Records{DB: g.saves.DB}.Conflicts(ctx, g.deviceID())
 	if err != nil {
 		return nil, classify(ctx, err, CodeStorage)
 	}

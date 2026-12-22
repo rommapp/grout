@@ -2,7 +2,9 @@ package grout
 
 import (
 	"context"
+	"os"
 	"path"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -155,5 +157,34 @@ func TestUnknownSourceRejected(t *testing.T) {
 	wantCode(t, err, CodeBadRequest)
 	if files := runFiles(t, e); len(files) != 0 {
 		t.Fatalf("files = %v", files)
+	}
+}
+
+func TestSaveRunAppendsMoves(t *testing.T) {
+	e := newSyncEnv(t)
+	ctx := context.Background()
+	e.writeSave(t, 1, "local save")
+	if _, err := e.g.Sync(ctx, SyncOptions{Source: history.SourceCLI, DryRun: true}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.g.SyncMoves(ctx, 10)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("dry run moves = %+v err = %v", got, err)
+	}
+	r, err := e.g.Sync(ctx, SyncOptions{Source: history.SourceCLI}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := lineFor(t, r, 1)
+	got, err = e.g.SyncMoves(ctx, 10)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("moves = %+v err = %v", got, err)
+	}
+	m := got[0]
+	if m.DeviceID != "dev-1" || m.GameID != 1 || m.Game != l.Game || m.Direction != history.DirectionUpload || !m.At.Equal(onlyRun(t, e).Ended) {
+		t.Fatalf("move = %+v line = %+v", m, l)
+	}
+	if _, err := os.Stat(filepath.Join(e.dataDir, "logs", "sync-moves.jsonl")); err != nil {
+		t.Fatal(err)
 	}
 }
