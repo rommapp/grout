@@ -717,7 +717,7 @@ func TestNoChannelRowsSkipTheChannelProgress(t *testing.T) {
 	}
 }
 
-func TestApplyRacingAServerMoveSaysSo(t *testing.T) {
+func TestApplyRacingAServerMoveReturnsQuietly(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{Lines: []engine.Line{named(conflictLine(1), "Kirby"), named(conflictLine(2), "Zelda")}}, nil
@@ -732,7 +732,7 @@ func TestApplyRacingAServerMoveSaysSo(t *testing.T) {
 	if _, err := s.syncNow(Outcome{}); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"Kirby\nThe save changed on the server. Choose again."}; !slices.Equal(st.failed, want) {
+	if len(st.failed) != 0 {
 		t.Errorf("messages %q", st.failed)
 	}
 	if next := st.drawn[1]; sectionOf(next, 1) != "Needs You" || shownChoice(next, 1) != "Skip" {

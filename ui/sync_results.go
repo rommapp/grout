@@ -311,10 +311,6 @@ func failedMessage(r resultRow) string {
 	return rowMessage(r, failedSentence(err))
 }
 
-func movedOnServer(r resultRow) bool {
-	return groupOf(r) == groupNeedsYou && (r.kept == choiceKeepLocal || r.kept == choiceKeepRemote)
-}
-
 func (s *screens) showSyncResults(lines []engine.Line, stopped bool) (Outcome, error) {
 	rows := newResultRows(lines)
 	channels := map[int][]engine.ChannelInfo{}
@@ -370,11 +366,6 @@ func (s *screens) showSyncResults(lines []engine.Line, stopped bool) (Outcome, e
 				return s.syncFailed(res.err, "unable to apply the sync choices"), nil
 			}
 			rows, items = res.value, nil
-			for _, r := range rows {
-				if movedOnServer(r) {
-					showRowMessage(rowMessage(r, localize("sync_server_moved", "The save changed on the server. Choose again.")))
-				}
-			}
 		}
 	}
 }
