@@ -42,13 +42,13 @@ func (s *screens) runSignIn(call func(context.Context) (OutcomeKind, error)) pro
 	return process(s.ctx, localize("login_validating", "Logging in..."), gaba.ProcessMessageOptions{}, call)
 }
 
-func drawSignIn(form signInForm) (signInForm, error) {
+func signInItems(form signInForm) []gaba.ItemWithOptions {
 	pairing := form.Method != authMethodCode
 	deviceVisible := &atomic.Bool{}
 	deviceVisible.Store(pairing)
 	codeVisible := &atomic.Bool{}
 	codeVisible.Store(!pairing)
-	items := []gaba.ItemWithOptions{
+	return []gaba.ItemWithOptions{
 		{
 			Item: gaba.MenuItem{Text: localize("login_auth_method", "Auth Method")},
 			Options: []gaba.Option{
@@ -96,12 +96,23 @@ func drawSignIn(form signInForm) (signInForm, error) {
 			VisibleWhen: codeVisible,
 		},
 	}
+}
+
+func signInFooter(items []gaba.ItemWithOptions, _ int) []gaba.FooterHelpItem {
+	footer := []gaba.FooterHelpItem{footerBack(), footerCycle()}
+	method, _ := items[0].Options[items[0].SelectedOption].Value.(authMethod)
+	code, _ := items[2].Options[0].Value.(string)
+	if method != authMethodCode || strings.TrimSpace(code) != "" {
+		footer = append(footer, footerItem(icons.Start, "button_login", "Login"))
+	}
+	return footer
+}
+
+func drawSignIn(form signInForm) (signInForm, error) {
+	items := signInItems(form)
 	result, err := gaba.OptionsList(localize("login_auth_title", "Authentication"), gaba.OptionListSettings{
-		FooterHelpItems: []gaba.FooterHelpItem{
-			footerBack(),
-			footerCycle(),
-			footerItem(icons.Start, "button_login", "Login"),
-		},
+		FooterHelpItems: signInFooter(items, 0),
+		FooterFor:       signInFooter,
 	}, items)
 	if err != nil {
 		return form, err

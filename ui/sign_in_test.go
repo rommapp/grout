@@ -314,3 +314,33 @@ func TestAuthMethods(t *testing.T) {
 		t.Errorf("methods = %v", got)
 	}
 }
+
+func TestSignInFooterHidesLoginWithoutACode(t *testing.T) {
+	help := func(form signInForm) []string {
+		var out []string
+		for _, f := range signInFooter(signInItems(form), 0) {
+			out = append(out, f.HelpText)
+		}
+		return out
+	}
+	cases := []struct {
+		name string
+		form signInForm
+		want []string
+	}{
+		{"pair", signInForm{Method: authMethodPair}, []string{"Back", "Cycle", "Login"}},
+		{"code missing", signInForm{Method: authMethodCode}, []string{"Back", "Cycle"}},
+		{"code blank", signInForm{Method: authMethodCode, Code: "   "}, []string{"Back", "Cycle"}},
+		{"code entered", signInForm{Method: authMethodCode, Code: "ABCD"}, []string{"Back", "Cycle", "Login"}},
+	}
+	for _, c := range cases {
+		if got := help(c.form); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: footer %v want %v", c.name, got, c.want)
+		}
+	}
+	items := signInItems(signInForm{Method: authMethodPair})
+	items[0].SelectedOption = 1
+	if got := signInFooter(items, 0); len(got) != 2 {
+		t.Errorf("switched to code without one: %d items", len(got))
+	}
+}
