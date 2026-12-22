@@ -113,7 +113,6 @@ func routes() map[Screen]map[OutcomeKind]route {
 			OutcomeSignedOut: splash,
 		},
 		ScreenSyncHistory: {
-			OutcomeOpenRun:   to(ScreenSyncRun),
 			OutcomeBack:      back,
 			OutcomeSignedOut: splash,
 		},

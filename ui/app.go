@@ -25,7 +25,6 @@ type screens struct {
 	platformsCursor           listCursor
 	settingsCursor            listCursor
 	syncMenuCursor            menuCursor
-	historyCursor             keyedCursor
 	runCursor                 keyedCursor
 	timeline                  *timelineView
 	collections               collectionsView

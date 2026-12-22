@@ -617,14 +617,10 @@ func TestSyncRunFollowUpReplacesList(t *testing.T) {
 
 func TestLineMigrateReplacesRun(t *testing.T) {
 	tbl, stack := newTable(), router.NewStack()
-	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
-	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck)
-	step(t, tbl, stack, ScreenLegacyCheck, OutcomeSkipped, ScreenSyncMenu)
-	step(t, tbl, stack, ScreenSyncMenu, OutcomeOpenHistory, ScreenSyncHistory)
-	step(t, tbl, stack, ScreenSyncHistory, OutcomeOpenRun, ScreenSyncRun)
+	walkToSyncRun(t, tbl, stack)
 	step(t, tbl, stack, ScreenSyncRun, OutcomeOpenLine, ScreenSyncLine)
 	step(t, tbl, stack, ScreenSyncLine, OutcomeOpenRun, ScreenSyncRun)
-	step(t, tbl, stack, ScreenSyncRun, OutcomeBack, ScreenSyncHistory)
+	step(t, tbl, stack, ScreenSyncRun, OutcomeBack, ScreenSyncMenu)
 }
 
 func TestLineMigrateFromGameOptions(t *testing.T) {

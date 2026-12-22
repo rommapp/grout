@@ -37,15 +37,14 @@ func TestEveryReasonHasSentence(t *testing.T) {
 	}
 }
 
-func stubHistory(t *testing.T, runs []grout.SyncRunSummary, run history.Run, pick func(gaba.ListOptions) (*gaba.ListResult, error)) *[]gaba.ListOptions {
+func stubHistory(t *testing.T, run history.Run, pick func(gaba.ListOptions) (*gaba.ListResult, error)) *[]gaba.ListOptions {
 	t.Helper()
 	var lists []gaba.ListOptions
-	previousHistory, previousRun, previousList, previousClock := syncHistory, syncHistoryRun, showList, clock
+	previousRun, previousList, previousClock := syncHistoryRun, showList, clock
 	t.Cleanup(func() {
-		syncHistory, syncHistoryRun, showList, clock = previousHistory, previousRun, previousList, previousClock
+		syncHistoryRun, showList, clock = previousRun, previousList, previousClock
 	})
 	clock = func() time.Time { return time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC) }
-	syncHistory = func(*grout.Grout, context.Context) ([]grout.SyncRunSummary, error) { return runs, nil }
 	syncHistoryRun = func(_ *grout.Grout, _ context.Context, id string) (history.Run, error) {
 		if id != run.ID {
 			t.Errorf("run id = %q, want %q", id, run.ID)
@@ -67,41 +66,132 @@ func itemTexts(items []gaba.MenuItem) []string {
 	return out
 }
 
-func TestHistoryRows(t *testing.T) {
-	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
-	runs := []grout.SyncRunSummary{
-		{ID: "r3", Source: history.SourceUI, Started: now.Add(-5 * time.Minute), Counts: map[grout.SyncGroup]int{grout.SyncGroupUploaded: 2, grout.SyncGroupConflict: 1, grout.SyncGroupUpToDate: 4}},
-		{ID: "r2", Source: history.SourceCLI, Started: now.Add(-3 * time.Hour), Counts: map[grout.SyncGroup]int{grout.SyncGroupDownloaded: 1, grout.SyncGroupFailed: 0}},
-		{ID: "r1", Source: history.SourceLaunch, Started: now.Add(-2 * 24 * time.Hour), Counts: map[grout.SyncGroup]int{grout.SyncGroupSkipped: 3, grout.SyncGroupFailed: 1}},
+type movesStub struct {
+	limits   []int
+	lists    []gaba.ListOptions
+	messages []string
+}
+
+func stubMoves(t *testing.T, moves []history.Move, pick func(gaba.ListOptions) (*gaba.ListResult, error)) *movesStub {
+	t.Helper()
+	st := &movesStub{}
+	previousMoves, previousList, previousMessage, previousClock := syncMoves, showList, showSyncMessage, clock
+	t.Cleanup(func() {
+		syncMoves, showList, showSyncMessage, clock = previousMoves, previousList, previousMessage, previousClock
+	})
+	clock = func() time.Time { return time.Date(2026, 12, 21, 19, 20, 0, 0, time.Local) }
+	syncMoves = func(_ *grout.Grout, _ context.Context, limit int) ([]history.Move, error) {
+		st.limits = append(st.limits, limit)
+		return moves, nil
 	}
+	showSyncMessage = func(m string) { st.messages = append(st.messages, m) }
+	showList = func(o gaba.ListOptions) (*gaba.ListResult, error) {
+		st.lists = append(st.lists, o)
+		return pick(o)
+	}
+	return st
+}
+
+func cancelList(gaba.ListOptions) (*gaba.ListResult, error) { return nil, gaba.ErrCancelled }
+
+func someMoves() []history.Move {
+	return []history.Move{
+		{At: time.Date(2026, 12, 21, 19, 12, 0, 0, time.Local).UTC(), GameID: 1, Game: "Tecmo Super Bowl", Direction: history.DirectionDownload},
+		{At: time.Date(2026, 12, 20, 23, 56, 0, 0, time.Local), GameID: 2, Game: "Pokemon", Direction: history.DirectionMigrate},
+		{At: time.Date(2025, 11, 2, 10, 0, 0, 0, time.Local), GameID: 1, Game: "Tecmo Super Bowl", Direction: history.DirectionUpload},
+	}
+}
+
+func TestHistoryItemsGroupsByDay(t *testing.T) {
+	items := historyItems(someMoves(), time.Date(2026, 12, 21, 19, 20, 0, 0, time.Local))
+	want := []string{
+		"Today", "\U000F0B7D Tecmo Super Bowl",
+		"Yesterday", "\U000F063F Pokemon",
+		"Nov 2, 2025", "\U000F0B7E Tecmo Super Bowl",
+	}
+	if got := itemTexts(items); !slices.Equal(got, want) {
+		t.Fatalf("items = %q, want %q", got, want)
+	}
+	for i, item := range items {
+		if header := i%2 == 0; item.Header != header || item.NotMultiSelectable != header {
+			t.Errorf("item %d header = %v", i, item.Header)
+		}
+	}
+}
+
+func TestHistoryItemsDateOmitsThisYear(t *testing.T) {
+	moves := []history.Move{
+		{At: time.Date(2026, 3, 4, 8, 5, 0, 0, time.Local), Game: "A", Direction: history.DirectionUpload},
+		{At: time.Date(2026, 3, 4, 7, 0, 0, 0, time.Local), Game: "B", Direction: history.DirectionUpload},
+	}
+	items := historyItems(moves, time.Date(2026, 12, 21, 19, 20, 0, 0, time.Local))
+	want := []string{"Mar 4", "\U000F0B7E A", "\U000F0B7E B"}
+	if got := itemTexts(items); !slices.Equal(got, want) {
+		t.Fatalf("items = %q, want %q", got, want)
+	}
+}
+
+func TestHistoryItemsRowShowsIconNameAndTime(t *testing.T) {
+	row := historyItems(someMoves(), time.Date(2026, 12, 21, 19, 20, 0, 0, time.Local))[1]
+	if !strings.HasPrefix(row.Text, "\U000F0B7D") || !strings.HasSuffix(row.Text, "Tecmo Super Bowl") {
+		t.Errorf("text = %q", row.Text)
+	}
+	if row.Value != "19:12" {
+		t.Errorf("value = %q", row.Value)
+	}
+}
+
+func TestHistoryShowsNewestHundred(t *testing.T) {
 	s := syncScreens(t, "dev-1")
-	lists := stubHistory(t, runs, history.Run{ID: "r2"}, pickRow(1))
-	out, err := s.syncHistoryList(Outcome{Kind: OutcomeOpenHistory})
-	if err != nil {
+	st := stubMoves(t, someMoves(), cancelList)
+	if _, err := s.syncHistoryList(Outcome{Kind: OutcomeOpenHistory}); err != nil {
 		t.Fatal(err)
 	}
-	if got := outcomeOf(out); got.Kind != OutcomeOpenRun || got.RunID != "r2" {
-		t.Errorf("outcome = %+v", got)
+	if !slices.Equal(st.limits, []int{100}) {
+		t.Errorf("limits = %v", st.limits)
 	}
-	want := []string{
-		"5 minutes ago · App · Uploaded 2, Conflicts 1, Up to date 4",
-		"3 hours ago · CLI · Downloaded 1",
-		"2 days ago · Launch · Skipped 3, Failed 1",
+}
+
+func TestHistoryEmptyShowsMessage(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	st := stubMoves(t, nil, cancelList)
+	out, err := s.syncHistoryList(Outcome{Kind: OutcomeOpenHistory})
+	if err != nil || outcomeOf(out).Kind != OutcomeBack {
+		t.Fatalf("outcome = %+v err = %v", out, err)
 	}
-	if got := itemTexts((*lists)[0].Items); !slices.Equal(got, want) {
-		t.Errorf("rows = %q, want %q", got, want)
+	if !slices.Equal(st.messages, []string{"No sync history yet."}) || len(st.lists) != 0 {
+		t.Errorf("messages = %v lists = %d", st.messages, len(st.lists))
 	}
-	if got := footerPairs((*lists)[0].FooterHelpItems); !slices.Equal(got, []string{"B Back", "A Select"}) {
+}
+
+func TestHistoryBackReturns(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	st := stubMoves(t, someMoves(), cancelList)
+	out, err := s.syncHistoryList(Outcome{Kind: OutcomeOpenHistory})
+	if err != nil || outcomeOf(out).Kind != OutcomeBack {
+		t.Fatalf("outcome = %+v err = %v", out, err)
+	}
+	if got := footerPairs(st.lists[0].FooterHelpItems); !slices.Equal(got, []string{"B Back"}) {
 		t.Errorf("footer = %v", got)
 	}
+}
 
-	lists = stubHistory(t, nil, history.Run{}, func(gaba.ListOptions) (*gaba.ListResult, error) { return nil, gaba.ErrCancelled })
-	out, err = s.syncHistoryList(Outcome{Kind: OutcomeOpenHistory})
+func TestHistoryRowsAreReadOnly(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	calls := 0
+	st := stubMoves(t, someMoves(), func(o gaba.ListOptions) (*gaba.ListResult, error) {
+		calls++
+		if calls > 1 {
+			return nil, gaba.ErrCancelled
+		}
+		return &gaba.ListResult{Items: o.Items, Selected: []int{3}, VisiblePosition: 3, Action: gaba.ListActionSelected}, nil
+	})
+	out, err := s.syncHistoryList(Outcome{Kind: OutcomeOpenHistory})
 	if err != nil || outcomeOf(out).Kind != OutcomeBack {
-		t.Fatalf("empty outcome = %+v err = %v", out, err)
+		t.Fatalf("outcome = %+v err = %v", out, err)
 	}
-	if len(*lists) != 1 || len((*lists)[0].Items) != 0 || (*lists)[0].EmptyMessage != "No syncs yet." {
-		t.Errorf("empty list = %+v", *lists)
+	if len(st.lists) != 2 || st.lists[1].SelectedIndex != 3 || len(st.limits) != 1 {
+		t.Errorf("lists = %d limits = %v", len(st.lists), st.limits)
 	}
 }
 
@@ -119,7 +209,7 @@ func TestRunGroups(t *testing.T) {
 		down,
 	}}
 	s := syncScreens(t, "dev-1")
-	lists := stubHistory(t, nil, run, pickRow(1))
+	lists := stubHistory(t, run, pickRow(1))
 	out, err := s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r9"})
 	if err != nil {
 		t.Fatal(err)
@@ -214,7 +304,7 @@ func TestRunTitleCounts(t *testing.T) {
 		t.Errorf("skip counts = %q", got)
 	}
 	s := syncScreens(t, "dev-1")
-	lists := stubHistory(t, nil, history.Run{ID: "r1", Lines: lines}, pickRow(1))
+	lists := stubHistory(t, history.Run{ID: "r1", Lines: lines}, pickRow(1))
 	if _, err := s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +331,7 @@ func TestRunNoRowsShowsMessage(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	run := history.Run{ID: "r1", Lines: []engine.Line{upToDateLine(1), upToDateLine(2)}}
 	messages := stubRunFollowUps(t, nil)
-	lists := stubHistory(t, nil, run, func(gaba.ListOptions) (*gaba.ListResult, error) {
+	lists := stubHistory(t, run, func(gaba.ListOptions) (*gaba.ListResult, error) {
 		t.Error("list shown for a run with no rows")
 		return nil, gaba.ErrCancelled
 	})
@@ -254,7 +344,7 @@ func TestRunNoRowsShowsMessage(t *testing.T) {
 	}
 
 	run.Stopped = true
-	stubHistory(t, nil, run, func(gaba.ListOptions) (*gaba.ListResult, error) { return nil, gaba.ErrCancelled })
+	stubHistory(t, run, func(gaba.ListOptions) (*gaba.ListResult, error) { return nil, gaba.ErrCancelled })
 	messages = stubRunFollowUps(t, nil)
 	if _, err := s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1"}); err != nil {
 		t.Fatal(err)
@@ -274,7 +364,7 @@ func TestRunBackFromSyncRunsFollowUps(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	run := history.Run{ID: "r1", Lines: []engine.Line{pushLine(1), channelChoiceLine(4)}}
 	stubRunFollowUps(t, nil)
-	stubHistory(t, nil, run, func(gaba.ListOptions) (*gaba.ListResult, error) { return nil, gaba.ErrCancelled })
+	stubHistory(t, run, func(gaba.ListOptions) (*gaba.ListResult, error) { return nil, gaba.ErrCancelled })
 	out, err := s.syncRun(Outcome{Kind: OutcomeOpenRun, RunID: "r1", FromSync: true})
 	if got := outcomeOf(out); err != nil || got.Kind != OutcomePickChannel || !slices.Equal(got.GameIDs, []int{4}) {
 		t.Errorf("from sync outcome = %+v err = %v", got, err)
@@ -345,10 +435,6 @@ func TestHistoryRoutes(t *testing.T) {
 	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck)
 	step(t, tbl, stack, ScreenLegacyCheck, OutcomeSkipped, ScreenSyncMenu)
 	step(t, tbl, stack, ScreenSyncMenu, OutcomeOpenHistory, ScreenSyncHistory)
-	step(t, tbl, stack, ScreenSyncHistory, OutcomeOpenRun, ScreenSyncRun)
-	step(t, tbl, stack, ScreenSyncRun, OutcomeOpenLine, ScreenSyncLine)
-	step(t, tbl, stack, ScreenSyncLine, OutcomeBack, ScreenSyncRun)
-	step(t, tbl, stack, ScreenSyncRun, OutcomeBack, ScreenSyncHistory)
 	step(t, tbl, stack, ScreenSyncHistory, OutcomeBack, ScreenSyncMenu)
 
 	for _, from := range []Screen{ScreenSyncNow} {
@@ -397,21 +483,6 @@ func TestReasonSentencesExplainCause(t *testing.T) {
 	failed := engine.Line{Game: "Mario", Action: savesync.ActionPush, Reason: savesync.ReasonPushLocalChanged, Outcome: engine.OutcomeFailed, Error: "disk full"}
 	if got := lineSections(failed)[0].Description; strings.Contains(got, "uploaded") {
 		t.Errorf("failed push says %q", got)
-	}
-}
-
-func TestStoppedRunsMarked(t *testing.T) {
-	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
-	started := now.Add(-5 * time.Minute)
-	counts := map[grout.SyncGroup]int{grout.SyncGroupUploaded: 1}
-	if got := historyRow(grout.SyncRunSummary{Source: history.SourceUI, Started: started, Stopped: true, Counts: counts}, now); got != "5 minutes ago · App · Uploaded 1 · Stopped" {
-		t.Errorf("row = %q", got)
-	}
-	if got := historyRow(grout.SyncRunSummary{Source: history.SourceUI, Started: started, Stopped: true}, now); got != "5 minutes ago · App · Stopped" {
-		t.Errorf("bare row = %q", got)
-	}
-	if got := historyRow(grout.SyncRunSummary{Source: history.SourceUI, Started: started, Counts: counts}, now); got != "5 minutes ago · App · Uploaded 1" {
-		t.Errorf("finished row = %q", got)
 	}
 }
 

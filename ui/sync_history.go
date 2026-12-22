@@ -16,7 +16,15 @@ import (
 	"github.com/rommapp/grout/core/savesync/history"
 )
 
-var syncHistory = (*grout.Grout).SyncHistory
+var syncMoves = (*grout.Grout).SyncMoves
+
+const (
+	historyLimit = 100
+
+	iconMoveUpload   = "\U000F0B7E"
+	iconMoveDownload = "\U000F0B7D"
+	iconMoveMigrate  = "\U000F063F"
+)
 
 var syncHistoryRun = (*grout.Grout).SyncHistoryRun
 
@@ -60,28 +68,6 @@ func reasonSentence(r savesync.Reason) string {
 	return localize("sync_reason_"+strings.ReplaceAll(string(r), "-", "_"), string(r))
 }
 
-func sourceLabel(s history.Source) string {
-	switch s {
-	case history.SourceUI:
-		return localize("sync_source_app", "App")
-	case history.SourceCLI:
-		return localize("sync_source_cli", "CLI")
-	case history.SourceLaunch:
-		return localize("sync_source_launch", "Launch")
-	}
-	return string(s)
-}
-
-func historyCounts(counts map[grout.SyncGroup]int) string {
-	var parts []string
-	for _, g := range grout.SyncGroups() {
-		if n := counts[g]; n > 0 {
-			parts = append(parts, localizeWith("sync_history_count", "{{.Group}} {{.Count}}", map[string]any{"Group": syncGroupLabel(g), "Count": n}))
-		}
-	}
-	return strings.Join(parts, ", ")
-}
-
 func markStopped(row string, stopped bool) string {
 	if !stopped {
 		return row
@@ -89,50 +75,74 @@ func markStopped(row string, stopped bool) string {
 	return localizeWith("sync_history_stopped", "{{.Row}} · Stopped", map[string]any{"Row": row})
 }
 
-func historyRow(r grout.SyncRunSummary, now time.Time) string {
-	data := map[string]any{"Time": relativeTime(now, r.Started), "Source": sourceLabel(r.Source)}
-	counts := historyCounts(r.Counts)
-	if counts == "" {
-		return markStopped(localizeWith("sync_history_row_bare", "{{.Time}} · {{.Source}}", data), r.Stopped)
+func moveIcon(d history.Direction) string {
+	switch d {
+	case history.DirectionUpload:
+		return iconMoveUpload
+	case history.DirectionDownload:
+		return iconMoveDownload
+	case history.DirectionMigrate:
+		return iconMoveMigrate
 	}
-	data["Counts"] = counts
-	return markStopped(localizeWith("sync_history_row", "{{.Time}} · {{.Source}} · {{.Counts}}", data), r.Stopped)
+	return ""
+}
+
+func historyDay(t, now time.Time) string {
+	day := t.Format(time.DateOnly)
+	switch {
+	case day == now.Format(time.DateOnly):
+		return localize("sync_history_today", "Today")
+	case day == now.AddDate(0, 0, -1).Format(time.DateOnly):
+		return localize("sync_history_yesterday", "Yesterday")
+	case t.Year() == now.Year():
+		return t.Format("Jan 2")
+	}
+	return t.Format("Jan 2, 2006")
+}
+
+func historyItems(moves []history.Move, now time.Time) []gaba.MenuItem {
+	var items []gaba.MenuItem
+	var day string
+	for _, m := range moves {
+		at := m.At.In(now.Location())
+		if d := historyDay(at, now); d != day {
+			day = d
+			items = append(items, gaba.MenuItem{Text: d, Header: true, NotMultiSelectable: true})
+		}
+		items = append(items, gaba.MenuItem{Text: moveIcon(m.Direction) + " " + m.Game, Value: at.Format("15:04")})
+	}
+	return items
 }
 
 func (s *screens) syncHistoryList(any) (any, error) {
-	runs, err := syncHistory(s.g, s.ctx)
+	moves, err := syncMoves(s.g, s.ctx, historyLimit)
 	if s.stopped() {
 		return nil, s.ctx.Err()
 	}
 	if err != nil {
 		return s.syncFailed(err, "unable to read the sync history"), nil
 	}
-	now := clock()
-	items := make([]gaba.MenuItem, len(runs))
-	for i, r := range runs {
-		items[i] = gaba.MenuItem{Text: historyRow(r, now), Metadata: r.ID}
+	if len(moves) == 0 {
+		showSyncMessage(localize("sync_history_empty", "No sync history yet."))
+		return Outcome{Kind: OutcomeBack}, nil
 	}
-	options := gaba.DefaultListOptions(localize("sync_history_title", "Sync History"), items)
+	options := gaba.DefaultListOptions(localize("sync_history_title", "Sync History"), historyItems(moves, clock()))
 	options.UseSmallTitle = true
-	options.EmptyMessage = localize("sync_history_none", "No syncs yet.")
-	options.FooterHelpItems = []gaba.FooterHelpItem{footerBack(), footerSelect()}
+	options.FooterHelpItems = []gaba.FooterHelpItem{footerBack()}
 	options.StatusBar = s.statusBar()
-	if c := s.historyCursor; c.cursor.index < len(items) && items[c.cursor.index].Metadata == c.key {
-		c.cursor.apply(&options)
+	for {
+		sel, err := showList(options)
+		if errors.Is(err, gaba.ErrCancelled) {
+			return Outcome{Kind: OutcomeBack}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if sel.Action != gaba.ListActionSelected {
+			return Outcome{Kind: OutcomeBack}, nil
+		}
+		cursorOf(sel).apply(&options)
 	}
-	sel, err := showList(options)
-	if errors.Is(err, gaba.ErrCancelled) {
-		return Outcome{Kind: OutcomeBack}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if sel.Action != gaba.ListActionSelected || len(sel.Selected) == 0 {
-		return Outcome{Kind: OutcomeBack}, nil
-	}
-	id, _ := sel.Items[sel.Selected[0]].Metadata.(string)
-	s.historyCursor = keyedCursor{key: id, cursor: cursorOf(sel)}
-	return Outcome{Kind: OutcomeOpenRun, RunID: id}, nil
 }
 
 func lineTitle(l engine.Line) string {
