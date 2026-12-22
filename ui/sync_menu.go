@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"slices"
 
 	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 	"github.com/rommapp/grout/core/config"
@@ -10,6 +11,22 @@ import (
 type syncMenuEntry struct {
 	label   string
 	outcome OutcomeKind
+}
+
+type menuCursor struct {
+	outcome  OutcomeKind
+	position int
+}
+
+func (c menuCursor) in(entries []syncMenuEntry) listCursor {
+	if c.outcome == "" {
+		return listCursor{}
+	}
+	index := slices.IndexFunc(entries, func(e syncMenuEntry) bool { return e.outcome == c.outcome })
+	if index < 0 {
+		index = slices.IndexFunc(entries, func(e syncMenuEntry) bool { return e.outcome == OutcomeSyncNow })
+	}
+	return listCursor{index: index, position: c.position}
 }
 
 func (s *screens) syncMenuEntries() []syncMenuEntry {
@@ -41,7 +58,7 @@ func (s *screens) syncMenu(any) (any, error) {
 	options.UseSmallTitle = true
 	options.FooterHelpItems = []gaba.FooterHelpItem{footerBack(), footerSelect()}
 	options.StatusBar = s.statusBar()
-	s.syncMenuCursor.apply(&options)
+	s.syncMenuCursor.in(entries).apply(&options)
 
 	sel, err := showList(options)
 	if errors.Is(err, gaba.ErrCancelled) {
@@ -53,8 +70,8 @@ func (s *screens) syncMenu(any) (any, error) {
 	if sel.Action != gaba.ListActionSelected || len(sel.Selected) == 0 {
 		return Outcome{Kind: OutcomeBack}, nil
 	}
-	s.syncMenuCursor = cursorOf(sel)
 	if e, ok := sel.Items[sel.Selected[0]].Metadata.(syncMenuEntry); ok {
+		s.syncMenuCursor = menuCursor{outcome: e.outcome, position: sel.VisiblePosition}
 		return Outcome{Kind: e.outcome}, nil
 	}
 	return Outcome{Kind: OutcomeBack}, nil

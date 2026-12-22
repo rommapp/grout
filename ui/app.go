@@ -24,7 +24,7 @@ type screens struct {
 	covers                    coverFetch
 	platformsCursor           listCursor
 	settingsCursor            listCursor
-	syncMenuCursor            listCursor
+	syncMenuCursor            menuCursor
 	historyCursor             keyedCursor
 	runCursor                 keyedCursor
 	timeline                  *timelineView
