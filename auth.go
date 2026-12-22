@@ -74,12 +74,16 @@ func hostClient(cfg *config.Config, h config.Host) *romm.Client {
 
 func (g *Grout) updateHost(change func(h *config.Host)) error {
 	return g.update(func(c *config.Config) error {
-		if len(c.Hosts) == 0 || c.Hosts[0].RootURI == "" {
-			return newError(CodeNotConfigured, errNoHost)
-		}
-		change(&c.Hosts[0])
-		return nil
+		return changeHost(c, change)
 	})
+}
+
+func changeHost(c *config.Config, change func(h *config.Host)) error {
+	if _, err := requireHost(c); err != nil {
+		return err
+	}
+	change(&c.Hosts[0])
+	return nil
 }
 
 func (g *Grout) updateHostAt(url string, change func(h *config.Host)) error {
@@ -400,10 +404,9 @@ func (g *Grout) Logout() error {
 	}
 	defer end()
 	err = g.update(func(c *config.Config) error {
-		if len(c.Hosts) == 0 || c.Hosts[0].RootURI == "" {
-			return newError(CodeNotConfigured, errNoHost)
+		if err := changeHost(c, clearSignIn); err != nil {
+			return err
 		}
-		clearSignIn(&c.Hosts[0])
 		c.LegacyPromptDismissed = nil
 		return nil
 	})
