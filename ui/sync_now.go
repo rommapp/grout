@@ -80,10 +80,6 @@ func (s *screens) migrateSaves(any) (any, error) {
 }
 
 func (s *screens) runSyncScreen(opts grout.SyncOptions, message string) (any, error) {
-	return s.runSyncThen(opts, message, false)
-}
-
-func (s *screens) runSyncThen(opts grout.SyncOptions, message string, openEmpty bool) (any, error) {
 	s.pauseBackgroundRefresh()
 	progress := uatomic.NewFloat64(0)
 	res := untilStopped(message, localize("save_sync_stopping", "Stopping..."),
@@ -101,11 +97,7 @@ func (s *screens) runSyncThen(opts grout.SyncOptions, message string, openEmpty 
 	if opts.Migrate {
 		s.forgetLegacy(opts.GameID)
 	}
-	if res.value.RunID != "" && (openEmpty || len(runItems(res.value.Lines)) > 0) {
-		return Outcome{Kind: OutcomeOpenRun, RunID: res.value.RunID, FromSync: true}, nil
-	}
-	showSyncMessage(noRunMessage(res.value))
-	return s.afterSync(res.value.Lines), nil
+	return s.showSyncResults(res.value.Lines, res.value.Stopped)
 }
 
 func (s *screens) forgetLegacy(gameID int) {

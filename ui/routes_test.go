@@ -98,16 +98,10 @@ func TestRoutes(t *testing.T) {
 		{ScreenSyncMenu, OutcomeMigrate, ScreenMigrateSaves},
 		{ScreenMigrateSaves, OutcomeBack, ScreenSyncMenu},
 		{ScreenMigrateSaves, OutcomeSignedOut, ScreenSplash},
-		{ScreenMigrateSaves, OutcomeResolve, ScreenResolveConflicts},
-		{ScreenMigrateSaves, OutcomePickChannel, ScreenChannelPicker},
 		{ScreenSyncMenu, OutcomeSyncNow, ScreenSyncNow},
 		{ScreenSyncMenu, OutcomeBack, exit},
 		{ScreenSyncNow, OutcomeBack, ScreenSyncMenu},
 		{ScreenSyncNow, OutcomeSignedOut, ScreenSplash},
-		{ScreenSyncNow, OutcomeResolve, ScreenResolveConflicts},
-		{ScreenSyncNow, OutcomePickChannel, ScreenChannelPicker},
-		{ScreenSyncNow, OutcomeOpenRun, ScreenSyncRun},
-		{ScreenMigrateSaves, OutcomeOpenRun, ScreenSyncRun},
 		{ScreenSyncRun, OutcomeResolve, ScreenResolveConflicts},
 		{ScreenSyncRun, OutcomePickChannel, ScreenChannelPicker},
 		{ScreenSyncLine, OutcomeOpenRun, ScreenSyncRun},
@@ -125,22 +119,6 @@ func TestRoutes(t *testing.T) {
 		if got != r.next {
 			t.Errorf("%d + %s = %d, want %d", r.from, r.kind, got, r.next)
 		}
-	}
-}
-
-func TestSyncFollowUpsReturnToSyncMenu(t *testing.T) {
-	for _, c := range []struct {
-		kind OutcomeKind
-		to   Screen
-	}{{OutcomeResolve, ScreenResolveConflicts}, {OutcomePickChannel, ScreenChannelPicker}} {
-		tbl, stack := newTable(), router.NewStack()
-		step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
-		step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck)
-		step(t, tbl, stack, ScreenLegacyCheck, OutcomeSkipped, ScreenSyncMenu)
-		step(t, tbl, stack, ScreenSyncMenu, OutcomeSyncNow, ScreenSyncNow)
-		step(t, tbl, stack, ScreenSyncNow, c.kind, c.to)
-		step(t, tbl, stack, c.to, OutcomeBack, ScreenSyncMenu)
-		step(t, tbl, stack, ScreenSyncMenu, OutcomeBack, ScreenPlatforms)
 	}
 }
 
@@ -591,38 +569,6 @@ func TestRemovedSignInScreensAreGone(t *testing.T) {
 	}
 }
 
-func walkToSyncRun(t *testing.T, tbl *table, stack *router.Stack) {
-	t.Helper()
-	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
-	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck)
-	step(t, tbl, stack, ScreenLegacyCheck, OutcomeSkipped, ScreenSyncMenu)
-	step(t, tbl, stack, ScreenSyncMenu, OutcomeSyncNow, ScreenSyncNow)
-	next, _ := tbl.transition(ScreenSyncNow, Outcome{Kind: OutcomeOpenRun, RunID: "r", FromSync: true}, stack)
-	if next != ScreenSyncRun {
-		t.Fatalf("sync now + open_run = %d", next)
-	}
-}
-
-func TestSyncRunFollowUpReplacesList(t *testing.T) {
-	for _, c := range []struct {
-		kind OutcomeKind
-		to   Screen
-	}{{OutcomeResolve, ScreenResolveConflicts}, {OutcomePickChannel, ScreenChannelPicker}} {
-		tbl, stack := newTable(), router.NewStack()
-		walkToSyncRun(t, tbl, stack)
-		step(t, tbl, stack, ScreenSyncRun, c.kind, c.to)
-		step(t, tbl, stack, c.to, OutcomeBack, ScreenSyncMenu)
-	}
-}
-
-func TestLineMigrateReplacesRun(t *testing.T) {
-	tbl, stack := newTable(), router.NewStack()
-	walkToSyncRun(t, tbl, stack)
-	step(t, tbl, stack, ScreenSyncRun, OutcomeOpenLine, ScreenSyncLine)
-	step(t, tbl, stack, ScreenSyncLine, OutcomeOpenRun, ScreenSyncRun)
-	step(t, tbl, stack, ScreenSyncRun, OutcomeBack, ScreenSyncMenu)
-}
-
 func TestLineMigrateFromGameOptions(t *testing.T) {
 	tbl, stack := newTable(), router.NewStack()
 	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
@@ -634,16 +580,6 @@ func TestLineMigrateFromGameOptions(t *testing.T) {
 	step(t, tbl, stack, ScreenSyncRun, OutcomeBack, ScreenGameOptions)
 }
 
-func TestLineBackKeepsFromSync(t *testing.T) {
-	tbl, stack := newTable(), router.NewStack()
-	walkToSyncRun(t, tbl, stack)
-	step(t, tbl, stack, ScreenSyncRun, OutcomeOpenLine, ScreenSyncLine)
-	in := stepIn(t, tbl, stack, ScreenSyncLine, OutcomeBack, ScreenSyncRun)
-	if !in.FromSync || in.RunID != "r" {
-		t.Fatalf("input = %+v", in)
-	}
-}
-
 func walkToEntryMigrate(t *testing.T, tbl *table, stack *router.Stack) {
 	t.Helper()
 	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
@@ -651,56 +587,9 @@ func walkToEntryMigrate(t *testing.T, tbl *table, stack *router.Stack) {
 	step(t, tbl, stack, ScreenLegacyCheck, OutcomeMigrate, ScreenMigrateSaves)
 }
 
-func TestEntryMigrateRunBackReachesSyncMenu(t *testing.T) {
-	tbl, stack := newTable(), router.NewStack()
-	walkToEntryMigrate(t, tbl, stack)
-	next, _ := tbl.transition(ScreenMigrateSaves, Outcome{Kind: OutcomeOpenRun, RunID: "r", FromSync: true}, stack)
-	if next != ScreenSyncRun {
-		t.Fatalf("migrate saves + open_run = %d", next)
-	}
-	step(t, tbl, stack, ScreenSyncRun, OutcomeBack, ScreenSyncMenu)
-	step(t, tbl, stack, ScreenSyncMenu, OutcomeBack, ScreenPlatforms)
-}
-
-func TestEntryMigrateFollowUpsReachSyncMenu(t *testing.T) {
-	for _, c := range []struct {
-		kind OutcomeKind
-		to   Screen
-	}{{OutcomeResolve, ScreenResolveConflicts}, {OutcomePickChannel, ScreenChannelPicker}} {
-		tbl, stack := newTable(), router.NewStack()
-		walkToEntryMigrate(t, tbl, stack)
-		step(t, tbl, stack, ScreenMigrateSaves, c.kind, c.to)
-		step(t, tbl, stack, c.to, OutcomeBack, ScreenSyncMenu)
-		step(t, tbl, stack, ScreenSyncMenu, OutcomeBack, ScreenPlatforms)
-
-		tbl, stack = newTable(), router.NewStack()
-		walkToEntryMigrate(t, tbl, stack)
-		step(t, tbl, stack, ScreenMigrateSaves, OutcomeOpenRun, ScreenSyncRun)
-		step(t, tbl, stack, ScreenSyncRun, c.kind, c.to)
-		step(t, tbl, stack, c.to, OutcomeBack, ScreenSyncMenu)
-		step(t, tbl, stack, ScreenSyncMenu, OutcomeBack, ScreenPlatforms)
-	}
-}
-
-func TestEntryMigrateNoRowsBackReachesSyncMenu(t *testing.T) {
+func TestEntryMigrateBackReachesSyncMenu(t *testing.T) {
 	tbl, stack := newTable(), router.NewStack()
 	walkToEntryMigrate(t, tbl, stack)
 	step(t, tbl, stack, ScreenMigrateSaves, OutcomeBack, ScreenSyncMenu)
 	step(t, tbl, stack, ScreenSyncMenu, OutcomeBack, ScreenPlatforms)
-}
-
-func TestLineFollowUpDoesNotReturnToLine(t *testing.T) {
-	for _, c := range []struct {
-		kind OutcomeKind
-		to   Screen
-	}{{OutcomeResolve, ScreenResolveConflicts}, {OutcomePickChannel, ScreenChannelPicker}} {
-		tbl, stack := newTable(), router.NewStack()
-		walkToSyncRun(t, tbl, stack)
-		step(t, tbl, stack, ScreenSyncRun, OutcomeOpenLine, ScreenSyncLine)
-		step(t, tbl, stack, ScreenSyncLine, c.kind, c.to)
-		next, _ := tbl.transition(c.to, Outcome{Kind: OutcomeBack}, stack)
-		if next == ScreenSyncLine {
-			t.Errorf("%s back returned to the stale line", c.kind)
-		}
-	}
 }

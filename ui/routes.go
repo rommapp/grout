@@ -23,11 +23,8 @@ func routes() map[Screen]map[OutcomeKind]route {
 	mapping := route{next: ScreenMapping, clear: true}
 	refreshing := route{next: ScreenRefreshing, clear: true}
 	syncRun := map[OutcomeKind]route{
-		OutcomeBack:        to(ScreenSyncMenu),
-		OutcomeOpenRun:     to(ScreenSyncRun),
-		OutcomeResolve:     to(ScreenResolveConflicts),
-		OutcomePickChannel: to(ScreenChannelPicker),
-		OutcomeSignedOut:   splash,
+		OutcomeBack:      to(ScreenSyncMenu),
+		OutcomeSignedOut: splash,
 	}
 	return map[Screen]map[OutcomeKind]route{
 		ScreenSplash: {

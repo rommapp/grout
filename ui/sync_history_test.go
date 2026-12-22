@@ -437,23 +437,6 @@ func TestHistoryRoutes(t *testing.T) {
 	step(t, tbl, stack, ScreenSyncMenu, OutcomeOpenHistory, ScreenSyncHistory)
 	step(t, tbl, stack, ScreenSyncHistory, OutcomeBack, ScreenSyncMenu)
 
-	for _, from := range []Screen{ScreenSyncNow} {
-		tbl, stack := newTable(), router.NewStack()
-		step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
-		step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck)
-		step(t, tbl, stack, ScreenLegacyCheck, OutcomeSkipped, ScreenSyncMenu)
-		step(t, tbl, stack, ScreenSyncMenu, OutcomeSyncNow, ScreenSyncNow)
-		if from != ScreenSyncNow {
-			kind := OutcomeResolve
-			if from == ScreenChannelPicker {
-				kind = OutcomePickChannel
-			}
-			step(t, tbl, stack, ScreenSyncNow, kind, from)
-		}
-		step(t, tbl, stack, from, OutcomeOpenRun, ScreenSyncRun)
-		step(t, tbl, stack, ScreenSyncRun, OutcomeBack, ScreenSyncMenu)
-	}
-
 	for _, from := range []Screen{ScreenSyncHistory, ScreenSyncRun} {
 		if next, _ := newTable().transition(from, Outcome{Kind: OutcomeSignedOut}, router.NewStack()); next != ScreenSplash {
 			t.Errorf("%d signed out = %d", from, next)
@@ -540,7 +523,7 @@ func TestLineOffersMigrateOnlyForLegacy(t *testing.T) {
 	}
 }
 
-func TestLineMigrateOpensRun(t *testing.T) {
+func TestLineMigrateShowsResults(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	s.legacy = legacy(3, 5)
 	stubLine(t, true)
@@ -548,10 +531,11 @@ func TestLineMigrateOpensRun(t *testing.T) {
 	st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{RunID: "r2", Lines: []engine.Line{{GameID: 3, Action: savesync.ActionDownload, Reason: savesync.ReasonDownloadFirstSync, Outcome: engine.OutcomeDone, MigratedFrom: &from}}}, nil
 	}, false, nil)
+	results := stubResults(t, resultsFakes{})
 	l := legacyLine(3)
 	out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})
-	if got := outcomeOf(out); err != nil || got.Kind != OutcomeOpenRun || got.RunID != "r2" || !got.FromSync {
-		t.Fatalf("outcome = %+v err = %v", out, err)
+	if got := outcomeOf(out); err != nil || got.Kind != OutcomeBack || len(results.drawn) != 1 {
+		t.Fatalf("outcome = %+v err = %v drawn = %d", out, err, len(results.drawn))
 	}
 	if len(st.options) != 1 {
 		t.Fatalf("options = %+v", st.options)
@@ -597,7 +581,7 @@ func TestLineMigrateFailureReturnsBack(t *testing.T) {
 	}
 }
 
-func TestLineMigrateWithoutRowsOpensRun(t *testing.T) {
+func TestLineMigrateWithoutRowsShowsResults(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	s.legacy = legacy(3, 5)
 	stubLine(t, true)
@@ -605,10 +589,11 @@ func TestLineMigrateWithoutRowsOpensRun(t *testing.T) {
 	st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{RunID: "r2", Lines: []engine.Line{{GameID: 3, Action: savesync.ActionNothing, Reason: savesync.ReasonNothingUpToDate, Outcome: engine.OutcomeDone, MigratedFrom: &from}}}, nil
 	}, false, []grout.PendingConflict{{}})
+	results := stubResults(t, resultsFakes{})
 	l := legacyLine(3)
 	out, err := s.syncLine(Outcome{Kind: OutcomeOpenLine, Line: &l})
-	if got := outcomeOf(out); err != nil || got.Kind != OutcomeOpenRun || got.RunID != "r2" || !got.FromSync {
-		t.Fatalf("outcome = %+v err = %v", out, err)
+	if got := outcomeOf(out); err != nil || got.Kind != OutcomeBack || len(results.drawn) != 1 {
+		t.Fatalf("outcome = %+v err = %v drawn = %d", out, err, len(results.drawn))
 	}
 	if len(st.messages) != 0 {
 		t.Errorf("messages = %v", st.messages)

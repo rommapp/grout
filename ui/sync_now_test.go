@@ -197,6 +197,7 @@ func TestSyncNowStopClosesStop(t *testing.T) {
 		}
 		return partial, nil
 	}, true, nil)
+	results := stubResults(t, resultsFakes{})
 	out, err := s.syncNow(Outcome{})
 	if err != nil {
 		t.Fatal(err)
@@ -217,75 +218,64 @@ func TestSyncNowStopClosesStop(t *testing.T) {
 	if st.waitOpts[1].CancelButton != icons.VirtualButtonUnassigned {
 		t.Errorf("stopping wait can be cancelled")
 	}
-	if want := []string{"1 uploaded · Stopped"}; !slices.Equal(st.messages, want) {
-		t.Errorf("messages = %v", st.messages)
+	if len(st.messages) != 0 || len(results.drawn) != 1 {
+		t.Errorf("messages = %v drawn = %d", st.messages, len(results.drawn))
 	}
 }
 
-func TestSyncNowNextStep(t *testing.T) {
-	conflict := []grout.PendingConflict{{GameID: 9, Game: "Zelda"}}
+func TestSyncNowShowsResultsThenReturnsToMenu(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	sync := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
+		return engine.Report{RunID: "r1", Lines: []engine.Line{pushLine(1), upToDateLine(2)}}, nil
+	}, false, nil)
+	st := stubResults(t, resultsFakes{})
+	out, err := s.syncNow(Outcome{})
+	if err != nil || outcomeOf(out).Kind != OutcomeBack {
+		t.Fatalf("outcome = %+v err = %v", out, err)
+	}
+	if !slices.Equal(st.titles, []string{"Sync Results"}) {
+		t.Fatalf("titles %v", st.titles)
+	}
+	o := st.settings[0]
+	if o.InitialSelectedIndex != 1 || !o.UseSmallTitle || o.FooterFor == nil || o.ListPickerButton != icons.VirtualButtonA || !o.StatusBar.Enabled {
+		t.Errorf("settings %+v", o)
+	}
+	if got := footerPairs(o.FooterHelpItems); !slices.Equal(got, []string{"B Close"}) {
+		t.Errorf("footer %v", got)
+	}
+	if rowAt(st.drawn[0], 2) >= 0 || sectionOf(st.drawn[0], 1) != "Uploaded" {
+		t.Errorf("items %+v", st.drawn[0])
+	}
+	if len(sync.messages) != 0 {
+		t.Errorf("messages %v", sync.messages)
+	}
+}
+
+func TestSyncNowAllHiddenShowsUpToDateMessage(t *testing.T) {
+	noSave := engine.Line{GameID: 3, Action: savesync.ActionNothing, Reason: savesync.ReasonNothingNoSave, Outcome: engine.OutcomeDone}
 	cases := []struct {
-		name      string
-		report    engine.Report
-		conflicts []grout.PendingConflict
-		want      OutcomeKind
-		runID     string
-		fromSync  bool
-		gameIDs   []int
-		messages  []string
+		stopped bool
+		want    string
 	}{
-		{"pushed line", engine.Report{RunID: "r1", Lines: []engine.Line{pushLine(1)}}, nil, OutcomeOpenRun, "r1", true, nil, nil},
-		{"conflicts open the run", engine.Report{RunID: "r1", Lines: []engine.Line{conflictLine(9)}}, conflict, OutcomeOpenRun, "r1", true, nil, nil},
-		{"no run id", engine.Report{Lines: []engine.Line{pushLine(1)}}, nil, OutcomeBack, "", false, nil, []string{"1 uploaded"}},
-		{"no run id conflicts", engine.Report{Lines: []engine.Line{pushLine(1)}}, conflict, OutcomeResolve, "", false, nil, []string{"1 uploaded"}},
-		{"up to date only", engine.Report{RunID: "r1", Lines: []engine.Line{upToDateLine(1), upToDateLine(2)}}, nil, OutcomeBack, "", false, nil, []string{"Everything is up to date."}},
-		{"stopped with no rows", engine.Report{RunID: "r1", Stopped: true, Lines: []engine.Line{upToDateLine(1)}}, nil, OutcomeBack, "", false, nil, []string{"Stopped before every game was checked."}},
+		{false, "Everything is up to date."},
+		{true, "Stopped before every game was checked."},
 	}
 	for _, c := range cases {
 		s := syncScreens(t, "dev-1")
-		st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) { return c.report, nil }, false, c.conflicts)
+		sync := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
+			return engine.Report{RunID: "r1", Stopped: c.stopped, Lines: []engine.Line{upToDateLine(1), noSave}}, nil
+		}, false, nil)
+		st := stubResults(t, resultsFakes{})
 		out, err := s.syncNow(Outcome{})
-		if err != nil {
-			t.Fatalf("%s: %v", c.name, err)
+		if err != nil || outcomeOf(out).Kind != OutcomeBack {
+			t.Fatalf("outcome = %+v err = %v", out, err)
 		}
-		got := outcomeOf(out)
-		if got.Kind != c.want || got.RunID != c.runID || got.FromSync != c.fromSync || !slices.Equal(got.GameIDs, c.gameIDs) {
-			t.Errorf("%s: outcome = %+v, want %s run %q fromSync %v games %v", c.name, got, c.want, c.runID, c.fromSync, c.gameIDs)
+		if len(st.drawn) != 0 {
+			t.Errorf("stopped %v: drawn %d", c.stopped, len(st.drawn))
 		}
-		if !slices.Equal(st.messages, c.messages) {
-			t.Errorf("%s: messages = %v, want %v", c.name, st.messages, c.messages)
+		if !slices.Equal(sync.messages, []string{c.want}) {
+			t.Errorf("stopped %v: messages %v", c.stopped, sync.messages)
 		}
-	}
-}
-
-func TestSyncNowNoRowsStillResolves(t *testing.T) {
-	s := syncScreens(t, "dev-1")
-	st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
-		return engine.Report{RunID: "r1", Lines: []engine.Line{upToDateLine(1)}}, nil
-	}, false, []grout.PendingConflict{{GameID: 9, Game: "Zelda"}})
-	out, err := s.syncNow(Outcome{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if outcomeOf(out).Kind != OutcomeResolve {
-		t.Errorf("outcome = %+v", out)
-	}
-	if want := []string{"Everything is up to date."}; !slices.Equal(st.messages, want) {
-		t.Errorf("messages = %v", st.messages)
-	}
-}
-
-func TestSyncNowNoRowsPicksChannel(t *testing.T) {
-	s := syncScreens(t, "dev-1")
-	stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
-		return engine.Report{Lines: []engine.Line{channelChoiceLine(4)}}, nil
-	}, false, nil)
-	out, err := s.syncNow(Outcome{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := outcomeOf(out); got.Kind != OutcomePickChannel || !slices.Equal(got.GameIDs, []int{4}) {
-		t.Errorf("outcome = %+v", got)
 	}
 }
 

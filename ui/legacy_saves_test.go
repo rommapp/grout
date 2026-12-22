@@ -206,15 +206,19 @@ func TestSyncMenuMigrateRowOnlyWithLegacy(t *testing.T) {
 	}
 }
 
-func TestMigrateOpensRun(t *testing.T) {
+func TestMigrateOldSavesShowsResults(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	s.legacy = legacy(5)
 	st := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{RunID: "r1", Lines: []engine.Line{pushLine(1)}}, nil
 	}, false, nil)
+	results := stubResults(t, resultsFakes{})
 	out, err := s.migrateSaves(Outcome{})
-	if got := outcomeOf(out); err != nil || got.Kind != OutcomeOpenRun || got.RunID != "r1" || !got.FromSync {
+	if got := outcomeOf(out); err != nil || got.Kind != OutcomeBack {
 		t.Fatalf("outcome = %+v err = %v", out, err)
+	}
+	if !slices.Equal(results.titles, []string{"Sync Results"}) {
+		t.Errorf("titles %v", results.titles)
 	}
 	if len(st.options) != 1 {
 		t.Fatalf("options = %+v", st.options)
@@ -261,8 +265,7 @@ func TestMigrateRoutes(t *testing.T) {
 	step(t, tbl, stack, ScreenLegacyCheck, OutcomeMigrate, ScreenMigrateSaves)
 	step(t, tbl, stack, ScreenMigrateSaves, OutcomeBack, ScreenSyncMenu)
 	step(t, tbl, stack, ScreenSyncMenu, OutcomeMigrate, ScreenMigrateSaves)
-	step(t, tbl, stack, ScreenMigrateSaves, OutcomeResolve, ScreenResolveConflicts)
-	step(t, tbl, stack, ScreenResolveConflicts, OutcomeBack, ScreenSyncMenu)
+	step(t, tbl, stack, ScreenMigrateSaves, OutcomeBack, ScreenSyncMenu)
 	step(t, tbl, stack, ScreenSyncMenu, OutcomeBack, ScreenPlatforms)
 
 	tbl, stack = newTable(), router.NewStack()
@@ -270,7 +273,7 @@ func TestMigrateRoutes(t *testing.T) {
 	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenSync, ScreenLegacyCheck)
 	step(t, tbl, stack, ScreenLegacyCheck, OutcomeSignedOut, ScreenSplash)
 
-	for _, kind := range []OutcomeKind{OutcomeOpenRun, OutcomePickChannel, OutcomeSignedOut} {
+	for _, kind := range []OutcomeKind{OutcomeBack, OutcomeSignedOut} {
 		if routes()[ScreenMigrateSaves][kind] != routes()[ScreenSyncNow][kind] {
 			t.Errorf("%s: migrate route differs from sync now", kind)
 		}

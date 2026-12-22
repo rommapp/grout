@@ -1,13 +1,22 @@
 package ui
 
 import (
+	"errors"
 	"strings"
 
 	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
 	icons "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
+	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/savesync"
 	"github.com/rommapp/grout/core/savesync/engine"
+	"github.com/rommapp/grout/core/savesync/history"
 )
+
+var drawResults = gaba.OptionsList
+
+var showFailedRow = func(message string) {
+	_, _ = gaba.ConfirmationMessage(message, []gaba.FooterHelpItem{footerItem("A", "button_close", "Close")}, gaba.MessageOptions{})
+}
 
 type resultGroup int
 
@@ -60,6 +69,7 @@ func resultChoices() []resultChoice {
 type resultRow struct {
 	line engine.Line
 	kept resultChoice
+	err  error
 }
 
 type resultOption struct {
@@ -114,8 +124,12 @@ func choiceItemOption(name string, choice resultChoice) gaba.Option {
 }
 
 func rowOptions(r resultRow, channels []engine.ChannelInfo) []gaba.Option {
-	if groupOf(r) != groupNeedsYou {
-		return []gaba.Option{{DisplayName: rowLabel(r)}}
+	if g := groupOf(r); g != groupNeedsYou {
+		option := gaba.Option{DisplayName: rowLabel(r)}
+		if g == groupFailed {
+			option.Type = gaba.OptionTypeClickable
+		}
+		return []gaba.Option{option}
 	}
 	options := []gaba.Option{choiceItemOption(localize("sync_choice_skip", "Skip"), choiceSkip)}
 	switch r.line.Reason {
@@ -186,4 +200,221 @@ func resultsFooter(items []gaba.ItemWithOptions, selected int) []gaba.FooterHelp
 		footer = append(footer, footerApply())
 	}
 	return footer
+}
+
+func newResultRows(lines []engine.Line) []resultRow {
+	rows := make([]resultRow, len(lines))
+	for i, l := range lines {
+		rows[i] = resultRow{line: l, kept: choiceSkip}
+	}
+	return rows
+}
+
+func anyShown(rows []resultRow) bool {
+	for _, r := range rows {
+		if groupOf(r) != groupHidden {
+			return true
+		}
+	}
+	return false
+}
+
+func firstRow(items []gaba.ItemWithOptions) int {
+	for i, item := range items {
+		if !item.Item.Header {
+			return i
+		}
+	}
+	return 0
+}
+
+func (s *screens) loadChannels(rows []resultRow, channels map[int][]engine.ChannelInfo) error {
+	for _, r := range rows {
+		id := r.line.GameID
+		if _, seen := channels[id]; seen || r.line.Reason != savesync.ReasonNeedsChannelChoice || id == 0 {
+			continue
+		}
+		list, err := syncChannels(s.g, s.ctx, grout.GameRef{ID: id})
+		if grout.CodeOf(err) == grout.CodeUnauthorized {
+			return err
+		}
+		if err != nil {
+			gaba.GetLogger().Error("unable to list the save channels", "game", id, "error", err)
+		}
+		channels[id] = list
+	}
+	return nil
+}
+
+func failedSentence(err error) string {
+	switch grout.CodeOf(err) {
+	case grout.CodeBusy:
+		return busyMessage()
+	case grout.CodeServerUnreachable:
+		return localize("sync_failed_unreachable", "Could not reach the server.")
+	case grout.CodeForbidden:
+		return localize("sync_failed_forbidden", "The server refused this change.")
+	}
+	return localize("sync_reason_failed", "Something went wrong reading, sending or placing this save.")
+}
+
+func failedMessage(r resultRow) string {
+	name := r.line.Game
+	if name == "" {
+		name = r.line.RomPath
+	}
+	return localizeWith("sync_failed_message", "{{.Game}}\n{{.Sentence}}", map[string]any{"Game": name, "Sentence": failedSentence(r.err)})
+}
+
+func (s *screens) showSyncResults(lines []engine.Line, stopped bool) (Outcome, error) {
+	rows := newResultRows(lines)
+	channels := map[int][]engine.ChannelInfo{}
+	var items []gaba.ItemWithOptions
+	var selected, visible int
+	for {
+		if !anyShown(rows) {
+			showSyncMessage(noRowsMessage(stopped))
+			return Outcome{Kind: OutcomeBack}, nil
+		}
+		if items == nil {
+			if err := s.loadChannels(rows, channels); err != nil {
+				return s.syncFailed(err, "unable to list the save channels"), nil
+			}
+			items = resultItems(rows, channels)
+			selected, visible = firstRow(items), 0
+		}
+		result, err := drawResults(localize("sync_results_title", "Sync Results"), gaba.OptionListSettings{
+			InitialSelectedIndex: selected,
+			VisibleStartIndex:    visible,
+			UseSmallTitle:        true,
+			FooterHelpItems:      resultsFooter(items, selected),
+			FooterFor:            resultsFooter,
+			ListPickerButton:     icons.VirtualButtonA,
+			StatusBar:            s.statusBar(),
+		}, items)
+		if errors.Is(err, gaba.ErrCancelled) {
+			return Outcome{Kind: OutcomeBack}, nil
+		}
+		if err != nil {
+			return Outcome{}, err
+		}
+		items, selected, visible = result.Items, result.Selected, result.VisibleStartIndex
+		switch result.Action {
+		case gaba.ListActionSelected:
+			if selected >= 0 && selected < len(items) {
+				if row, ok := items[selected].Item.Metadata.(resultRow); ok && groupOf(row) == groupFailed {
+					showFailedRow(failedMessage(row))
+				}
+			}
+		case gaba.ListActionConfirmed:
+			picked := pickedChoices(items)
+			if len(picked) == 0 {
+				continue
+			}
+			res := untilDone(localize("sync_results_applying", "Applying..."),
+				gaba.ProcessMessageOptions{ShowThemeBackground: true},
+				func() ([]resultRow, error) { return s.applyChoices(rows, picked) })
+			if s.stopped() {
+				return Outcome{}, s.ctx.Err()
+			}
+			if res.err != nil {
+				return s.syncFailed(res.err, "unable to apply the sync choices"), nil
+			}
+			rows, items = res.value, nil
+		}
+	}
+}
+
+func (s *screens) applyChoices(rows []resultRow, picked []pickedChoice) ([]resultRow, error) {
+	applied := map[int][]resultRow{}
+	failAll := func(ps []pickedChoice, err error) {
+		for _, p := range ps {
+			for _, r := range rows {
+				if r.line.GameID != p.gameID {
+					continue
+				}
+				r.line.Outcome, r.line.Error, r.err, r.kept = engine.OutcomeFailed, err.Error(), err, p.choice
+				applied[p.gameID] = append(applied[p.gameID], r)
+			}
+		}
+	}
+	keep := func(ps []pickedChoice, lines []engine.Line) {
+		kept := map[int]resultChoice{}
+		for _, p := range ps {
+			kept[p.gameID] = p.choice
+		}
+		for _, l := range lines {
+			if c, ok := kept[l.GameID]; ok {
+				applied[l.GameID] = append(applied[l.GameID], resultRow{line: l, kept: c})
+			}
+		}
+	}
+	var resolves []pickedChoice
+	var choices []grout.ConflictChoice
+	for _, p := range picked {
+		switch p.choice {
+		case choiceKeepLocal:
+			choices = append(choices, grout.ConflictChoice{Ref: grout.GameRef{ID: p.gameID}, Choice: engine.ChoiceKeepLocal})
+		case choiceKeepRemote:
+			choices = append(choices, grout.ConflictChoice{Ref: grout.GameRef{ID: p.gameID}, Choice: engine.ChoiceKeepServer})
+		default:
+			continue
+		}
+		resolves = append(resolves, p)
+	}
+	if len(choices) > 0 {
+		report, err := runResolve(s.g, s.ctx, grout.ResolveOptions{Choices: choices, Source: history.SourceUI}, nil)
+		if grout.CodeOf(err) == grout.CodeUnauthorized {
+			return rows, err
+		}
+		if err != nil {
+			gaba.GetLogger().Error("unable to resolve the conflicts", "error", err)
+			failAll(resolves, err)
+		} else {
+			keep(resolves, report.Lines)
+		}
+	}
+	for _, p := range picked {
+		var report engine.Report
+		var err error
+		switch p.choice {
+		case choiceMigrate:
+			report, err = runSync(s.g, s.ctx, grout.SyncOptions{GameID: p.gameID, Migrate: true, Source: history.SourceUI}, nil)
+		case choiceChannel:
+			report, err = chooseChannel(s.g, s.ctx, grout.ChooseOptions{Ref: grout.GameRef{ID: p.gameID}, ChannelID: p.channelID, Source: history.SourceUI})
+		default:
+			continue
+		}
+		if grout.CodeOf(err) == grout.CodeUnauthorized {
+			return rows, err
+		}
+		if err != nil {
+			gaba.GetLogger().Error("unable to apply a sync choice", "game", p.gameID, "choice", string(p.choice), "error", err)
+			failAll([]pickedChoice{p}, err)
+			continue
+		}
+		if p.choice == choiceMigrate {
+			s.forgetLegacy(p.gameID)
+		}
+		keep([]pickedChoice{p}, report.Lines)
+	}
+	return mergeRows(rows, applied), nil
+}
+
+func mergeRows(rows []resultRow, applied map[int][]resultRow) []resultRow {
+	merged := make([]resultRow, 0, len(rows))
+	placed := map[int]bool{}
+	for _, r := range rows {
+		id := r.line.GameID
+		next, ok := applied[id]
+		if id == 0 || !ok {
+			merged = append(merged, r)
+			continue
+		}
+		if !placed[id] {
+			merged = append(merged, next...)
+			placed[id] = true
+		}
+	}
+	return merged
 }

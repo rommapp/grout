@@ -330,5 +330,5 @@ func (s *screens) syncLine(input any) (any, error) {
 	if !migrate {
 		return Outcome{Kind: OutcomeBack}, nil
 	}
-	return s.runSyncThen(grout.SyncOptions{GameID: l.GameID, Migrate: true, Source: history.SourceUI}, localize("legacy_migrating", "Migrating saves..."), true)
+	return s.runSyncScreen(grout.SyncOptions{GameID: l.GameID, Migrate: true, Source: history.SourceUI}, localize("legacy_migrating", "Migrating saves..."))
 }
