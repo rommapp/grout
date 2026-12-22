@@ -284,9 +284,9 @@ func TestGameOptionsChannelSwitchFailedLine(t *testing.T) {
 	}
 }
 
-func TestGameOptionsChannelSwitchConflict(t *testing.T) {
+func TestGameOptionsChannelSwitchConflictShowsNothing(t *testing.T) {
 	failed, messages := switchReturning(t, engine.Line{GameID: 42, Game: "Zelda", Action: savesync.ActionConflict, Reason: savesync.ReasonConflictBothChanged, Outcome: engine.OutcomeRecorded})
-	if want := []string{"Switched channel. Run Sync Now to settle the conflict."}; !slices.Equal(messages, want) || len(failed) != 0 {
+	if len(messages) != 0 || len(failed) != 0 {
 		t.Errorf("failed = %q messages = %q", failed, messages)
 	}
 }

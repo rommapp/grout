@@ -210,19 +210,11 @@ func (s *screens) saveChannel(gameID int, items []gaba.ItemWithOptions) (Outcome
 }
 
 func reportChannelSwitch(gameID int, lines []engine.Line) {
-	conflict := false
 	for _, l := range lines {
-		if l.GameID != gameID {
-			continue
-		}
-		if l.Outcome == engine.OutcomeFailed {
+		if l.GameID == gameID && l.Outcome == engine.OutcomeFailed {
 			showRowMessage(failedMessage(resultRow{line: l}))
 			return
 		}
-		conflict = conflict || isConflict(l)
-	}
-	if conflict {
-		showSyncMessage(localize("game_options_channel_conflict", "Switched channel. Run Sync Now to settle the conflict."))
 	}
 }
 
