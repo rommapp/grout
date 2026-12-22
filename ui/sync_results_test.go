@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	gaba "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool"
+	icons "github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/constants"
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/library"
 	"github.com/rommapp/grout/core/savesync"
@@ -57,14 +58,14 @@ func TestGroupOf(t *testing.T) {
 	}{
 		{"failed", resultLine(1, savesync.ReasonFailed, savesync.ActionSkip, engine.OutcomeFailed), groupFailed},
 		{"failed conflict", resultLine(1, savesync.ReasonConflictMoved, savesync.ActionConflict, engine.OutcomeFailed), groupFailed},
-		{"conflict", conflictResult(1), groupNeedsYou},
-		{"push that lost a race", resultLine(1, savesync.ReasonConflictMoved, savesync.ActionPush, engine.OutcomeRecorded), groupNeedsYou},
-		{"download that found a change", resultLine(1, savesync.ReasonConflictBothChanged, savesync.ActionDownload, engine.OutcomeRecorded), groupNeedsYou},
-		{"legacy", skipped(1, savesync.ReasonSkipLegacySaves), groupNeedsYou},
-		{"lost channel", skipped(1, savesync.ReasonNeedsChannelChoice), groupNeedsYou},
+		{"conflict", conflictResult(1), groupUnresolved},
+		{"push that lost a race", resultLine(1, savesync.ReasonConflictMoved, savesync.ActionPush, engine.OutcomeRecorded), groupUnresolved},
+		{"download that found a change", resultLine(1, savesync.ReasonConflictBothChanged, savesync.ActionDownload, engine.OutcomeRecorded), groupUnresolved},
+		{"legacy", skipped(1, savesync.ReasonSkipLegacySaves), groupUnresolved},
+		{"lost channel", skipped(1, savesync.ReasonNeedsChannelChoice), groupUnresolved},
 		{"migrated", migratedRow(downloaded(1)), groupMigrated},
 		{"migrated and adopted", migratedRow(resultLine(1, savesync.ReasonAdoptMatchesCurrent, savesync.ActionAdopt, engine.OutcomeRecorded)), groupMigrated},
-		{"migrated into a conflict", migratedRow(conflictResult(1)), groupNeedsYou},
+		{"migrated into a conflict", migratedRow(conflictResult(1)), groupUnresolved},
 		{"uploaded", uploaded(1), groupUploaded},
 		{"downloaded", downloaded(1), groupDownloaded},
 		{"kept local", resultLine(1, savesync.ReasonConflictBothChanged, savesync.ActionPush, engine.OutcomeDone), groupUploaded},
@@ -141,7 +142,7 @@ func TestResultItemsOrderAndHeaders(t *testing.T) {
 		got = append(got, item.Item.Text+" "+rowLabel(row))
 	}
 	want := []string{
-		"# Needs You", "Game Conflict",
+		"# Unresolved", "Game Conflict",
 		"# Downloaded", "Game Newer on Server",
 		"# Uploaded", "Game Newer Here",
 		"# Skipped", "Game Not in RomM",
@@ -205,7 +206,9 @@ func TestPickedChoicesSkipsSkip(t *testing.T) {
 }
 
 func TestResultsFooter(t *testing.T) {
-	items := resultItems([]resultRow{conflictResult(1), uploaded(2)}, nil)
+	failedRow := uploaded(4)
+	failedRow.line.Outcome = engine.OutcomeFailed
+	items := resultItems([]resultRow{conflictResult(1), uploaded(2), failedRow}, nil)
 	help := func(selected int) []string {
 		var out []string
 		for _, f := range resultsFooter(items, selected) {
@@ -213,17 +216,20 @@ func TestResultsFooter(t *testing.T) {
 		}
 		return out
 	}
-	if got := help(1); !slices.Equal(got, []string{"Close", "Choose"}) {
+	if got := help(1); !slices.Equal(got, []string{"Close", "Choose", "Details"}) {
 		t.Fatalf("nothing picked %v", got)
+	}
+	if got := help(3); !slices.Equal(got, []string{"Close", "Details"}) {
+		t.Fatalf("on failed %v", got)
 	}
 	if got := help(-1); !slices.Equal(got, []string{"Close"}) {
 		t.Fatalf("no row %v", got)
 	}
 	items[1].SelectedOption = 1
-	if got := help(3); !slices.Equal(got, []string{"Close", "Apply"}) {
+	if got := help(5); !slices.Equal(got, []string{"Close", "Apply"}) {
 		t.Fatalf("on uploaded %v", got)
 	}
-	if got := help(1); !slices.Equal(got, []string{"Close", "Choose", "Apply"}) {
+	if got := help(1); !slices.Equal(got, []string{"Close", "Choose", "Details", "Apply"}) {
 		t.Fatalf("on needs you %v", got)
 	}
 }
@@ -478,7 +484,7 @@ func TestMigrateEndingInConflictReturnsToNeedsYou(t *testing.T) {
 	}
 	next := st.drawn[1]
 	i := rowAt(next, 2)
-	if sectionOf(next, 2) != "Needs You" || i < 0 {
+	if sectionOf(next, 2) != "Unresolved" || i < 0 {
 		t.Fatalf("row 2 under %q", sectionOf(next, 2))
 	}
 	if got := optionNames(next[i]); !slices.Equal(got, []string{"Skip", "Keep Local", "Keep Remote"}) || next[i].SelectedOption != 0 {
@@ -622,7 +628,7 @@ func TestOtherRowsIgnoreA(t *testing.T) {
 	sync := stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
 		return engine.Report{Lines: []engine.Line{pushLine(1), conflictLine(2)}}, nil
 	}, false)
-	st := stubResults(t, resultsFakes{presses: []resultsPress{pressA(1), pressA(2), pressB()}})
+	st := stubResults(t, resultsFakes{presses: []resultsPress{pressA(1), pressActionOn(1), pressB()}})
 	if _, err := s.syncNow(Outcome{}); err != nil {
 		t.Fatal(err)
 	}
@@ -678,7 +684,7 @@ func TestLostChannelRowWithoutChannels(t *testing.T) {
 	for _, f := range resultsFooter(first, rowAt(first, 4)) {
 		help = append(help, f.HelpText)
 	}
-	if !slices.Equal(help, []string{"Close"}) {
+	if !slices.Equal(help, []string{"Close", "Details"}) {
 		t.Errorf("footer %v", help)
 	}
 	if !slices.Equal(st.listed, []int{4, 4}) {
@@ -735,7 +741,54 @@ func TestApplyRacingAServerMoveReturnsQuietly(t *testing.T) {
 	if len(st.failed) != 0 {
 		t.Errorf("messages %q", st.failed)
 	}
-	if next := st.drawn[1]; sectionOf(next, 1) != "Needs You" || shownChoice(next, 1) != "Skip" {
+	if next := st.drawn[1]; sectionOf(next, 1) != "Unresolved" || shownChoice(next, 1) != "Skip" {
 		t.Errorf("row 1 under %q as %q", sectionOf(next, 1), shownChoice(next, 1))
+	}
+}
+
+func pressActionOn(gameID int) resultsPress {
+	return func(items []gaba.ItemWithOptions) (*gaba.OptionsListResult, error) {
+		return &gaba.OptionsListResult{Items: items, Selected: rowAt(items, gameID), Action: gaba.ListActionTriggered}, nil
+	}
+}
+
+func TestUnresolvedDetail(t *testing.T) {
+	cases := []struct {
+		reason savesync.Reason
+		action savesync.Action
+		want   string
+	}{
+		{savesync.ReasonConflictBothChanged, savesync.ActionConflict, "Changed here and on another device."},
+		{savesync.ReasonConflictFirstSync, savesync.ActionConflict, "First sync, and this save differs from the server's."},
+		{savesync.ReasonConflictHardcoreDowngrade, savesync.ActionConflict, "The server's save is hardcore and this one is not."},
+		{savesync.ReasonConflictMoved, savesync.ActionConflict, "Another device saved first."},
+		{savesync.ReasonConflictMovedFromOlder, savesync.ActionConflict, "Another device saved first."},
+		{savesync.ReasonSkipLegacySaves, savesync.ActionSkip, "RomM has legacy saves to migrate."},
+		{savesync.ReasonNeedsChannelChoice, savesync.ActionSkip, "The channel this game used is gone."},
+	}
+	for _, c := range cases {
+		if got := unresolvedDetail(engine.Line{Reason: c.reason, Action: c.action}); got != c.want {
+			t.Errorf("%s = %q want %q", c.reason, got, c.want)
+		}
+	}
+}
+
+func TestAOnUnresolvedRowShowsDetail(t *testing.T) {
+	s := syncScreens(t, "dev-1")
+	stubSyncNow(t, func(grout.SyncOptions) (engine.Report, error) {
+		return engine.Report{Lines: []engine.Line{named(conflictLine(1), "Kirby"), named(pushLine(5), "Zelda")}}, nil
+	}, false)
+	st := stubResults(t, resultsFakes{presses: []resultsPress{pressActionOn(1), pressActionOn(5), pressB()}})
+	if _, err := s.syncNow(Outcome{}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"Kirby\nChanged here and on another device."}; !slices.Equal(st.failed, want) {
+		t.Errorf("details %q", st.failed)
+	}
+	if o := st.settings[0]; o.ActionButton != icons.VirtualButtonA || o.ListPickerButton == icons.VirtualButtonA {
+		t.Errorf("buttons action %v picker %v", o.ActionButton, o.ListPickerButton)
+	}
+	if len(st.drawn) != 3 || st.settings[1].InitialSelectedIndex != rowAt(st.drawn[0], 1) {
+		t.Errorf("drawn %d cursor %d", len(st.drawn), st.settings[1].InitialSelectedIndex)
 	}
 }

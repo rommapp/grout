@@ -28,7 +28,7 @@ var showRowMessage = func(message string) {
 type resultGroup int
 
 const (
-	groupNeedsYou resultGroup = iota
+	groupUnresolved resultGroup = iota
 	groupFailed
 	groupDownloaded
 	groupUploaded
@@ -38,13 +38,13 @@ const (
 )
 
 func resultGroups() []resultGroup {
-	return []resultGroup{groupNeedsYou, groupFailed, groupDownloaded, groupUploaded, groupMigrated, groupSkipped}
+	return []resultGroup{groupUnresolved, groupFailed, groupDownloaded, groupUploaded, groupMigrated, groupSkipped}
 }
 
 func (g resultGroup) title() string {
 	switch g {
-	case groupNeedsYou:
-		return localize("sync_group_needs_you", "Needs You")
+	case groupUnresolved:
+		return localize("sync_group_unresolved", "Unresolved")
 	case groupFailed:
 		return localize("sync_group_failed", "Failed")
 	case groupDownloaded:
@@ -101,9 +101,9 @@ func groupOf(r resultRow) resultGroup {
 	case l.Outcome == engine.OutcomeFailed:
 		return groupFailed
 	case isConflict(l):
-		return groupNeedsYou
+		return groupUnresolved
 	case l.Reason == savesync.ReasonSkipLegacySaves, l.Reason == savesync.ReasonNeedsChannelChoice:
-		return groupNeedsYou
+		return groupUnresolved
 	case l.MigratedFrom != nil && (done || l.Outcome == engine.OutcomeRecorded):
 		return groupMigrated
 	case l.Action == savesync.ActionPush && done:
@@ -135,7 +135,7 @@ func choiceItemOption(name string, choice resultChoice) gaba.Option {
 }
 
 func rowOptions(r resultRow, channels []engine.ChannelInfo) []gaba.Option {
-	if g := groupOf(r); g != groupNeedsYou {
+	if g := groupOf(r); g != groupUnresolved {
 		option := gaba.Option{DisplayName: rowLabel(r)}
 		if g == groupFailed {
 			option.Type = gaba.OptionTypeClickable
@@ -201,8 +201,14 @@ func footerApply() gaba.FooterHelpItem { return footerItem(icons.Start, "button_
 func resultsFooter(items []gaba.ItemWithOptions, selected int) []gaba.FooterHelpItem {
 	footer := []gaba.FooterHelpItem{footerItem("B", "button_close", "Close")}
 	if selected >= 0 && selected < len(items) {
-		if row, ok := items[selected].Item.Metadata.(resultRow); ok && groupOf(row) == groupNeedsYou && len(items[selected].Options) > 1 {
-			footer = append(footer, footerItem(icons.LeftRight, "button_choose", "Choose"))
+		if row, ok := items[selected].Item.Metadata.(resultRow); ok {
+			g := groupOf(row)
+			if g == groupUnresolved && len(items[selected].Options) > 1 {
+				footer = append(footer, footerItem(icons.LeftRight, "button_choose", "Choose"))
+			}
+			if g == groupUnresolved || g == groupFailed {
+				footer = append(footer, footerItem("A", "button_details", "Details"))
+			}
 		}
 	}
 	if len(pickedChoices(items)) > 0 {
@@ -303,6 +309,22 @@ func rowMessage(r resultRow, sentence string) string {
 	return localizeWith("sync_failed_message", "{{.Game}}\n{{.Sentence}}", map[string]any{"Game": rowName(r.line), "Sentence": sentence})
 }
 
+func unresolvedDetail(l engine.Line) string {
+	switch l.Reason {
+	case savesync.ReasonConflictFirstSync:
+		return localize("sync_detail_first_sync", "First sync, and this save differs from the server's.")
+	case savesync.ReasonConflictHardcoreDowngrade:
+		return localize("sync_detail_hardcore_downgrade", "The server's save is hardcore and this one is not.")
+	case savesync.ReasonConflictMoved, savesync.ReasonConflictMovedFromOlder:
+		return localize("sync_detail_moved", "Another device saved first.")
+	case savesync.ReasonSkipLegacySaves:
+		return localize("sync_detail_legacy", "RomM has legacy saves to migrate.")
+	case savesync.ReasonNeedsChannelChoice:
+		return localize("sync_detail_channel_gone", "The channel this game used is gone.")
+	}
+	return localize("sync_detail_both_changed", "Changed here and on another device.")
+}
+
 func failedMessage(r resultRow) string {
 	err := r.err
 	if err == nil {
@@ -334,7 +356,7 @@ func (s *screens) showSyncResults(lines []engine.Line, stopped bool) (Outcome, e
 			UseSmallTitle:        true,
 			FooterHelpItems:      resultsFooter(items, selected),
 			FooterFor:            resultsFooter,
-			ListPickerButton:     icons.VirtualButtonA,
+			ActionButton:         icons.VirtualButtonA,
 			StatusBar:            s.statusBar(),
 		}, items)
 		if errors.Is(err, gaba.ErrCancelled) {
@@ -345,10 +367,15 @@ func (s *screens) showSyncResults(lines []engine.Line, stopped bool) (Outcome, e
 		}
 		items, selected, visible = result.Items, result.Selected, result.VisibleStartIndex
 		switch result.Action {
-		case gaba.ListActionSelected:
+		case gaba.ListActionSelected, gaba.ListActionTriggered:
 			if selected >= 0 && selected < len(items) {
-				if row, ok := items[selected].Item.Metadata.(resultRow); ok && groupOf(row) == groupFailed {
-					showRowMessage(failedMessage(row))
+				if row, ok := items[selected].Item.Metadata.(resultRow); ok {
+					switch groupOf(row) {
+					case groupFailed:
+						showRowMessage(failedMessage(row))
+					case groupUnresolved:
+						showRowMessage(rowMessage(row, unresolvedDetail(row.line)))
+					}
 				}
 			}
 		case gaba.ListActionConfirmed:

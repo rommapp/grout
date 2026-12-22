@@ -64,7 +64,7 @@ func syncStatusLabel(l engine.Line, ok bool) string {
 	}
 	r := resultRow{line: l, kept: choiceSkip}
 	switch groupOf(r) {
-	case groupNeedsYou, groupFailed, groupSkipped:
+	case groupUnresolved, groupFailed, groupSkipped:
 		return rowLabel(r)
 	}
 	return localize("sync_label_up_to_date", "Up to Date")

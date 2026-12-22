@@ -230,7 +230,7 @@ func TestSyncNowShowsResultsThenReturnsToMenu(t *testing.T) {
 		t.Fatalf("titles %v", st.titles)
 	}
 	o := st.settings[0]
-	if o.InitialSelectedIndex != 1 || !o.UseSmallTitle || o.FooterFor == nil || o.ListPickerButton != icons.VirtualButtonA || !o.StatusBar.Enabled {
+	if o.InitialSelectedIndex != 1 || !o.UseSmallTitle || o.FooterFor == nil || o.ActionButton != icons.VirtualButtonA || !o.StatusBar.Enabled {
 		t.Errorf("settings %+v", o)
 	}
 	if got := footerPairs(o.FooterHelpItems); !slices.Equal(got, []string{"B Close"}) {
