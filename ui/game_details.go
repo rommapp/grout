@@ -57,7 +57,7 @@ func (s *GameDetailsScreen) Draw(input GameDetailsInput) (GameDetailsOutput, err
 	versions := input.Game.PlayableFiles()
 	picksVersion := input.Game.HasNestedSingleFile && len(versions) > 1
 
-	sections := s.sections(input, picksVersion)
+	sections := s.sections(input, coverArt(input), picksVersion)
 
 	downloadText := downloadLabel(catalog.IsDownloaded(*input.Config, input.Game))
 	var dynamicText *atomic.String
@@ -157,11 +157,35 @@ func selectedFileID(selections []gaba.DropdownSelection) int {
 	return 0
 }
 
-func (s *GameDetailsScreen) sections(input GameDetailsInput, picksVersion bool) []gaba.Section {
+// coverArt finds the game's cover. One not cached yet is fetched from the
+// server and resized, which takes seconds on these devices, so that wait gets
+// a loading dialog instead of a frozen list.
+func coverArt(input GameDetailsInput) string {
+	game := input.Game
+	if cache.ArtworkExists(game.PlatformFSSlug, game.ID) {
+		return cache.GetArtworkCachePath(game.PlatformFSSlug, game.ID)
+	}
+	if cache.GetArtworkCoverPath(game, input.Config.ArtKind, input.Host) == "" {
+		return ""
+	}
+
+	var cover string
+	gaba.ProcessMessage(
+		localize("game_details_loading", "Loading game details..."),
+		gaba.ProcessMessageOptions{ShowThemeBackground: true},
+		func() (any, error) {
+			cover = cache.ArtworkPath(game, input.Config.ArtKind, input.Host)
+			return nil, nil
+		},
+	)
+	return cover
+}
+
+func (s *GameDetailsScreen) sections(input GameDetailsInput, cover string, picksVersion bool) []gaba.Section {
 	game := input.Game
 	var sections []gaba.Section
 
-	if cover := cache.ArtworkPath(game, input.Config.ArtKind, input.Host); cover != "" {
+	if cover != "" {
 		sections = append(sections, gaba.NewImageSection("", cover, 640, 480, constants.TextAlignCenter))
 	}
 

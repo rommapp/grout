@@ -314,6 +314,10 @@ other = "Géneros"
 hash = "sha1-db07be184479f34078cd4fc76d248dc0975720e9"
 other = "Idiomas"
 
+[game_details_loading]
+hash = "sha1-f5bbab2652e76dcd7ebb627b01e2a7edc3670d00"
+other = "Cargando detalles del juego..."
+
 [game_details_multi_file_rom]
 hash = "sha1-8cbbf13782924ad2683777c84dfeefd5d696b649"
 other = "ROM Multi-archivo"
