@@ -8,7 +8,7 @@ Before implementing major features, please open an issue or discuss it in the
 
 ## Code of Conduct
 
-By contributing, you agree to uphold our [Code of Conduct](https://github.com/rommapp/grout/blob/main/.github/CODE_OF_CONDUCT.md).
+By contributing, you agree to uphold our [Code of Conduct](https://github.com/rommapp/.github/blob/main/CODE_OF_CONDUCT.md).
 
 Be respectful, constructive, and welcoming to all contributors regardless of experience level.
 
