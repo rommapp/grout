@@ -22,7 +22,6 @@ import (
 type gameOptionsStubs struct {
 	channels []grout.GameRef
 	chooses  []grout.ChooseOptions
-	lines    []engine.Line
 	messages []string
 	draws    [][]gaba.ItemWithOptions
 	waits    []string
@@ -50,10 +49,10 @@ func chooseLine(o grout.ChooseOptions) (engine.Report, error) {
 func stubGameOptions(t *testing.T, onCard bool, channels func(grout.GameRef) ([]engine.ChannelInfo, error), latest func(int) (engine.Line, bool, error), picks ...func([]gaba.ItemWithOptions) (*gaba.OptionsListResult, error)) *gameOptionsStubs {
 	t.Helper()
 	st := &gameOptionsStubs{}
-	previousChannels, previousChoose, previousLine, previousMessage, previousWait := syncChannels, chooseChannel, showSyncLine, showSyncMessage, waitForSync
+	previousChannels, previousChoose, previousMessage, previousWait := syncChannels, chooseChannel, showSyncMessage, waitForSync
 	previousDraw, previousOnCard, previousLatest := drawGameOptions, gameOnCard, latestSyncLine
 	t.Cleanup(func() {
-		syncChannels, chooseChannel, showSyncLine, showSyncMessage, waitForSync = previousChannels, previousChoose, previousLine, previousMessage, previousWait
+		syncChannels, chooseChannel, showSyncMessage, waitForSync = previousChannels, previousChoose, previousMessage, previousWait
 		drawGameOptions, gameOnCard, latestSyncLine = previousDraw, previousOnCard, previousLatest
 	})
 	syncChannels = func(_ *grout.Grout, _ context.Context, ref grout.GameRef) ([]engine.ChannelInfo, error) {
@@ -63,10 +62,6 @@ func stubGameOptions(t *testing.T, onCard bool, channels func(grout.GameRef) ([]
 	chooseChannel = func(_ *grout.Grout, _ context.Context, o grout.ChooseOptions) (engine.Report, error) {
 		st.chooses = append(st.chooses, o)
 		return chooseLine(o)
-	}
-	showSyncLine = func(l engine.Line, _ bool) (bool, error) {
-		st.lines = append(st.lines, l)
-		return false, nil
 	}
 	showSyncMessage = func(m string) { st.messages = append(st.messages, m) }
 	gameOnCard = func(*screens, int) bool { return onCard }
@@ -247,15 +242,15 @@ func TestSaveChannelStartSyncs(t *testing.T) {
 	}
 }
 
-func TestGameOptionsChannelSwitchShowsNoDetail(t *testing.T) {
+func TestGameOptionsChannelSwitchStaysOnOptions(t *testing.T) {
 	s := syncScreens(t, "dev-1")
 	st := stubGameOptions(t, true, twoChannels, noLatest, startOn(2))
 	out, err := s.gameOptions(Outcome{GameID: 42})
 	if err != nil || outcomeOf(out).Kind != OutcomeBack {
 		t.Fatalf("outcome = %+v err = %v", out, err)
 	}
-	if len(st.chooses) != 1 || len(st.lines) != 0 || len(st.draws) != 2 {
-		t.Errorf("chooses = %+v lines = %+v draws = %d", st.chooses, st.lines, len(st.draws))
+	if len(st.chooses) != 1 || len(st.messages) != 0 || len(st.draws) != 2 {
+		t.Errorf("chooses = %+v messages = %v draws = %d", st.chooses, st.messages, len(st.draws))
 	}
 }
 
@@ -316,8 +311,8 @@ func TestSaveChannelStartFails(t *testing.T) {
 		return engine.Report{}, &grout.Error{Code: grout.CodeUnauthorized, Err: errors.New("401")}
 	}
 	out, err := s.gameOptions(Outcome{GameID: 42})
-	if err != nil || outcomeOf(out).Kind != OutcomeSignedOut || len(st.lines) != 0 {
-		t.Errorf("outcome = %+v err = %v lines = %+v", out, err, st.lines)
+	if err != nil || outcomeOf(out).Kind != OutcomeSignedOut || len(st.messages) != 0 {
+		t.Errorf("outcome = %+v err = %v messages = %v", out, err, st.messages)
 	}
 }
 
@@ -330,27 +325,67 @@ func TestGameOptionsFooter(t *testing.T) {
 	}
 }
 
-func TestSyncStatusNotSynced(t *testing.T) {
+func syncStatusValue(items []gaba.ItemWithOptions) (string, gaba.OptionType) {
+	for _, item := range items {
+		if item.Item.Metadata == gameOptionSyncStatus {
+			return item.Options[0].DisplayName, item.Options[0].Type
+		}
+	}
+	return "", -1
+}
+
+func TestSyncStatusShowsOnTheRow(t *testing.T) {
 	s := syncScreens(t, "dev-1")
-	st := stubGameOptions(t, true, twoChannels, noLatest, selectOption(1))
+	st := stubGameOptions(t, true, twoChannels, func(id int) (engine.Line, bool, error) {
+		return engine.Line{GameID: id, Action: savesync.ActionConflict, Reason: savesync.ReasonConflictBothChanged, Outcome: engine.OutcomeRecorded}, true, nil
+	}, selectOption(1))
 	out, err := s.gameOptions(Outcome{GameID: 42})
 	if err != nil || outcomeOf(out).Kind != OutcomeBack {
 		t.Fatalf("outcome = %+v err = %v", out, err)
 	}
-	if !slices.Equal(st.latest, []int{42}) || !slices.Equal(st.messages, []string{"Not synced yet."}) || len(st.draws) != 2 {
+	value, kind := syncStatusValue(st.draws[0])
+	if value != "Conflict" || kind != gaba.OptionTypeStandard {
+		t.Errorf("value = %q type = %v", value, kind)
+	}
+	if !slices.Equal(st.latest, []int{42}) || len(st.messages) != 0 || len(st.draws) != 2 {
 		t.Errorf("latest = %v messages = %v draws = %d", st.latest, st.messages, len(st.draws))
 	}
 }
 
-func TestSyncStatusOpensLine(t *testing.T) {
+func TestSyncStatusNotSynced(t *testing.T) {
 	s := syncScreens(t, "dev-1")
-	stubGameOptions(t, true, twoChannels, func(id int) (engine.Line, bool, error) {
-		return engine.Line{GameID: id, ChannelID: "c1"}, true, nil
-	}, selectOption(1))
-	out, err := s.gameOptions(Outcome{GameID: 42, Title: "Zelda"})
-	got := outcomeOf(out)
-	if err != nil || got.Kind != OutcomeSyncStatus || got.Line == nil || got.Line.GameID != 42 || got.GameID != 42 || got.Title != "Zelda" {
-		t.Errorf("outcome = %+v err = %v", out, err)
+	st := stubGameOptions(t, true, twoChannels, noLatest, selectOption(1))
+	if _, err := s.gameOptions(Outcome{GameID: 42}); err != nil {
+		t.Fatal(err)
+	}
+	if value, _ := syncStatusValue(st.draws[0]); value != "Not Synced" || len(st.messages) != 0 {
+		t.Errorf("value = %q messages = %v", value, st.messages)
+	}
+}
+
+func TestSyncStatusLabel(t *testing.T) {
+	line := func(action savesync.Action, reason savesync.Reason, outcome engine.Outcome) engine.Line {
+		return engine.Line{GameID: 1, Action: action, Reason: reason, Outcome: outcome}
+	}
+	cases := []struct {
+		line engine.Line
+		ok   bool
+		want string
+	}{
+		{engine.Line{}, false, "Not Synced"},
+		{line(savesync.ActionConflict, savesync.ReasonConflictBothChanged, engine.OutcomeRecorded), true, "Conflict"},
+		{line(savesync.ActionSkip, savesync.ReasonSkipLegacySaves, engine.OutcomeSkipped), true, "Needs Migrating"},
+		{line(savesync.ActionSkip, savesync.ReasonNeedsChannelChoice, engine.OutcomeSkipped), true, "Pick a Channel"},
+		{line(savesync.ActionPush, savesync.ReasonPushLocalChanged, engine.OutcomeFailed), true, "Failed"},
+		{line(savesync.ActionSkip, savesync.ReasonUntracked, engine.OutcomeSkipped), true, "Not in RomM"},
+		{line(savesync.ActionPush, savesync.ReasonPushLocalChanged, engine.OutcomeDone), true, "Up to Date"},
+		{line(savesync.ActionDownload, savesync.ReasonDownloadServerAhead, engine.OutcomeDone), true, "Up to Date"},
+		{line(savesync.ActionNothing, savesync.ReasonNothingUpToDate, engine.OutcomeSkipped), true, "Up to Date"},
+	}
+	for _, c := range cases {
+		if got := syncStatusLabel(c.line, c.ok); got != c.want {
+			t.Errorf("%s/%s = %q want %q", c.line.Reason, c.line.Outcome, got, c.want)
+		}
 	}
 }
 
@@ -390,11 +425,6 @@ func TestGameOptionsRoutes(t *testing.T) {
 	}
 	check(ScreenGameOptions, OutcomeShowQR, ScreenGameQR)
 	check(ScreenGameQR, OutcomeBack, ScreenGameOptions)
-	check(ScreenGameOptions, OutcomeSyncStatus, ScreenSyncLine)
-	next, in := tbl.transition(ScreenSyncLine, Outcome{Kind: OutcomeBack}, stack)
-	if got := outcomeOf(in); next != ScreenGameOptions || got.GameID != 42 || got.Title != "Zelda" || got.Query.PlatformID != 3 {
-		t.Errorf("sync line back next = %d input = %+v", next, got)
-	}
 	check(ScreenGameOptions, OutcomeBack, ScreenDetails)
 	if r, ok := routes()[ScreenGameOptions][OutcomeSignedOut]; !ok || r.next != ScreenSplash || !r.clear {
 		t.Errorf("signed out route = %+v %v", r, ok)

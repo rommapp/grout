@@ -58,7 +58,19 @@ func clickableOption(text string, kind gameOption) gaba.ItemWithOptions {
 	}
 }
 
-func gameOptionItems(channels []engine.ChannelInfo, sync bool) []gaba.ItemWithOptions {
+func syncStatusLabel(l engine.Line, ok bool) string {
+	if !ok {
+		return localize("sync_label_not_synced", "Not Synced")
+	}
+	r := resultRow{line: l, kept: choiceSkip}
+	switch groupOf(r) {
+	case groupNeedsYou, groupFailed, groupSkipped:
+		return rowLabel(r)
+	}
+	return localize("sync_label_up_to_date", "Up to Date")
+}
+
+func gameOptionItems(channels []engine.ChannelInfo, sync bool, status string) []gaba.ItemWithOptions {
 	var items []gaba.ItemWithOptions
 	if sync {
 		options, selected := saveChannelOptions(channels)
@@ -68,7 +80,10 @@ func gameOptionItems(channels []engine.ChannelInfo, sync bool) []gaba.ItemWithOp
 				Options:        options,
 				SelectedOption: selected,
 			},
-			clickableOption(localize("game_options_sync_status", "Sync Status"), gameOptionSyncStatus),
+			gaba.ItemWithOptions{
+				Item:    gaba.MenuItem{Text: localize("game_options_sync_status", "Sync Status"), Metadata: gameOptionSyncStatus},
+				Options: []gaba.Option{{DisplayName: status}},
+			},
 			clickableOption(localize("game_options_save_timeline", "Save Timeline"), gameOptionTimeline),
 		)
 	}
@@ -114,7 +129,19 @@ func (s *screens) gameOptions(input any) (any, error) {
 			sync = false
 		}
 	}
-	items := gameOptionItems(channels, sync)
+	status := ""
+	if sync {
+		l, _, ok, err := latestSyncLine(s.g, s.ctx, in.GameID)
+		switch {
+		case grout.CodeOf(err) == grout.CodeUnauthorized:
+			return Outcome{Kind: OutcomeSignedOut}, nil
+		case err != nil:
+			gaba.GetLogger().Error("unable to read the latest sync line", "game", in.GameID, "error", err)
+		default:
+			status = syncStatusLabel(l, ok)
+		}
+	}
+	items := gameOptionItems(channels, sync, status)
 	settings := gaba.OptionListSettings{
 		UseSmallTitle:   true,
 		FooterHelpItems: gameOptionsFooter(sync),
@@ -156,8 +183,6 @@ func (s *screens) gameOptions(input any) (any, error) {
 
 func (s *screens) openGameOption(kind gameOption, in Outcome, carry func(OutcomeKind) Outcome) (Outcome, bool) {
 	switch kind {
-	case gameOptionSyncStatus:
-		return s.syncStatus(in.GameID, carry)
 	case gameOptionTimeline:
 		return carry(OutcomeOpenTimeline), true
 	case gameOptionShowQR:
@@ -169,21 +194,6 @@ func (s *screens) openGameOption(kind gameOption, in Outcome, carry func(Outcome
 		return carry(OutcomeShowQR), true
 	}
 	return Outcome{}, false
-}
-
-func (s *screens) syncStatus(gameID int, carry func(OutcomeKind) Outcome) (Outcome, bool) {
-	l, _, ok, err := latestSyncLine(s.g, s.ctx, gameID)
-	if err != nil {
-		out := s.syncFailed(err, "unable to read the latest sync line")
-		return out, out.Kind == OutcomeSignedOut
-	}
-	if !ok {
-		showSyncMessage(localize("game_options_not_synced", "Not synced yet."))
-		return Outcome{}, false
-	}
-	out := carry(OutcomeSyncStatus)
-	out.Line = &l
-	return out, true
 }
 
 func (s *screens) saveChannel(gameID int, items []gaba.ItemWithOptions) (Outcome, bool, error) {

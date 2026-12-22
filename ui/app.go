@@ -85,7 +85,6 @@ func (s *screens) funcs() map[Screen]router.ScreenFunc {
 		ScreenSyncMenu:            s.syncMenu,
 		ScreenSyncNow:             s.syncNow,
 		ScreenSyncHistory:         s.syncHistoryList,
-		ScreenSyncLine:            s.syncLine,
 		ScreenSaveTimeline:        s.saveTimelineList,
 		ScreenSnapshotDetail:      s.snapshotDetail,
 		ScreenSaveSyncSettings:    s.saveSyncSettings,

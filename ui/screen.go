@@ -4,7 +4,6 @@ import (
 	"github.com/BrandonKowalski/gabagool/v3/pkg/gabagool/router"
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/library"
-	"github.com/rommapp/grout/core/savesync/engine"
 )
 
 type Screen = router.Screen
@@ -38,7 +37,6 @@ const (
 	ScreenSyncMenu
 	ScreenSyncNow
 	ScreenSyncHistory
-	ScreenSyncLine
 	ScreenSaveTimeline
 	ScreenSnapshotDetail
 	ScreenSaveSyncSettings
@@ -57,7 +55,7 @@ func Screens() []Screen {
 		ScreenMapping, ScreenGameOptions, ScreenGameQR, ScreenBios,
 		ScreenSettings, ScreenGeneralSettings, ScreenCollectionsSettings, ScreenTools, ScreenAdvanced, ScreenInfo,
 		ScreenSyncMenu, ScreenSyncNow,
-		ScreenSyncHistory, ScreenSyncLine, ScreenSaveTimeline, ScreenSnapshotDetail,
+		ScreenSyncHistory, ScreenSaveTimeline, ScreenSnapshotDetail,
 		ScreenSaveSyncSettings, ScreenLanguage, ScreenLegacyCheck, ScreenMigrateSaves,
 	}
 }
@@ -106,7 +104,6 @@ const (
 	OutcomeOpenSync                OutcomeKind = "open_sync"
 	OutcomeSyncNow                 OutcomeKind = "sync_now"
 	OutcomeOpenHistory             OutcomeKind = "open_history"
-	OutcomeSyncStatus              OutcomeKind = "sync_status"
 	OutcomeOpenTimeline            OutcomeKind = "open_timeline"
 	OutcomeOpenSnapshot            OutcomeKind = "open_snapshot"
 	OutcomeOpenSaveSync            OutcomeKind = "open_save_sync"
@@ -122,7 +119,6 @@ type Outcome struct {
 	GameID     int
 	Title      string
 	Unified    bool
-	Line       *engine.Line
 	Snapshot   *grout.TimelineSnapshot
 }
 

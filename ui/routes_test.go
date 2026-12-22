@@ -102,8 +102,6 @@ func TestRoutes(t *testing.T) {
 		{ScreenSyncMenu, OutcomeBack, exit},
 		{ScreenSyncNow, OutcomeBack, ScreenSyncMenu},
 		{ScreenSyncNow, OutcomeSignedOut, ScreenSplash},
-		{ScreenSyncLine, OutcomeBack, exit},
-		{ScreenSyncLine, OutcomeSignedOut, ScreenSplash},
 	}
 	for _, r := range rows {
 		got, _ := newTable().transition(r.from, Outcome{Kind: r.kind}, router.NewStack())
@@ -558,16 +556,6 @@ func TestRemovedSignInScreensAreGone(t *testing.T) {
 	if got, want := len(Screens()), int(ScreenMigrateSaves)+1; got != want {
 		t.Errorf("screens = %d, want %d", got, want)
 	}
-}
-
-func TestLineMigrateFromGameOptions(t *testing.T) {
-	tbl, stack := newTable(), router.NewStack()
-	step(t, tbl, stack, ScreenSplash, OutcomeReady, ScreenPlatforms)
-	step(t, tbl, stack, ScreenPlatforms, OutcomeOpenPlatform, ScreenGames)
-	step(t, tbl, stack, ScreenGames, OutcomeOpenGame, ScreenDetails)
-	step(t, tbl, stack, ScreenDetails, OutcomeOptions, ScreenGameOptions)
-	step(t, tbl, stack, ScreenGameOptions, OutcomeSyncStatus, ScreenSyncLine)
-	step(t, tbl, stack, ScreenSyncLine, OutcomeBack, ScreenGameOptions)
 }
 
 func walkToEntryMigrate(t *testing.T, tbl *table, stack *router.Stack) {
