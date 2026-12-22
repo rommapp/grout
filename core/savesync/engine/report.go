@@ -65,6 +65,7 @@ type Line struct {
 	SavePath      string          `json:"save_path"`
 	Backup        string          `json:"backup"`
 	Error         string          `json:"error"`
+	Err           error           `json:"-"`
 }
 
 type Report struct {

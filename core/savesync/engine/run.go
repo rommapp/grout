@@ -118,6 +118,7 @@ func failedLine(line Line, err error) Line {
 	}
 	line.Outcome = OutcomeFailed
 	line.Error = err.Error()
+	line.Err = err
 	return line
 }
 

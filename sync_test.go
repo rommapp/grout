@@ -3,7 +3,9 @@ package grout
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -263,6 +265,9 @@ func TestSyncSkipsGameBeingFetched(t *testing.T) {
 	l := lineFor(t, r, 1)
 	if l.Outcome != engine.OutcomeFailed || l.Error != "the game is downloading" || r.Lines[0].GameID != 1 {
 		t.Fatalf("line = %+v lines = %+v", l, r.Lines)
+	}
+	if CodeOf(l.Err) != CodeBusy {
+		t.Fatalf("code = %q", CodeOf(l.Err))
 	}
 	if l := lineFor(t, r, 2); l.Outcome != engine.OutcomeDone {
 		t.Fatalf("line = %+v", l)
@@ -811,7 +816,7 @@ func TestResolveConflictsDownloadingGame(t *testing.T) {
 	if l := lineFor(t, r, 1); l.Outcome != engine.OutcomeDone {
 		t.Fatalf("line = %+v", l)
 	}
-	if l := lineFor(t, r, 2); l.Outcome != engine.OutcomeFailed || l.Error != "the game is downloading" {
+	if l := lineFor(t, r, 2); l.Outcome != engine.OutcomeFailed || l.Error != "the game is downloading" || CodeOf(l.Err) != CodeBusy {
 		t.Fatalf("line = %+v", l)
 	}
 	runs, err := historyRuns(e.g)
@@ -906,5 +911,22 @@ func TestPendingConflictsOnlyForSignedInDevice(t *testing.T) {
 	}
 	if got, err := e.g.PendingConflicts(ctx); err != nil || len(got) != 1 || got[0].GameID != 1 {
 		t.Fatalf("conflicts = %+v err = %v", got, err)
+	}
+}
+
+func TestClassifyLinesGivesEveryFailureACode(t *testing.T) {
+	busy := newError(CodeBusy, errors.New("held"))
+	lines := []engine.Line{
+		{GameID: 1, Outcome: engine.OutcomeDone},
+		{GameID: 2, Outcome: engine.OutcomeFailed, Err: &url.Error{Op: "Get", URL: "https://romm.test", Err: errors.New("refused")}},
+		{GameID: 3, Outcome: engine.OutcomeFailed, Err: busy},
+		{GameID: 4, Outcome: engine.OutcomeFailed, Err: errors.New("odd")},
+	}
+	classifyLines(lines)
+	want := []Code{"", CodeServerUnreachable, CodeBusy, CodeInternal}
+	for i, l := range lines {
+		if got := CodeOf(l.Err); got != want[i] {
+			t.Errorf("line %d code = %q want %q", l.GameID, got, want[i])
+		}
 	}
 }

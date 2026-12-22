@@ -191,6 +191,13 @@ func failedGameLine(id int, name, launch string, err error) engine.Line {
 		Reason:  savesync.ReasonFailed,
 		Outcome: engine.OutcomeFailed,
 		Error:   err.Error(),
+		Err:     err,
+	}
+}
+
+func classifyLines(lines []engine.Line) {
+	for i, l := range lines {
+		lines[i].Err = classify(context.Background(), l.Err, CodeInternal)
 	}
 }
 
@@ -276,7 +283,7 @@ func (g *Grout) Sync(ctx context.Context, o SyncOptions, progress func(library.P
 	defer release()
 	lines := map[int]engine.Line{}
 	for _, id := range taken {
-		lines[id] = failedGameLine(id, "", "", errDownloading)
+		lines[id] = failedGameLine(id, "", "", newError(CodeBusy, errDownloading))
 	}
 	var games []engine.Game
 	for _, id := range free {
@@ -326,6 +333,7 @@ func (g *Grout) Sync(ctx context.Context, o SyncOptions, progress func(library.P
 	if o.GameID != 0 || o.RomPath != "" {
 		scope = history.ScopeGame
 	}
+	classifyLines(rep.Lines)
 	g.saveRun(&rep, source, scope, started)
 	return rep, finish(ctx, runErr)
 }
@@ -449,6 +457,7 @@ func (g *Grout) ResolveConflicts(ctx context.Context, o ResolveOptions, progress
 		}
 		rep.Lines = append(rep.Lines, lines...)
 		if err != nil {
+			classifyLines(rep.Lines)
 			g.saveRun(&rep, source, scope, started)
 			return rep, err
 		}
@@ -456,6 +465,7 @@ func (g *Grout) ResolveConflicts(ctx context.Context, o ResolveOptions, progress
 			report(library.Progress{Stage: library.StageSync, Done: i + 1, Total: len(o.Choices)})
 		}
 	}
+	classifyLines(rep.Lines)
 	g.saveRun(&rep, source, scope, started)
 	return rep, finish(ctx, nil)
 }
@@ -483,7 +493,7 @@ func (g *Grout) resolveOne(ctx context.Context, s syncSession, c ConflictChoice,
 	free, _, release := g.reserve([]int{id})
 	defer release()
 	if len(free) == 0 {
-		return []engine.Line{failedGameLine(id, "", "", errDownloading)}, engine.Line{}, nil
+		return []engine.Line{failedGameLine(id, "", "", newError(CodeBusy, errDownloading))}, engine.Line{}, nil
 	}
 	game, err := g.scopedGame(ctx, s, id)
 	if err != nil {
@@ -518,6 +528,7 @@ func (g *Grout) ChooseChannel(ctx context.Context, o ChooseOptions) (engine.Repo
 		return engine.Report{}, err
 	}
 	rep, err := s.eng.Choose(ctx, game, o.ChannelID)
+	classifyLines(rep.Lines)
 	g.saveRun(&rep, source, history.ScopeGame, started)
 	return rep, syncError(ctx, err)
 }
