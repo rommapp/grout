@@ -1060,3 +1060,55 @@ func TestRememberCoreFailureOnlyWarns(t *testing.T) {
 		}
 	}
 }
+
+func TestStatesOnlyKeepLocalRecordsCarriedSave(t *testing.T) {
+	r := newRunEnv(t)
+	putState(t, r, "3_2026-12-01_10-00-00.state", "mine")
+	cur := r.snapshot(t, 4, "theirs")
+	r.withStates(cur, "mgba", map[string]romm.SnapshotState{"auto": {ID: 1, ContentHash: sum("a")}})
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "default", 5, cur)}
+	if c := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll})); c.Reason != savesync.ReasonConflictStatesFirstSync {
+		t.Fatalf("conflict line %+v", c)
+	}
+	carried := r.snapshot(t, 9, "theirs")
+	r.withStates(carried, "mgba", map[string]romm.SnapshotState{"3": {ID: 2, ContentHash: sum("mine")}})
+	r.srv.Pushes = []pushResult{{R: romm.PushResult{Kind: romm.PushWritten, Snapshot: carried}}}
+	rep, err := r.e.Resolve(context.Background(), stateGame(), ChoiceKeepLocal, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line := oneLine(t, rep); line.Outcome != OutcomeDone {
+		t.Fatalf("resolve line %+v", line)
+	}
+	if m := lastPush(t, r).Manifest; m.Save != nil {
+		t.Fatalf("manifest save %+v", m.Save)
+	}
+	rec, _, _ := r.e.Records.Record(context.Background(), "dev-a", 5)
+	if rec.Held != 9 || rec.Hashes != hashOf(t, []byte("theirs")) || rec.Shape != romm.ShapeSingle || rec.Format != romm.FormatNative {
+		t.Fatalf("record after keep local %+v", rec)
+	}
+
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "default", 5, carried)}
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Reason != savesync.ReasonDownloadLocalMissing || line.Outcome != OutcomeDone {
+		t.Fatalf("download line %+v", line)
+	}
+	placed := "mnt/SDCARD/Saves/GBA/Game.srm"
+	if got := get(t, r.root, placed); got != "theirs" {
+		t.Fatalf("save %q", got)
+	}
+	if get(t, r.root, statesDir+"/3_2026-12-01_10-00-00.state") != "mine" {
+		t.Fatal("state replaced")
+	}
+
+	put(t, r.root, placed, "mine-later")
+	r.srv.Pushes = []pushResult{{R: written(10)}}
+	line = oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Reason != savesync.ReasonPushLocalChanged || line.Outcome != OutcomeDone {
+		t.Fatalf("push line %+v", line)
+	}
+	m := lastPush(t, r).Manifest
+	if m.ExpectedCurrentID == nil || *m.ExpectedCurrentID != 9 || m.Save == nil || m.Save.Hash != sum("mine-later") {
+		t.Fatalf("manifest %+v", m)
+	}
+}

@@ -221,10 +221,15 @@ func (e *Engine) recordPush(ctx context.Context, g Game, channelID string, l loc
 		State:     l.State,
 		SyncedAt:  e.Clock(),
 	}
-	if l.Save != nil {
+	switch carried := res.Snapshot.Save; {
+	case l.Save != nil:
 		rec.Hashes = *l.Save
 		rec.Shape = l.Shape
 		rec.Format = l.Format
+	case carried != nil:
+		rec.Hashes = savesync.Hashes{Content: carried.ContentHash, Identity: carried.IdentityHash}
+		rec.Shape = carried.Shape
+		rec.Format = carried.Format
 	}
 	if err := e.Records.PutRecord(ctx, rec); err != nil {
 		return err
