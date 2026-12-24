@@ -8,7 +8,7 @@ Pinned sources:
 
 - RomM `master` at [`f4faf6a`](https://github.com/rommapp/romm/tree/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad), which includes save channels and snapshots ([#5198](https://github.com/rommapp/romm/pull/5198), merged as `8a1e628`).
 - The client contract in [rommapp/romm#5175](https://github.com/rommapp/romm/issues/5175), read on 2026-11-24.
-- Argosy `main` at [`462b965`](https://github.com/rommapp/argosy-launcher/tree/462b9653720f039209a42fd480effa540f94147a), which builds its saves with sigil at `4d94424`.
+- Argosy `main` at [`fb75216`](https://github.com/rommapp/argosy-launcher/tree/fb75216c894258eff3961c5c0267320cea4d91c8), which builds its saves with sigil at `7d2e26b`.
 
 ## Open disagreements
 
@@ -16,7 +16,7 @@ Each entry needs a ruling from the owner. The proposed ruling is what Grout woul
 
 ### O1. Which file a channel belongs to
 
-- **Argosy** keys channels to the RomM file whose name equals the file it launched. Only when none matches does it fall back to RomM's rule. [`SnapshotFileResolver.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotFileResolver.kt#L11-L33)
+- **Argosy** keys channels to the RomM file whose name equals the file it launched. Only when none matches does it fall back to RomM's rule. [`SnapshotFileResolver.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotFileResolver.kt#L12-L34)
 - **RomM** picks one file per ROM, `sync_file`: game files present on disk, sorted by lowercase name, the first `.cue`, `.gdi`, `.ccd`, `.mds` or `.toc`, else the first file. `GET /api/roms/{id}` returns it as `channel_file_id`. The migration and legacy slot uploads key channels to it. [`legacy.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/snapshots/legacy.py#L51-L73), [`rom.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/endpoints/responses/rom.py#L777-L791)
 - **Effect:** on a multi-file ROM where Argosy launches a file other than RomM's pick (a `.bin`, a second disc, an extracted file named like a RomM file), Argosy and the web player use separate channels and never see each other's saves.
 - **Examples:**
@@ -36,14 +36,14 @@ Each entry needs a ruling from the owner. The proposed ruling is what Grout woul
 
 - **Contract:** "join the channel the user picked last, else the most recent. Create one labelled `default` only when the file has none."
 - **RomM** stores no "picked last". `GET /api/channels?rom_file_id=` lists the caller's channels newest `updated_at` first. [`channels.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/endpoints/channels.py#L50-L112), [`channel.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/models/channel.py#L17-L59)
-- **Argosy** uses the channel id it stored for the game. Without one, it takes the user's own channel labelled `default` (case-insensitive) with the newest current, and ignores channels with any other label. It moves to another channel only when the user picks one. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L297-L329)
+- **Argosy** uses the channel id it stored for the game. Without one, it takes the user's own channel labelled `default` (case-insensitive) with the newest current, and ignores channels with any other label. It moves to another channel only when the user picks one. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L449-L481)
 - **Effect:** a user who switches to a channel named "Speedrun" in the web UI stays on `default` in Argosy, while a client following the contract joins "Speedrun".
 - **Proposed ruling:** Grout follows Argosy: the stored channel, else the own `default` channel with the newest current, else a new `default`. RomM is asked either to store the user's pick or to drop "picked last" from the contract.
 - **Ruling:** as proposed (owner, 2026-11-24).
 
 ### O3. Duplicate `default` channels
 
-- **Argosy** creates a channel by its first push, with a random UUID and the label `default`. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L476-L497)
+- **Argosy** creates a channel by its first push, with a random UUID and the label `default`. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L741-L764)
 - **RomM** does not make labels unique. A push with a new `channel_id` and a label creates a channel every time. [`write.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/snapshots/write.py#L656-L679)
 - **Effect:** two devices that first push the same game before either lists the other's channel create two `default` channels. Nothing merges them. Each client then follows whichever has the newest current, so the older one's progress sits in a channel nobody uses.
 - **Proposed ruling:** Grout lists channels immediately before creating one, and otherwise follows O2. RomM is asked to return the existing `default` channel for a file instead of creating a second one.
@@ -52,7 +52,7 @@ Each entry needs a ruling from the owner. The proposed ruling is what Grout woul
 ### O4. Comparing native saves that carry a clock
 
 - **RomM** computes an `identity_hash` for every save, ignoring members whose names end in `.rtc`, so a clock tick is not new progress. [`hashing.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/snapshots/hashing.py#L18-L41)
-- **Argosy** reads the server's `identity_hash` only when the save's format is not `native`. For a native save it compares by content hash alone. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L685-L687)
+- **Argosy** reads the server's `identity_hash` only when the save's format is not `native`. For a native save it compares by content hash alone. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L967-L969)
 - **Effect:** a native multi-file save with a `.rtc` member that differs only in its clock is a conflict on Argosy's first sync, but RomM treats it as unchanged.
 - **Proposed ruling:** Grout uses `identity_hash` for both formats, as RomM defines it. Argosy is asked to do the same.
 - **Ruling:** as proposed (owner, 2026-11-24).
@@ -61,7 +61,7 @@ Each entry needs a ruling from the owner. The proposed ruling is what Grout woul
 
 - **Contract:** after a conflict, keeping the local save is a push "expecting current, which lands on top".
 - **RomM** carries forward the parent's states for every core a push does not list. [`manifest.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/snapshots/manifest.py#L57-L75)
-- **Argosy** names its held snapshot as the parent on every push, including keep-mine over a newer current. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L190-L268)
+- **Argosy** names its held snapshot as the parent on every push, including keep-mine over a newer current. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L334-L420)
 - **Effect:** the new current takes its states from the older held snapshot. States another device pushed since then drop out of the current. They remain in history.
 - **Proposed ruling:** Grout leaves the parent out on keep-mine, so the parent is the current. Argosy is asked to do the same.
 - **Ruling:** as proposed (owner, 2026-11-24).
@@ -77,11 +77,11 @@ Each entry needs a ruling from the owner. The proposed ruling is what Grout woul
 
 These break a rule the contract states. Grout follows the contract, and each is reported to Argosy. Each needs the owner's agreement that Grout does not match it.
 
-- **A1. A claim before the save is written.** Argosy sends `GET /api/snapshots/{id}?hold=true` before it downloads and places the save. If placement fails, RomM believes the device holds a snapshot it never received. Grout downloads, verifies the hash, backs up, places, then claims. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L532-L587) Ruling: Grout does not copy it (owner, 2026-11-24).
-- **A2. Placement ignores the save's format.** Argosy chooses sigil restore or a native copy by its own routing for the game, not by the snapshot's `format`, so a native save from another client goes through sigil restore. Grout chooses by `format`. [`SaveDownloader.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/repository/SaveDownloader.kt#L120-L240) Ruling: Grout does not copy it (owner, 2026-11-24).
-- **A3. Queued pushes lose hardcore.** Offline and queued pushes always send `is_hardcore: false`. [`SnapshotSyncRouter.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncRouter.kt#L81-L96) Ruling: Grout does not copy it (owner, 2026-11-24).
-- **A4. Force upload over another device's save.** The game-details sync button runs the pre-snapshot check over `/api/saves`, then pushes the local save on top of whatever is current. Argosy documents this bug in its own `docs/save-sync-flow.md`. [`SaveSyncRepository.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/repository/SaveSyncRepository.kt#L539-L567) Ruling: Grout does not copy it (owner, 2026-11-24).
-- **A5. Pre-snapshot conflict checks on a snapshot server.** The background upload of queued saves runs the old `/api/saves` conflict check before the snapshot push, which can report false conflicts. [`SyncCoordinator.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/SyncCoordinator.kt#L831-L857) Ruling: Grout does not copy it (owner, 2026-11-24).
+- **A1. A claim before the save is written.** Argosy sends `GET /api/snapshots/{id}?hold=true` before it downloads and places the save. If placement fails, RomM believes the device holds a snapshot it never received. Grout downloads, verifies the hash, backs up, places, then claims. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L804-L859) Ruling: Grout does not copy it (owner, 2026-11-24).
+- **A2. Placement ignores the save's format.** Argosy chooses sigil restore or a native copy by its own routing for the game, not by the snapshot's `format`, so a native save from another client goes through sigil restore. Grout chooses by `format`. [`SaveDownloader.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/repository/SaveDownloader.kt#L124-L249) Ruling: Grout does not copy it (owner, 2026-11-24).
+- **A3. Queued pushes lose hardcore.** Offline and queued pushes always send `is_hardcore: false`. [`SnapshotSyncRouter.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncRouter.kt#L94-L109) Ruling: Grout does not copy it (owner, 2026-11-24).
+- **A4. Force upload over another device's save.** The game-details sync button runs the pre-snapshot check over `/api/saves`, then pushes the local save on top of whatever is current. Argosy documents this bug in its own `docs/save-sync-flow.md`. [`SaveSyncRepository.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/repository/SaveSyncRepository.kt#L610-L638) Ruling: Grout does not copy it (owner, 2026-11-24).
+- **A5. Pre-snapshot conflict checks on a snapshot server.** The background upload of queued saves runs the old `/api/saves` conflict check before the snapshot push, which can report false conflicts. [`SyncCoordinator.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/SyncCoordinator.kt#L869-L897) Ruling: Grout does not copy it (owner, 2026-11-24).
 
 ## RomM contract text that does not match RomM's code
 
@@ -105,27 +105,27 @@ Argosy and RomM agree on these. Each becomes a golden test in Grout.
 
 ### Format and shape
 
-- A save is `neutral` when sigil built it from the emulator's files, and `native` when it is the emulator's own files. Argosy pushes `neutral` for every game sigil has a layout for, and `native` for the rest. [`SigilSaveHandler.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/platform/SigilSaveHandler.kt#L416-L423), [`assets.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/models/assets.py#L42-L52)
-- Shapes are `SINGLE` (one raw file, never a zip), `MULTI` and `FOLDER` (a zip). [`SigilSaveHandler.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/platform/SigilSaveHandler.kt#L243-L261), [`snapshots.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/endpoints/snapshots.py#L438-L441)
+- A save is `neutral` when sigil built it from the emulator's files, and `native` when it is the emulator's own files. Argosy pushes `neutral` for every game sigil has a layout for, and `native` for the rest. [`SigilSaveHandler.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/platform/SigilSaveHandler.kt#L618-L625), [`assets.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/models/assets.py#L42-L52)
+- Shapes are `SINGLE` (one raw file, never a zip), `MULTI` and `FOLDER` (a zip). [`SigilSaveHandler.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/platform/SigilSaveHandler.kt#L355-L377), [`snapshots.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/endpoints/snapshots.py#L438-L441)
 - A neutral `SINGLE` upload is named after its member, for example `save.sram`, because RomM checks that name.
 - Shape and format are part of what makes two uploads the same, so a save keeps the shape and format it was first pushed with. [`manifest.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/snapshots/manifest.py#L78-L95)
 
 ### Hashing
 
 - A file that is not a zip hashes as the MD5 of its bytes, lowercase hex.
-- A zip whose first entry starts at byte 0 hashes member by member: drop directory entries, sort the names as stored (case-sensitive, by code point), write `name:md5` for each, join with `\n` and no trailing newline, and take the MD5 of that text as UTF-8. Argosy hashes a save folder the same way, with names `<folder>/<relative path>`. [`SaveArchiver.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/SaveArchiver.kt#L966-L993), [`assets_handler.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/filesystem/assets_handler.py#L223-L263)
+- A zip whose first entry starts at byte 0 hashes member by member: drop directory entries, sort the names as stored (case-sensitive, by code point), write `name:md5` for each, join with `\n` and no trailing newline, and take the MD5 of that text as UTF-8. Argosy hashes a save folder the same way, with names `<folder>/<relative path>`. [`SaveArchiver.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/SaveArchiver.kt#L1046-L1073), [`assets_handler.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/filesystem/assets_handler.py#L223-L263)
 - A neutral unit's hashes are the ones sigil computes for it.
-- Two saves are the same when their identity hashes or their content hashes match, subject to [O4](#o4-comparing-native-saves-that-carry-a-clock). [`SnapshotDecision.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotDecision.kt#L3-L6)
+- Two saves are the same when their identity hashes or their content hashes match, subject to [O4](#o4-comparing-native-saves-that-carry-a-clock). [`SnapshotDecision.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotDecision.kt#L3-L6)
 
 ### Channels
 
-- The default channel is labelled `default`. Argosy files its own `autosave` and `default` names under it. RomM's migration made a `default` channel for every legacy `autosave` or `default` slot. [`SnapshotChannels.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotChannels.kt#L10-L21), [`legacy.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/snapshots/legacy.py#L13-L33)
+- The default channel is labelled `default`. Argosy files its own `autosave` and `default` names under it. RomM's migration made a `default` channel for every legacy `autosave` or `default` slot. [`SnapshotChannels.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotChannels.kt#L10-L21), [`legacy.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/snapshots/legacy.py#L13-L33)
 - The client mints the channel's UUID and sends it with the label on the push that creates it.
-- A conflict branch that the user keeps as its own channel is labelled `<device name> <YYYY-MM-DD>`, with ` (2)`, ` (3)` and so on when taken. Argosy's device name is the phone's manufacturer and model. [`SnapshotChannels.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotChannels.kt#L23-L31)
+- A conflict branch that the user keeps as its own channel is labelled `<device name> <YYYY-MM-DD>`, with ` (2)`, ` (3)` and so on when taken. Argosy's device name is the phone's manufacturer and model. [`SnapshotChannels.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotChannels.kt#L23-L31)
 
 ### Decisions
 
-Per channel, comparing the snapshot the device holds, the channel's current, and the local save against the hash recorded at the last sync. A missing local save is never a change. [`SnapshotDecision.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotDecision.kt#L18-L51)
+Per channel, comparing the snapshot the device holds, the channel's current, and the local save against the hash recorded at the last sync. A missing local save is never a change. [`SnapshotDecision.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotDecision.kt#L29-L61)
 
 | Held | Current | Local | Action |
 |------|---------|-------|--------|
@@ -143,7 +143,7 @@ Per channel, comparing the snapshot the device holds, the channel's current, and
 
 - `POST /api/snapshots?device_id=<id>`, multipart with a `manifest` JSON part and only the parts RomM lacks.
 - Always send `expected_current_id`, as a number or as `null` for an empty channel.
-- `400 {"missing": [...]}`: send again once with the listed parts. [`SnapshotPusher.kt`](https://github.com/rommapp/argosy-launcher/blob/462b9653720f039209a42fd480effa540f94147a/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotPusher.kt#L41-L62)
+- `400 {"missing": [...]}`: send again once with the listed parts. [`SnapshotPusher.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotPusher.kt#L42-L63)
 - `404 {"detail": "Parent snapshot not found"}`: send again once without `parent_snapshot_id`.
 - `200`: the push matched the current. The device now holds it, and the local hash becomes the recorded one.
 - `409` with `current`, `branch` and `reason`: the channel moved on and the push was kept as a branch. This is a conflict for the user.
