@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	SchemaVersion          = 2
+	SchemaVersion          = 3
 	UnshippedSchemaVersion = 1
 )
 
@@ -61,7 +61,6 @@ func quoted[T ~string](values []T) string {
 func Tables() []store.Table {
 	shapes := quoted(romm.SaveShapes())
 	formats := quoted(romm.SaveFormats())
-	reasons := quoted(savesync.Reasons())
 	recordShapes := "'', " + shapes
 	recordFormats := "'', " + formats
 	return []store.Table{
@@ -85,7 +84,19 @@ func Tables() []store.Table {
 			channel_id TEXT NOT NULL,
 			PRIMARY KEY (device_id, rom_file_id)
 		)`}},
-		{Name: "sync_conflicts", DDL: []string{fmt.Sprintf(`CREATE TABLE sync_conflicts (
+		{Name: "sync_conflicts", DDL: []string{conflictsDDL("sync_conflicts")}},
+		{Name: "sync_game_cores", DDL: []string{`CREATE TABLE sync_game_cores (
+			device_id TEXT NOT NULL,
+			rom_file_id INTEGER NOT NULL,
+			core TEXT NOT NULL,
+			emulator TEXT NOT NULL,
+			PRIMARY KEY (device_id, rom_file_id)
+		)`}},
+	}
+}
+
+func conflictsDDL(name string) string {
+	return fmt.Sprintf(`CREATE TABLE %s (
 			device_id TEXT NOT NULL,
 			rom_file_id INTEGER NOT NULL,
 			game_id INTEGER NOT NULL,
@@ -102,8 +113,28 @@ func Tables() []store.Table {
 			branch_id INTEGER NOT NULL,
 			recorded_at TEXT NOT NULL,
 			PRIMARY KEY (device_id, rom_file_id)
-		)`, reasons, shapes, formats)}},
+		)`, name, quoted(savesync.Reasons()), quoted(romm.SaveShapes()), quoted(romm.SaveFormats()))
+}
+
+const conflictColumns = `device_id, rom_file_id, game_id, channel_id, reason, local_content, local_identity,
+	local_shape, local_format, held_id, current_id, current_content, current_identity, branch_id, recorded_at`
+
+func Upgrades() []store.Upgrade {
+	return []store.Upgrade{{From: 2, Run: rebuildConflicts}}
+}
+
+func rebuildConflicts(tx *sql.Tx) error {
+	for _, stmt := range []string{
+		conflictsDDL("sync_conflicts_new"),
+		"INSERT INTO sync_conflicts_new (" + conflictColumns + ") SELECT " + conflictColumns + " FROM sync_conflicts",
+		"DROP TABLE sync_conflicts",
+		"ALTER TABLE sync_conflicts_new RENAME TO sync_conflicts",
+	} {
+		if _, err := tx.Exec(stmt); err != nil {
+			return fmt.Errorf("rebuilding sync_conflicts: %w", err)
+		}
 	}
+	return nil
 }
 
 func stamp(t time.Time) string {
@@ -269,6 +300,31 @@ func (r Records) PutConflict(ctx context.Context, deviceID string, c Conflict) e
 func (r Records) ClearConflict(ctx context.Context, deviceID string, romFileID int) error {
 	if _, err := r.DB.ExecContext(ctx, "DELETE FROM sync_conflicts WHERE device_id = ? AND rom_file_id = ?", deviceID, romFileID); err != nil {
 		return fmt.Errorf("clearing conflict %d: %w", romFileID, err)
+	}
+	return nil
+}
+
+func (r Records) GameCore(ctx context.Context, deviceID string, romFileID int) (core, emulator string, ok bool, err error) {
+	err = r.DB.QueryRowContext(ctx, "SELECT core, emulator FROM sync_game_cores WHERE device_id = ? AND rom_file_id = ?",
+		deviceID, romFileID).Scan(&core, &emulator)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", false, nil
+	}
+	if err != nil {
+		return "", "", false, fmt.Errorf("reading game core %d: %w", romFileID, err)
+	}
+	return core, emulator, true, nil
+}
+
+func (r Records) PutGameCore(ctx context.Context, deviceID string, romFileID int, core, emulator string) error {
+	if core == "" {
+		return fmt.Errorf("saving game core %d: empty core", romFileID)
+	}
+	_, err := r.DB.ExecContext(ctx, `INSERT INTO sync_game_cores (device_id, rom_file_id, core, emulator) VALUES (?, ?, ?, ?)
+		ON CONFLICT(device_id, rom_file_id) DO UPDATE SET core = excluded.core, emulator = excluded.emulator`,
+		deviceID, romFileID, core, emulator)
+	if err != nil {
+		return fmt.Errorf("saving game core %d: %w", romFileID, err)
 	}
 	return nil
 }

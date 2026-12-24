@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"slices"
 
 	_ "modernc.org/sqlite"
 )
@@ -19,6 +20,11 @@ const (
 type Table struct {
 	Name string
 	DDL  []string
+}
+
+type Upgrade struct {
+	From int
+	Run  func(*sql.Tx) error
 }
 
 type Store struct {
@@ -44,14 +50,14 @@ func Open(path string, tables []Table) (*Store, error) {
 			return nil, err
 		}
 	}
-	if err := prepare(db, tables, SchemaVersion); err != nil {
+	if err := prepare(db, tables, SchemaVersion, nil); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("preparing %s: %w", path, err)
 	}
 	return &Store{DB: db}, nil
 }
 
-func OpenDurable(path string, version int, tables []Table) (*Store, error) {
+func OpenDurable(path string, version int, tables []Table, upgrades ...Upgrade) (*Store, error) {
 	db, err := openDB(path)
 	if err != nil {
 		return nil, err
@@ -61,15 +67,31 @@ func OpenDurable(path string, version int, tables []Table) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("reading %s: %w", path, err)
 	}
+	var steps []Upgrade
 	if current != 0 && current != version {
-		db.Close()
-		return nil, fmt.Errorf("%s has schema version %d, expected %d", path, current, version)
+		var ok bool
+		if steps, ok = upgradePath(current, version, upgrades); !ok {
+			db.Close()
+			return nil, fmt.Errorf("%s has schema version %d, expected %d", path, current, version)
+		}
 	}
-	if err := prepare(db, tables, version); err != nil {
+	if err := prepare(db, tables, version, steps); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("preparing %s: %w", path, err)
 	}
 	return &Store{DB: db}, nil
+}
+
+func upgradePath(from, to int, upgrades []Upgrade) ([]Upgrade, bool) {
+	var steps []Upgrade
+	for v := from; v < to; v++ {
+		i := slices.IndexFunc(upgrades, func(u Upgrade) bool { return u.From == v })
+		if i < 0 {
+			return nil, false
+		}
+		steps = append(steps, upgrades[i])
+	}
+	return steps, len(steps) > 0
 }
 
 func Discard(path string, version int) error {
@@ -112,7 +134,7 @@ func (s *Store) Close() error {
 	return s.DB.Close()
 }
 
-func prepare(db *sql.DB, tables []Table, version int) error {
+func prepare(db *sql.DB, tables []Table, version int, upgrades []Upgrade) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
@@ -130,6 +152,11 @@ func prepare(db *sql.DB, tables []Table, version int) error {
 			if _, err := tx.Exec(stmt); err != nil {
 				return fmt.Errorf("creating %s: %w", t.Name, err)
 			}
+		}
+	}
+	for _, u := range upgrades {
+		if err := u.Run(tx); err != nil {
+			return fmt.Errorf("upgrading from schema version %d: %w", u.From, err)
 		}
 	}
 	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {

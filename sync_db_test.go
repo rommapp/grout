@@ -36,8 +36,35 @@ func TestOpenReplacesUnshippedSyncDB(t *testing.T) {
 	if err := g.saves.DB.QueryRow("SELECT COUNT(*) FROM sync_records WHERE device_id <> ''").Scan(&rows); err != nil {
 		t.Fatal(err)
 	}
-	if version != 2 || rows != 0 {
-		t.Fatalf("version = %d, rows = %d, want 2 and 0", version, rows)
+	if version != engine.SchemaVersion || rows != 0 {
+		t.Fatalf("version = %d, rows = %d, want %d and 0", version, rows, engine.SchemaVersion)
+	}
+}
+
+func TestSchemaVersionIsThree(t *testing.T) {
+	g := open(t, testOptions(t, t.TempDir()))
+	var version int
+	if err := g.saves.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if version != 3 {
+		t.Fatalf("version = %d, want 3", version)
+	}
+}
+
+func TestOpenUpgradesSchema2SyncDB(t *testing.T) {
+	dir := t.TempDir()
+	writeSyncDB(t, dir, 2)
+	g := open(t, testOptions(t, dir))
+	var version, rows int
+	if err := g.saves.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.saves.DB.QueryRow("SELECT COUNT(*) FROM sync_records").Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if version != 3 || rows != 1 {
+		t.Fatalf("version = %d, rows = %d, want 3 and 1", version, rows)
 	}
 }
 

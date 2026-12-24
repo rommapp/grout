@@ -170,7 +170,7 @@ func (g *Grout) open(o Options) error {
 	if err := store.Discard(savesPath, engine.UnshippedSchemaVersion); err != nil {
 		return newError(CodeStorage, err)
 	}
-	saves, err := store.OpenDurable(savesPath, engine.SchemaVersion, engine.Tables())
+	saves, err := store.OpenDurable(savesPath, engine.SchemaVersion, engine.Tables(), engine.Upgrades()...)
 	if err != nil {
 		return newError(CodeStorage, err)
 	}
