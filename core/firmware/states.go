@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -28,6 +29,8 @@ const (
 	stateVar        = "state"
 	coreFolderVar   = "core_folder"
 )
+
+var deviceVars = []string{"card", "roms", "bios", "saves"}
 
 var rootStateVars = []string{"platform", coreFolderVar, "stem"}
 
@@ -106,17 +109,39 @@ func parsePattern(pattern string) ([]patternPart, error) {
 	return parts, nil
 }
 
-var layoutProbe = time.Date(2031, time.November, 28, 23, 47, 59, 0, time.UTC)
+var layoutProbes = []time.Time{
+	time.Date(2031, time.November, 28, 23, 47, 59, 0, time.UTC),
+	time.Date(2031, time.January, 2, 3, 4, 5, 0, time.UTC),
+}
 
 func checkLayout(layout string) error {
 	if strings.ContainsAny(layout, "{}/") {
 		return fmt.Errorf("time layout %q must not contain {, } or /", layout)
 	}
-	t, err := time.Parse(layout, layoutProbe.Format(layout))
-	if err != nil || !t.Equal(layoutProbe) {
-		return fmt.Errorf("time layout %q does not round-trip to the second", layout)
+	for _, probe := range layoutProbes {
+		t, err := time.Parse(layout, probe.Format(layout))
+		if err != nil || !t.Equal(probe) {
+			return fmt.Errorf("time layout %q does not round-trip to the second", layout)
+		}
 	}
 	return nil
+}
+
+func (p StatePattern) name(stem, slot string, t time.Time) string {
+	var b strings.Builder
+	for _, part := range p.parts {
+		switch part.kind {
+		case literalPart:
+			b.WriteString(part.text)
+		case stemPart:
+			b.WriteString(stem)
+		case slotPart:
+			b.WriteString(slot)
+		case timePart:
+			b.WriteString(t.Format(part.text))
+		}
+	}
+	return b.String()
 }
 
 type patternMatch struct {
@@ -362,20 +387,7 @@ func (r *StateRules) FileName(slot string, t time.Time) (string, bool) {
 			if p.Slot != target || r.stem == "" && p.count(stemPart) > 0 {
 				continue
 			}
-			var b strings.Builder
-			for _, part := range p.parts {
-				switch part.kind {
-				case literalPart:
-					b.WriteString(part.text)
-				case stemPart:
-					b.WriteString(r.stem)
-				case slotPart:
-					b.WriteString(slot)
-				case timePart:
-					b.WriteString(t.Format(part.text))
-				}
-			}
-			name := b.String()
+			name := p.name(r.stem, slot, t)
 			if got, _, ok := r.Match(name); ok && got == slot {
 				return name, true
 			}
@@ -418,6 +430,38 @@ func (r *StateRules) DefaultCore(platform string) (string, bool) {
 	return id, ok
 }
 
+func absoluteRoot(root string) bool {
+	if strings.HasPrefix(root, "/") {
+		return true
+	}
+	parts := scanTemplate(root)
+	if len(parts) == 0 || !parts[0].isVar {
+		return false
+	}
+	name := parts[0].name
+	return slices.Contains(deviceVars, name) || IsEnvVar(name)
+}
+
+const sampleStem = "game"
+
+func screenshotState(screenshot string, slots []StatePattern) (string, bool) {
+	r := &StateRules{screenshot: screenshot, slots: slots}
+	for _, p := range slots {
+		for _, probe := range layoutProbes {
+			for digit := range 10 {
+				name, ok := r.Screenshot(p.name(sampleStem, strconv.Itoa(digit), probe))
+				if !ok {
+					continue
+				}
+				if _, _, matched := r.Match(name); matched {
+					return name, true
+				}
+			}
+		}
+	}
+	return "", false
+}
+
 func (v *validator) states() {
 	s := v.d.States
 	if s == nil {
@@ -426,7 +470,7 @@ func (v *validator) states() {
 	if !isSet(s.Root) {
 		v.errorf("states.root: required")
 	} else {
-		vars := append([]string{"card", "roms", "bios", "saves"}, rootStateVars...)
+		vars := append(slices.Clone(deviceVars), rootStateVars...)
 		v.fact("states.root", s.Root, factSpec{vars: vars})
 		for i, l := range leaves(s.Root) {
 			root := l.String()
@@ -437,7 +481,7 @@ func (v *validator) states() {
 			if !slices.Contains(Variables(root), coreFolderVar) {
 				v.errorf("%s: must contain {%s}", p, coreFolderVar)
 			}
-			if !strings.HasPrefix(root, "/") && !strings.HasPrefix(root, "{") {
+			if !absoluteRoot(root) {
 				v.errorf("%s: root must be an absolute path", p)
 			}
 		}
@@ -454,6 +498,12 @@ func (v *validator) states() {
 			}
 			if l.String() != "" && !slices.Contains(vars, stateVar) {
 				v.errorf("%s: must contain {%s}", p, stateVar)
+			}
+			if strings.Contains(l.String(), "/") {
+				v.errorf("%s: must not contain /", p)
+			}
+			if name, ok := screenshotState(l.String(), s.Slots); ok {
+				v.errorf("%s: thumbnail %q matches a slot pattern", p, name)
 			}
 		}
 	}

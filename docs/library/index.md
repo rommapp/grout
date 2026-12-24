@@ -153,9 +153,9 @@ gba = "mgba"
 
 | Key | Meaning |
 |---|---|
-| `root` | The folder holding one game's states for one core. It must be an absolute path and name `{core_folder}`. It can also use `{platform}`, `{stem}` (the ROM file name without its extension), `{card}`, `{roms}`, `{bios}`, `{saves}` and `{env.NAME}`. |
+| `root` | The folder holding one game's states for one core. It must be an absolute path, or start with `{card}`, `{roms}`, `{bios}`, `{saves}` or `{env.NAME}`, and it must name `{core_folder}`. It can also use `{platform}`, `{stem}` (the ROM file name without its extension), `{card}`, `{roms}`, `{bios}`, `{saves}` and `{env.NAME}`. |
 | `slots` | File name patterns, tried in order. `slot` is `auto`, `0` to `9`, or `{slot}` when the pattern captures it. Files matching no pattern are not states. |
-| `screenshot` | Optional. A state's thumbnail name, where `{state}` is the state file name without its last extension. |
+| `screenshot` | Optional. A state's thumbnail name, where `{state}` is the state file name without its last extension. It cannot contain `/` or give a name that a slot pattern matches. |
 | `auto_pushes` | Whether a change to the `auto` state alone is worth a push. Default `false`. |
 | `hardcore_download` | What downloading a hardcore snapshot does to local states, `clear` or `keep`. Default `clear`. |
 | `cores` | Maps a core folder name to a core id. An id is not empty and holds no `:`. |

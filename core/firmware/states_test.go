@@ -380,6 +380,14 @@ func TestValidateStates(t *testing.T) {
 		{"no slots", "[states]\n" + root + "\n", "states.slots: required"},
 		{"root without core_folder", "[states]\nroot = { value = \"/s/{stem}\" }\n" + slots + "\n", "{core_folder}"},
 		{"relative root", "[states]\nroot = { value = \"s/{core_folder}\" }\n" + slots + "\n", "absolute"},
+		{"unpadded layout", pattern("{time:200612150405}.state", "1"), "round-trip"},
+		{"root starts with platform", "[states]\nroot = { value = \"{platform}/{core_folder}\" }\n" + slots + "\n", "absolute"},
+		{"root starts with core_folder", "[states]\nroot = { value = \"{core_folder}/s\" }\n" + slots + "\n", "absolute"},
+		{"root starts with stem", "[states]\nroot = { value = \"{stem}/{core_folder}\" }\n" + slots + "\n", "absolute"},
+		{"screenshot with slash", "[states]\n" + root + "\n" + slots + "\nscreenshot = { value = \"shots/{state}.png\" }\n", "must not contain /"},
+		{"screenshot is a state", "[states]\n" + root + "\n" + slots + "\nscreenshot = { value = \"{state}.state\" }\n", "matches a slot pattern"},
+		{"screenshot is a numbered state", pattern("{slot}_{time:2006-01-02_15-04-05}.state", "{slot}") + "screenshot = { value = \"{state}.state\" }\n", "matches a slot pattern"},
+		{"screenshot is a stem state", pattern("{stem}.state{slot}", "{slot}") + "screenshot = { value = \"{state}.state1\" }\n", "matches a slot pattern"},
 		{"root variable", "[states]\nroot = { value = \"/s/{core_folder}/{rel}\" }\n" + slots + "\n", "{rel}"},
 		{"root hook", "[states]\nroot = { hook = \"muos_rom_root\" }\n" + slots + "\n", "states.root"},
 		{"root src", "[states]\nroot = { value = \"/s/{core_folder}\", src = \"a\" }\n" + slots + "\n", "src is not allowed"},
@@ -402,6 +410,15 @@ func TestValidateStates(t *testing.T) {
 	}
 	if got := statesErrors(t, statesSection); got != "" {
 		t.Errorf("valid section: %s", got)
+	}
+}
+
+func TestValidateStatesRootStart(t *testing.T) {
+	for _, root := range []string{"/s", "{card}/s", "{roms}/s", "{bios}/s", "{saves}/s", "{env.STATES}/s"} {
+		section := "[states]\nroot = { value = \"" + root + "/{core_folder}\" }\nslots = [ { pattern = \"resume.state\", slot = \"auto\" } ]\n"
+		if got := statesErrors(t, section); got != "" {
+			t.Errorf("%s: %s", root, got)
+		}
 	}
 }
 
