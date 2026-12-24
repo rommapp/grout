@@ -98,15 +98,17 @@ func namedCore(g Game) string {
 	return ""
 }
 
-func (e *Engine) rememberCore(ctx context.Context, g Game, line Line) error {
+func (e *Engine) rememberCore(ctx context.Context, g Game, line Line) {
 	core := namedCore(g)
 	if core == "" || line.Outcome != OutcomeDone && line.Outcome != OutcomeRecorded {
-		return nil
+		return
 	}
 	if _, ok := e.stateRules(g); !ok {
-		return nil
+		return
 	}
-	return e.Records.PutGameCore(ctx, e.DeviceID, g.RomFileID, core, g.Emulator)
+	if err := e.Records.PutGameCore(ctx, e.DeviceID, g.RomFileID, core, g.Emulator); err != nil {
+		e.warn("game core not remembered", "game", g.Name, "core", core, "err", err)
+	}
 }
 
 func (e *Engine) gameCore(ctx context.Context, g Game, loc firmware.SaveLocation, rules *firmware.StateRules) (string, error) {

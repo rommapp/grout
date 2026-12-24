@@ -1026,3 +1026,18 @@ func TestSyncWithoutGamesUsesRecordedCore(t *testing.T) {
 		t.Fatalf("line = %+v", l)
 	}
 }
+
+func TestSyncEngineLogsToTheFacadeLogger(t *testing.T) {
+	e := newSyncEnv(t)
+	cfg, src, w, err := e.g.checkSync()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := e.g.prepareSync(context.Background(), cfg, src, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.eng.Log == nil || s.eng.Log != e.g.log {
+		t.Fatalf("engine log %v facade log %v", s.eng.Log, e.g.log)
+	}
+}

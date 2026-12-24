@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1019,6 +1021,42 @@ func TestSaveFailureAfterStagingCommitsNothing(t *testing.T) {
 		rec, _, _ := r.e.Records.Record(context.Background(), "dev-a", 5)
 		if rec.Held != 3 || len(r.srv.HoldCalls) != 0 {
 			t.Fatalf("%s: record %+v holds %v", name, rec, r.srv.HoldCalls)
+		}
+	}
+}
+
+func TestRememberCoreFailureOnlyWarns(t *testing.T) {
+	for _, resolve := range []bool{false, true} {
+		r := newRunEnv(t)
+		var logged bytes.Buffer
+		r.e.Log = slog.New(slog.NewTextHandler(&logged, nil))
+		if _, err := r.e.Records.DB.Exec(`CREATE TRIGGER fail_core BEFORE INSERT ON sync_game_cores BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+			t.Fatal(err)
+		}
+		put(t, r.root, gameSave, "mine")
+		r.srv.Pushes = []pushResult{{R: written(9)}}
+		var line Line
+		if resolve {
+			r.srv.Channel = []romm.Channel{channelFor("ch-1", "default", 5, r.snapshot(t, 4, "theirs"))}
+			if c := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll})); c.Reason != savesync.ReasonConflictFirstSync {
+				t.Fatalf("conflict line %+v", c)
+			}
+			rep, err := r.e.Resolve(context.Background(), stateGame(), ChoiceKeepLocal, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			line = oneLine(t, rep)
+		} else {
+			line = oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+		}
+		if line.Outcome != OutcomeDone || line.Error != "" {
+			t.Fatalf("resolve %v: line %+v", resolve, line)
+		}
+		if rec, _, _ := r.e.Records.Record(context.Background(), "dev-a", 5); rec.Held != 9 {
+			t.Fatalf("resolve %v: record %+v", resolve, rec)
+		}
+		if !strings.Contains(logged.String(), "level=WARN") || !strings.Contains(logged.String(), "disk full") {
+			t.Fatalf("resolve %v: log %q", resolve, logged.String())
 		}
 	}
 }

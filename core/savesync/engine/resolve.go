@@ -133,7 +133,8 @@ func (e *Engine) resolve(ctx context.Context, g Game, c Conflict, choice Choice,
 	if err != nil {
 		return err
 	}
-	return e.rememberCore(ctx, g, *line)
+	e.rememberCore(ctx, g, *line)
+	return nil
 }
 
 func (e *Engine) recordMoved(ctx context.Context, c Conflict, ch *romm.Channel, dryRun bool, line *Line) error {

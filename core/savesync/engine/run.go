@@ -281,9 +281,7 @@ func (e *Engine) syncGame(ctx context.Context, g Game, channels []romm.Channel, 
 		return res
 	}
 	if !o.DryRun {
-		if err := e.rememberCore(ctx, g, res.line); err != nil {
-			res.line = failedLine(res.line, err)
-		}
+		e.rememberCore(ctx, g, res.line)
 	}
 	return res
 }
