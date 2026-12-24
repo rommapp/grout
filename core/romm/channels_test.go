@@ -90,10 +90,10 @@ func TestPushSendsSavePart(t *testing.T) {
 		w.Write([]byte(`{"id":4}`))
 	}))
 	defer srv.Close()
-	part := &PushPart{FileName: "save.sram", Open: func() (io.ReadCloser, error) {
+	part := PushPart{Name: "save", FileName: "save.sram", Open: func() (io.ReadCloser, error) {
 		return io.NopCloser(bytes.NewReader([]byte("SAVEDATA"))), nil
 	}}
-	res, err := New(Options{BaseURL: srv.URL}).Push(context.Background(), "dev", Manifest{RomFileID: 1, ChannelID: "c"}, part)
+	res, err := New(Options{BaseURL: srv.URL}).Push(context.Background(), "dev", Manifest{RomFileID: 1, ChannelID: "c"}, []PushPart{part})
 	if err != nil || res.Kind != PushWritten {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
@@ -164,5 +164,94 @@ func TestDownloadSaveUsesDownloadPath(t *testing.T) {
 	}
 	if got.Header.Get("Authorization") != "Bearer t" || q.Has("device_id") {
 		t.Fatalf("auth=%q q=%v", got.Header.Get("Authorization"), q)
+	}
+}
+
+func TestPushWritesNamedParts(t *testing.T) {
+	var names []string
+	bodies := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mr, err := r.MultipartReader()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		for {
+			p, err := mr.NextPart()
+			if err != nil {
+				break
+			}
+			data, _ := io.ReadAll(p)
+			names = append(names, p.FormName())
+			bodies[p.FormName()] = p.FileName() + "|" + string(data)
+		}
+		w.WriteHeader(201)
+		w.Write([]byte(`{"id":5}`))
+	}))
+	defer srv.Close()
+	part := func(name, file, data string) PushPart {
+		return PushPart{Name: name, FileName: file, Open: func() (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader(data)), nil
+		}}
+	}
+	res, err := New(Options{BaseURL: srv.URL}).Push(context.Background(), "dev", Manifest{}, []PushPart{
+		part(StatePartName("mgba", "auto"), "game.state", "STATE"),
+		part(ScreenshotPartName("mgba", "auto"), "game.png", "PNG"),
+	})
+	if err != nil || res.Kind != PushWritten {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if got := strings.Join(names, ","); got != "manifest,state:mgba:auto,state:mgba:auto:screenshot" {
+		t.Fatalf("names=%s", got)
+	}
+	if bodies["state:mgba:auto"] != "game.state|STATE" || bodies["state:mgba:auto:screenshot"] != "game.png|PNG" {
+		t.Fatalf("bodies=%v", bodies)
+	}
+}
+
+func TestSnapshotGetSendsNoDeviceID(t *testing.T) {
+	var got http.Request
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = *r
+		w.Write([]byte(`{"id":42,"digest":"d"}`))
+	}))
+	defer srv.Close()
+	s, err := New(Options{BaseURL: srv.URL}).Snapshot(context.Background(), 42)
+	if err != nil || s.ID != 42 {
+		t.Fatalf("s=%+v err=%v", s, err)
+	}
+	if got.Method != http.MethodGet || got.URL.Path != "/api/snapshots/42" || got.URL.RawQuery != "" {
+		t.Fatalf("%s %s", got.Method, got.URL)
+	}
+}
+
+func TestDownloadStateAndScreenshotUseDownloadPath(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.RequestURI())
+		w.Write([]byte("bytes"))
+	}))
+	defer srv.Close()
+	c := New(Options{BaseURL: srv.URL})
+	for _, open := range []func() (*Body, error){
+		func() (*Body, error) {
+			return c.DownloadState(context.Background(), SnapshotState{DownloadPath: "/api/states/5/content?timestamp=1"})
+		},
+		func() (*Body, error) {
+			return c.DownloadScreenshot(context.Background(), ScreenshotRef{DownloadPath: "/api/screenshots/9/content?timestamp=2"})
+		},
+	} {
+		body, err := open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(body)
+		body.Close()
+		if string(b) != "bytes" {
+			t.Fatalf("body=%q", b)
+		}
+	}
+	if got := strings.Join(paths, " "); got != "/api/states/5/content?timestamp=1 /api/screenshots/9/content?timestamp=2" {
+		t.Fatalf("paths=%s", got)
 	}
 }

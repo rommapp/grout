@@ -88,6 +88,17 @@ type SnapshotSave struct {
 	Screenshot      *ScreenshotRef `json:"screenshot"`
 }
 
+type SnapshotState struct {
+	ID              int            `json:"id"`
+	FileName        string         `json:"file_name"`
+	FileSizeBytes   int64          `json:"file_size_bytes"`
+	ContentHash     string         `json:"content_hash"`
+	EmulatorVersion string         `json:"emulator_version"`
+	CoreVersion     string         `json:"core_version"`
+	DownloadPath    string         `json:"download_path"`
+	Screenshot      *ScreenshotRef `json:"screenshot"`
+}
+
 type Snapshot struct {
 	ID               int             `json:"id"`
 	Digest           string          `json:"digest"`
@@ -99,8 +110,10 @@ type Snapshot struct {
 	IsHardcore       bool            `json:"is_hardcore"`
 	CreatedAt        time.Time       `json:"created_at"`
 	Save             *SnapshotSave   `json:"save"`
-	HeldBy           []HeldBy        `json:"held_by"`
-	Thumbnail        *ScreenshotRef  `json:"thumbnail"`
+
+	States    map[string]map[string]SnapshotState `json:"states"`
+	HeldBy    []HeldBy                            `json:"held_by"`
+	Thumbnail *ScreenshotRef                      `json:"thumbnail"`
 }
 
 type Channel struct {
@@ -162,6 +175,10 @@ type Manifest struct {
 	ApproveHardcoreDowngrade bool          `json:"approve_hardcore_downgrade,omitempty"`
 	Emulator                 string        `json:"emulator,omitempty"`
 	Core                     string        `json:"core,omitempty"`
+
+	States          map[string]map[string]string `json:"states,omitempty"`
+	EmulatorVersion string                       `json:"emulator_version,omitempty"`
+	CoreVersion     string                       `json:"core_version,omitempty"`
 }
 
 type PushKind string

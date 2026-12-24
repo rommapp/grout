@@ -169,11 +169,14 @@ func (s *fakeServer) Channels(ctx context.Context, deviceID string, romFileIDs [
 	return out, nil
 }
 
-func (s *fakeServer) Push(ctx context.Context, deviceID string, m romm.Manifest, save *romm.PushPart) (romm.PushResult, error) {
+func (s *fakeServer) Push(ctx context.Context, deviceID string, m romm.Manifest, parts []romm.PushPart) (romm.PushResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	call := pushCall{DeviceID: deviceID, Manifest: m}
-	if save != nil {
+	for _, save := range parts {
+		if save.Name != "save" {
+			return romm.PushResult{}, fmt.Errorf("fake server: unexpected part %q", save.Name)
+		}
 		call.FileName = save.FileName
 		rc, err := save.Open()
 		if err != nil {

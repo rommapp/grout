@@ -223,10 +223,10 @@ func TestFakeServerServesAssets(t *testing.T) {
 	}
 }
 
-func pushPart(name string, data []byte) *romm.PushPart {
-	return &romm.PushPart{FileName: name, Open: func() (io.ReadCloser, error) {
+func pushPart(name string, data []byte) []romm.PushPart {
+	return []romm.PushPart{{Name: "save", FileName: name, Open: func() (io.ReadCloser, error) {
 		return io.NopCloser(bytes.NewReader(data)), nil
-	}}
+	}}}
 }
 
 func saveManifest(channel string, data []byte, hardcore bool) romm.Manifest {
@@ -311,7 +311,7 @@ func TestFakePushUnchanged(t *testing.T) {
 	}
 	id := first.Snapshot.ID
 	m.ExpectedCurrentID = &id
-	for _, part := range []*romm.PushPart{nil, pushPart("a.srm", data)} {
+	for _, part := range [][]romm.PushPart{nil, pushPart("a.srm", data)} {
 		res, err := f.Client.Push(ctx, "dev", m, part)
 		if err != nil || res.Kind != romm.PushUnchanged || res.Snapshot.ID != id {
 			t.Fatalf("res = %+v err = %v", res, err)

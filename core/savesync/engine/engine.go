@@ -12,7 +12,7 @@ import (
 
 type Server interface {
 	Channels(ctx context.Context, deviceID string, romFileIDs []int) ([]romm.Channel, error)
-	Push(ctx context.Context, deviceID string, m romm.Manifest, save *romm.PushPart) (romm.PushResult, error)
+	Push(ctx context.Context, deviceID string, m romm.Manifest, parts []romm.PushPart) (romm.PushResult, error)
 	Hold(ctx context.Context, deviceID string, snapshotID int) (romm.Snapshot, error)
 	DownloadSave(ctx context.Context, s romm.SnapshotSave) (*romm.Body, error)
 	Saves(ctx context.Context, romIDs []int) ([]romm.Save, error)

@@ -244,3 +244,48 @@ func TestManifestSaveRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestSnapshotDecodesStates(t *testing.T) {
+	body := strings.Replace(snap(7, "channel"), `"states":{}`, `"states":{"mgba":{"auto":{"id":20,"file_name":"g.state.auto","file_size_bytes":8,"content_hash":"aa","emulator_version":null,"core_version":null,"download_path":"/api/states/20/content","screenshot":null},"3":{"id":21,"file_name":"g.state3","file_size_bytes":9,"content_hash":"bb","emulator_version":"1.2","core_version":"0.10","download_path":"/api/states/21/content","screenshot":{"id":9,"download_path":"/api/screenshots/9/content"}}}}`, 1)
+	var s Snapshot
+	if err := json.Unmarshal([]byte(body), &s); err != nil {
+		t.Fatal(err)
+	}
+	st := s.States["mgba"]["3"]
+	if st.ContentHash != "bb" || st.DownloadPath != "/api/states/21/content" {
+		t.Fatalf("%+v", st)
+	}
+	if st.ID != 21 || st.FileName != "g.state3" || st.FileSizeBytes != 9 || st.EmulatorVersion != "1.2" || st.CoreVersion != "0.10" ||
+		st.Screenshot == nil || st.Screenshot.ID != 9 {
+		t.Fatalf("%+v", st)
+	}
+	if s.States["mgba"]["auto"].Screenshot != nil {
+		t.Fatalf("%+v", s.States["mgba"]["auto"])
+	}
+}
+
+func TestManifestOmitsStatesWhenEmpty(t *testing.T) {
+	for _, states := range []map[string]map[string]string{nil, {}} {
+		b, err := json.Marshal(Manifest{States: states})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, absent := range []string{"states", "emulator_version", "core_version"} {
+			if strings.Contains(string(b), absent) {
+				t.Fatalf("%s has %s", b, absent)
+			}
+		}
+	}
+}
+
+func TestManifestSendsStatesAndNullSave(t *testing.T) {
+	b, err := json.Marshal(Manifest{States: map[string]map[string]string{"mgba": {"auto": "hh"}}, EmulatorVersion: "1.2", CoreVersion: "0.10"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"save":null`, `"states":{"mgba":{"auto":"hh"}}`, `"emulator_version":"1.2"`, `"core_version":"0.10"`} {
+		if !strings.Contains(string(b), want) {
+			t.Fatalf("%s missing %s", b, want)
+		}
+	}
+}

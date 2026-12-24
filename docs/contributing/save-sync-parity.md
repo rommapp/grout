@@ -144,6 +144,8 @@ Per channel, comparing the snapshot the device holds, the channel's current, and
 - `POST /api/snapshots?device_id=<id>`, multipart with a `manifest` JSON part and only the parts RomM lacks.
 - Always send `expected_current_id`, as a number or as `null` for an empty channel.
 - `400 {"missing": [...]}`: send again once with the listed parts. [`SnapshotPusher.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotPusher.kt#L42-L63)
+- A state goes in the part `state:<core>:<slot>`, and its manifest hash is that file's content hash under [Hashing](#hashing). [`write.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/snapshots/write.py#L445-L485), [`assets_handler.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/filesystem/assets_handler.py#L464-L475)
+- `missing` names a state by its part name, as in `{"missing": ["save", "state:mgba:auto"]}`. [`write.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/snapshots/write.py#L386-L409)
 - `404 {"detail": "Parent snapshot not found"}`: send again once without `parent_snapshot_id`.
 - `200`: the push matched the current. The device now holds it, and the local hash becomes the recorded one.
 - `409` with `current`, `branch` and `reason`: the channel moved on and the push was kept as a branch. This is a conflict for the user.

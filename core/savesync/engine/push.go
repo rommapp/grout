@@ -93,7 +93,7 @@ func (e *Engine) pushWithPart(ctx context.Context, g Game, m romm.Manifest, l lo
 		return romm.PushResult{}, fmt.Errorf("preparing %s: %w", g.Name, err)
 	}
 	defer cleanup()
-	res, err := e.Server.Push(ctx, e.DeviceID, m, part)
+	res, err := e.Server.Push(ctx, e.DeviceID, m, []romm.PushPart{*part})
 	if err != nil {
 		return romm.PushResult{}, fmt.Errorf("pushing %s: %w", g.Name, err)
 	}
@@ -104,7 +104,7 @@ func (e *Engine) pushPart(l local) (*romm.PushPart, func(), error) {
 	none := func() {}
 	if l.Neutral {
 		data := l.Data
-		return &romm.PushPart{FileName: l.Artifact, Open: func() (io.ReadCloser, error) {
+		return &romm.PushPart{Name: "save", FileName: l.Artifact, Open: func() (io.ReadCloser, error) {
 			return io.NopCloser(bytes.NewReader(data)), nil
 		}}, none, nil
 	}
@@ -112,7 +112,7 @@ func (e *Engine) pushPart(l local) (*romm.PushPart, func(), error) {
 		return nil, none, errors.New("no save files")
 	}
 	if l.Shape == romm.ShapeSingle {
-		return &romm.PushPart{FileName: l.Members[0].Name, Open: l.Members[0].Open}, none, nil
+		return &romm.PushPart{Name: "save", FileName: l.Members[0].Name, Open: l.Members[0].Open}, none, nil
 	}
 	if err := os.MkdirAll(e.TempDir, 0755); err != nil {
 		return nil, none, err
@@ -133,7 +133,7 @@ func (e *Engine) pushPart(l local) (*romm.PushPart, func(), error) {
 		return nil, none, err
 	}
 	stem := strings.TrimSuffix(l.Name, path.Ext(l.Name))
-	return &romm.PushPart{FileName: stem + ".zip", Open: func() (io.ReadCloser, error) {
+	return &romm.PushPart{Name: "save", FileName: stem + ".zip", Open: func() (io.ReadCloser, error) {
 		return os.Open(name)
 	}}, cleanup, nil
 }
