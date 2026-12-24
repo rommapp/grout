@@ -300,7 +300,7 @@ func TestAutoOnlyChangeNeedsAutoPushes(t *testing.T) {
 	}
 }
 
-func TestStatesOnlyGameOnEmptyChannelPushesNullSave(t *testing.T) {
+func TestStatesOnlyGameOnEmptyChannelOmitsSave(t *testing.T) {
 	r := newRunEnv(t)
 	putState(t, r, "resume.state", "auto")
 	putState(t, r, "3_2026-12-01_10-00-00.state", "three")
@@ -314,7 +314,7 @@ func TestStatesOnlyGameOnEmptyChannelPushesNullSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), `"save":null`) || m.States["mgba"]["auto"] != sum("auto") || m.States["mgba"]["3"] != sum("three") {
+	if strings.Contains(string(raw), `"save"`) || m.States["mgba"]["auto"] != sum("auto") || m.States["mgba"]["3"] != sum("three") {
 		t.Fatalf("manifest %s", raw)
 	}
 	rec, ok, _ := r.e.Records.Record(context.Background(), "dev-a", 5)

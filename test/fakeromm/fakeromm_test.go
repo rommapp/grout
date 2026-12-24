@@ -781,6 +781,24 @@ func TestFakePushDigestMatchesRomM(t *testing.T) {
 	}
 }
 
+func postManifest(t *testing.T, f *Server, manifest string) (int, []byte) {
+	t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	_ = mw.WriteField("manifest", manifest)
+	_ = mw.Close()
+	resp, err := http.Post(f.URL()+"/api/snapshots?device_id=dev", mw.FormDataContentType(), &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	out, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, out
+}
+
 func TestFakePushNullAndOmittedSave(t *testing.T) {
 	f := New(t)
 	first := seedBank(t, f)
@@ -788,27 +806,28 @@ func TestFakePushNullAndOmittedSave(t *testing.T) {
 	m := stateManifest(first, map[string]map[string]string{"mgba": {"1": hashOf(slotData)}})
 	m.Save = nil
 	second := mustPush(t, f, m, romm.PushWritten).Snapshot
-	if second.Save != nil || len(second.States["mgba"]) != 1 {
+	if second.Save == nil || second.Save.ContentHash != hashOf(saveData) || len(second.States["mgba"]) != 1 {
 		t.Fatalf("second = %+v", second)
 	}
 
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-	_ = mw.WriteField("manifest", fmt.Sprintf(`{"rom_file_id":42,"channel_id":"c1","expected_current_id":%d,"states":{"mgba":{}}}`, first.ID))
-	_ = mw.Close()
-	resp, err := http.Post(f.URL()+"/api/snapshots?device_id=dev", mw.FormDataContentType(), &body)
-	if err != nil {
+	status, raw := postManifest(t, f, fmt.Sprintf(`{"rom_file_id":42,"channel_id":"c1","expected_current_id":%d,"save":null}`, second.ID))
+	var third romm.Snapshot
+	if err := json.Unmarshal(raw, &third); err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	if status != http.StatusCreated || third.Save != nil || len(third.States["mgba"]) != 1 {
+		t.Fatalf("status = %d third = %+v", status, third)
+	}
+
+	status, raw = postManifest(t, f, fmt.Sprintf(`{"rom_file_id":42,"channel_id":"c1","expected_current_id":%d,"states":{"mgba":{}}}`, first.ID))
 	var got struct {
 		Branch romm.Snapshot `json:"branch"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if resp.StatusCode != http.StatusConflict || got.Branch.Save == nil || got.Branch.Save.ContentHash != hashOf(saveData) || len(got.Branch.States) != 0 {
-		t.Fatalf("status = %d branch = %+v", resp.StatusCode, got.Branch)
+	if status != http.StatusConflict || got.Branch.Save == nil || got.Branch.Save.ContentHash != hashOf(saveData) || len(got.Branch.States) != 0 {
+		t.Fatalf("status = %d branch = %+v", status, got.Branch)
 	}
 }
 

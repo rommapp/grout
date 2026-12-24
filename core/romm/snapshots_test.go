@@ -289,14 +289,17 @@ func TestManifestOmitsStatesWhenEmpty(t *testing.T) {
 	}
 }
 
-func TestManifestSendsStatesAndNullSave(t *testing.T) {
+func TestManifestSendsStatesAndOmitsAbsentSave(t *testing.T) {
 	b, err := json.Marshal(Manifest{States: map[string]map[string]string{"mgba": {"auto": "hh"}}, EmulatorVersion: "1.2", CoreVersion: "0.10"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"save":null`, `"states":{"mgba":{"auto":"hh"}}`, `"emulator_version":"1.2"`, `"core_version":"0.10"`} {
+	for _, want := range []string{`"states":{"mgba":{"auto":"hh"}}`, `"emulator_version":"1.2"`, `"core_version":"0.10"`} {
 		if !strings.Contains(string(b), want) {
 			t.Fatalf("%s missing %s", b, want)
 		}
+	}
+	if strings.Contains(string(b), `"save"`) {
+		t.Fatalf("%s names the save", b)
 	}
 }

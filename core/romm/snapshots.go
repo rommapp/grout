@@ -171,7 +171,7 @@ type Manifest struct {
 	Label                    string        `json:"label,omitempty"`
 	ExpectedCurrentID        *int          `json:"expected_current_id"`
 	ParentSnapshotID         *int          `json:"parent_snapshot_id,omitempty"`
-	Save                     *ManifestSave `json:"save"`
+	Save                     *ManifestSave `json:"save,omitempty"`
 	IsHardcore               bool          `json:"is_hardcore"`
 	ApproveHardcoreDowngrade bool          `json:"approve_hardcore_downgrade,omitempty"`
 	Emulator                 string        `json:"emulator,omitempty"`
