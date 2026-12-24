@@ -2,12 +2,18 @@ package fakeromm
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +50,26 @@ type Collection struct {
 	UpdatedAt time.Time
 }
 
+const (
+	savePart           = "save"
+	saveScreenshotPart = "save_screenshot"
+	screenshotSuffix   = ":screenshot"
+)
+
+var statePartPattern = regexp.MustCompile(`^state:([^:]+):([^:]+)$`)
+
+type stateBank = map[string]map[string]string
+
+type uploadedPart struct {
+	fileName string
+	data     []byte
+}
+
+type stateRecord struct {
+	state romm.SnapshotState
+	data  []byte
+}
+
 type Server struct {
 	srv    *httptest.Server
 	Client *romm.Client
@@ -68,6 +94,8 @@ type Server struct {
 	snapshotsQuery  url.Values
 	saveNames       map[int]string
 	saveRecords     []romm.Save
+	states          map[int]stateRecord
+	screenshots     map[int][]byte
 	contentDelay    time.Duration
 	declaredLength  map[int]int
 
@@ -117,6 +145,8 @@ func start(t *testing.T, listen func(http.Handler) *httptest.Server) *Server {
 
 		snapshotsByID: map[int]romm.Snapshot{},
 		saveNames:     map[int]string{},
+		states:        map[int]stateRecord{},
+		screenshots:   map[int][]byte{},
 		pageCounts:    map[int]int{},
 		failAfter:     map[int]int{},
 		failPaths:     map[string]bool{},
@@ -364,13 +394,17 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/saves/"); ok {
-		if idPart, tail, _ := strings.Cut(rest, "/"); tail == "content" {
-			if id, err := strconv.Atoi(idPart); err == nil {
-				f.serveSaveContent(w, r, id)
-				return
-			}
-		}
+	if id, ok := splitDownloadPath(r.URL.Path, "/api/saves/"); ok {
+		f.serveSaveContent(w, r, id)
+		return
+	}
+	if id, ok := splitDownloadPath(r.URL.Path, "/api/states/"); ok {
+		f.serveStateContent(w, r, id)
+		return
+	}
+	if id, ok := splitDownloadPath(r.URL.Path, "/api/screenshots/"); ok {
+		f.serveScreenshotContent(w, r, id)
+		return
 	}
 	switch r.URL.Path {
 	case "/api/channels":
@@ -828,20 +862,29 @@ func (f *Server) serveSnapshots(w http.ResponseWriter, q url.Values) {
 	writeJSON(w, matched)
 }
 
-func (f *Server) serveSnapshot(w http.ResponseWriter, r *http.Request, id int) {
-	q := r.URL.Query()
-	f.mu.Lock()
-	snap, found := f.snapshotsByID[id]
-	if !found {
-		for _, c := range f.Channels {
-			if c.Current != nil && c.Current.ID == id {
-				snap, found = *c.Current, true
-				break
-			}
+func (f *Server) lookupSnapshot(id int) (romm.Snapshot, bool) {
+	if snap, ok := f.snapshotsByID[id]; ok {
+		return snap, true
+	}
+	for _, c := range f.Channels {
+		if c.Current != nil && c.Current.ID == id {
+			return *c.Current, true
 		}
 	}
-	if found && q.Get("hold") == "true" && snap.ChannelID != nil {
-		device := q.Get("device_id")
+	return romm.Snapshot{}, false
+}
+
+func (f *Server) serveSnapshot(w http.ResponseWriter, r *http.Request, id int) {
+	q := r.URL.Query()
+	device := q.Get("device_id")
+	hold := q.Get("hold") == "true"
+	if hold && device == "" {
+		writeStatusJSON(w, http.StatusBadRequest, map[string]string{"detail": "A device is required"})
+		return
+	}
+	f.mu.Lock()
+	snap, found := f.lookupSnapshot(id)
+	if found && hold && snap.ChannelID != nil {
 		if f.Held[device] == nil {
 			f.Held[device] = map[string]int{}
 		}
@@ -855,10 +898,20 @@ func (f *Server) serveSnapshot(w http.ResponseWriter, r *http.Request, id int) {
 	writeJSON(w, snap)
 }
 
-func (f *Server) serveSaveContent(w http.ResponseWriter, r *http.Request, id int) {
-	f.mu.Lock()
-	data, found := f.Saves[id]
-	f.mu.Unlock()
+func splitDownloadPath(path, prefix string) (int, bool) {
+	rest, ok := strings.CutPrefix(path, prefix)
+	if !ok {
+		return 0, false
+	}
+	idPart, tail, _ := strings.Cut(rest, "/")
+	if tail != "content" {
+		return 0, false
+	}
+	id, err := strconv.Atoi(idPart)
+	return id, err == nil
+}
+
+func serveBytes(w http.ResponseWriter, r *http.Request, data []byte, found bool) {
 	if !found {
 		http.NotFound(w, r)
 		return
@@ -866,6 +919,27 @@ func (f *Server) serveSaveContent(w http.ResponseWriter, r *http.Request, id int
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	_, _ = w.Write(data)
+}
+
+func (f *Server) serveSaveContent(w http.ResponseWriter, r *http.Request, id int) {
+	f.mu.Lock()
+	data, found := f.Saves[id]
+	f.mu.Unlock()
+	serveBytes(w, r, data, found)
+}
+
+func (f *Server) serveStateContent(w http.ResponseWriter, r *http.Request, id int) {
+	f.mu.Lock()
+	record, found := f.states[id]
+	f.mu.Unlock()
+	serveBytes(w, r, record.data, found)
+}
+
+func (f *Server) serveScreenshotContent(w http.ResponseWriter, r *http.Request, id int) {
+	f.mu.Lock()
+	data, found := f.screenshots[id]
+	f.mu.Unlock()
+	serveBytes(w, r, data, found)
 }
 
 func writeStatusJSON(w http.ResponseWriter, status int, v any) {
@@ -879,28 +953,29 @@ func (f *Server) servePush(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad body", http.StatusUnprocessableEntity)
 		return
 	}
+	raw := []byte(r.FormValue("manifest"))
 	var m romm.Manifest
-	if err := json.Unmarshal([]byte(r.FormValue("manifest")), &m); err != nil || m.Save == nil {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil || json.Unmarshal(raw, &fields) != nil {
 		http.Error(w, "bad manifest", http.StatusUnprocessableEntity)
 		return
 	}
-	var part []byte
-	var partName string
-	if file, header, err := r.FormFile("save"); err == nil {
-		part, err = io.ReadAll(file)
-		file.Close()
-		if err != nil {
-			http.Error(w, "bad part", http.StatusUnprocessableEntity)
-			return
-		}
-		partName = header.Filename
+	_, saveSent := fields[savePart]
+	parts, unknown, err := readPushParts(r.MultipartForm)
+	if err != nil {
+		http.Error(w, "bad part", http.StatusUnprocessableEntity)
+		return
+	}
+	if unknown != "" {
+		writeStatusJSON(w, http.StatusBadRequest, map[string]string{"detail": "Unknown part " + unknown})
+		return
 	}
 	deviceID := r.URL.Query().Get("device_id")
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	if m.Save.CopyOf != 0 {
+	if m.Save != nil && m.Save.CopyOf != 0 {
 		data, ok := f.Saves[m.Save.CopyOf]
 		if !ok {
 			writeStatusJSON(w, http.StatusNotFound, map[string]string{"detail": "Save not found"})
@@ -911,18 +986,11 @@ func (f *Server) servePush(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "bad save", http.StatusInternalServerError)
 			return
 		}
-		part = data
-		partName = f.saveNames[m.Save.CopyOf]
+		parts[savePart] = uploadedPart{fileName: f.saveNames[m.Save.CopyOf], data: data}
 		m.Save = &romm.ManifestSave{Hash: hashes.Content}
 	}
 
-	idx := -1
-	for i, c := range f.Channels {
-		if c.ID == m.ChannelID {
-			idx = i
-			break
-		}
-	}
+	idx := f.channelIndex(m.ChannelID)
 	if idx < 0 && m.Label == "" {
 		writeStatusJSON(w, http.StatusNotFound, map[string]string{"detail": "Channel not found"})
 		return
@@ -933,30 +1001,96 @@ func (f *Server) servePush(w http.ResponseWriter, r *http.Request) {
 	}
 	current := ch.Current
 
-	if current != nil && !sameID(m.ExpectedCurrentID, current.ID) {
-		branch := f.newSnapshot(m, deviceID, partName, part, romm.KindBranch, ch.ID, &current.ID)
-		if branch == nil {
-			writeStatusJSON(w, http.StatusBadRequest, map[string]any{"missing": []string{"save"}})
-			return
+	var parent *romm.Snapshot
+	if m.ExpectedCurrentID != nil {
+		if snap, ok := f.lookupSnapshot(*m.ExpectedCurrentID); ok {
+			parent = &snap
 		}
-		writeStatusJSON(w, http.StatusConflict, map[string]any{"current": current, "branch": branch, "reason": romm.ReasonMoved})
+	}
+	save, bank := resolve(m, saveSent, parent)
+	digest := snapshotDigest(save, bank)
+
+	if current != nil && current.IsHardcore == m.IsHardcore && snapshotDigest(contentOf(current)) == digest {
+		f.attachScreenshots(parts, bank, f.heldStates(current))
+		writeStatusJSON(w, http.StatusOK, f.currentOf(idx))
 		return
 	}
-	if current != nil && current.IsHardcore && !m.IsHardcore && !m.ApproveHardcoreDowngrade {
+
+	held := f.heldStates(parent)
+	missing := []string{}
+	if save != nil {
+		if _, sent := parts[savePart]; !sent {
+			if _, ok := f.heldSave(save.Hash, parent); !ok {
+				missing = append(missing, savePart)
+			}
+		}
+	}
+	uploaded := map[string]string{}
+	for core, slot := range bankSlots(bank) {
+		name := romm.StatePartName(core, slot)
+		hash := bank[core][slot]
+		if _, sent := parts[name]; sent && uploaded[hash] == "" {
+			uploaded[hash] = name
+		}
+	}
+	for core, slot := range bankSlots(bank) {
+		hash := bank[core][slot]
+		if _, ok := held[hash]; !ok && uploaded[hash] == "" {
+			missing = append(missing, romm.StatePartName(core, slot))
+		}
+	}
+	if len(missing) > 0 {
+		writeStatusJSON(w, http.StatusBadRequest, map[string]any{"missing": missing})
+		return
+	}
+	for hash, name := range uploaded {
+		if _, ok := held[hash]; ok {
+			continue
+		}
+		if sent, err := contentHash(parts[name].data); err != nil || sent != hash {
+			writeStatusJSON(w, http.StatusUnprocessableEntity, map[string]any{"detail": map[string]string{"manifest": name + " does not hash to the manifest's value"}})
+			return
+		}
+	}
+
+	moved := current != nil && !sameID(m.ExpectedCurrentID, current.ID)
+	if !moved && current != nil && current.IsHardcore && !m.IsHardcore && !m.ApproveHardcoreDowngrade {
 		writeStatusJSON(w, http.StatusConflict, map[string]any{"hardcore_downgrade": true})
 		return
 	}
-	if current != nil && current.Save != nil && current.Save.ContentHash == m.Save.Hash && current.IsHardcore == m.IsHardcore {
-		writeStatusJSON(w, http.StatusOK, current)
+
+	kind, channelID := romm.KindChannel, m.ChannelID
+	var parentID *int
+	if parent != nil {
+		parentID = &parent.ID
+	}
+	if moved {
+		kind, channelID = romm.KindBranch, ch.ID
+	}
+	snapshotSave, err := f.storeSave(m, saveSent, save, parts, parent)
+	if err != nil {
+		http.Error(w, "bad save", http.StatusUnprocessableEntity)
 		return
 	}
-	var parent *int
-	if current != nil {
-		parent = &current.ID
+	states := f.storeStates(m, bank, uploaded, parts, held)
+	snap := romm.Snapshot{
+		ID:               f.maxSnapshotID() + 1,
+		Digest:           digest,
+		Kind:             kind,
+		ParentSnapshotID: parentID,
+		ChannelID:        &channelID,
+		Device:           &romm.SnapshotDevice{ID: &deviceID, IsOwn: true},
+		IsHardcore:       m.IsHardcore,
+		CreatedAt:        time.Now().UTC(),
+		Save:             snapshotSave,
+		States:           states,
 	}
-	snap := f.newSnapshot(m, deviceID, partName, part, romm.KindChannel, m.ChannelID, parent)
-	if snap == nil {
-		writeStatusJSON(w, http.StatusBadRequest, map[string]any{"missing": []string{"save"}})
+	f.snapshotsByID[snap.ID] = snap
+	f.attachScreenshots(parts, bank, f.heldStates(&snap))
+	snap = f.snapshotsByID[snap.ID]
+
+	if moved {
+		writeStatusJSON(w, http.StatusConflict, map[string]any{"current": f.currentOf(idx), "branch": snap, "reason": romm.ReasonMoved})
 		return
 	}
 	now := time.Now().UTC()
@@ -967,13 +1101,309 @@ func (f *Server) servePush(w http.ResponseWriter, r *http.Request) {
 	ch.IsHardcore = m.IsHardcore
 	ch.UpdatedAt = now
 	ch.CurrentSnapshotID = &snap.ID
-	ch.Current = snap
+	ch.Current = &snap
 	if idx < 0 {
 		f.Channels = append(f.Channels, ch)
 	} else {
 		f.Channels[idx] = ch
 	}
 	writeStatusJSON(w, http.StatusCreated, snap)
+}
+
+func readPushParts(form *multipart.Form) (map[string]uploadedPart, string, error) {
+	parts := map[string]uploadedPart{}
+	for _, name := range slices.Sorted(maps.Keys(form.File)) {
+		base := strings.TrimSuffix(name, screenshotSuffix)
+		if name != savePart && name != saveScreenshotPart && !statePartPattern.MatchString(base) {
+			return nil, name, nil
+		}
+		header := form.File[name][0]
+		file, err := header.Open()
+		if err != nil {
+			return nil, "", err
+		}
+		data, err := io.ReadAll(file)
+		file.Close()
+		if err != nil {
+			return nil, "", err
+		}
+		parts[name] = uploadedPart{fileName: header.Filename, data: data}
+	}
+	return parts, "", nil
+}
+
+func (f *Server) channelIndex(id string) int {
+	return slices.IndexFunc(f.Channels, func(c romm.Channel) bool { return c.ID == id })
+}
+
+func (f *Server) currentOf(idx int) *romm.Snapshot {
+	if idx < 0 {
+		return nil
+	}
+	return f.Channels[idx].Current
+}
+
+func contentOf(s *romm.Snapshot) (*romm.ManifestSave, stateBank) {
+	var save *romm.ManifestSave
+	if s.Save != nil {
+		save = &romm.ManifestSave{Hash: s.Save.ContentHash, Shape: s.Save.Shape, Format: s.Save.Format}
+	}
+	bank := stateBank{}
+	for core, slots := range s.States {
+		bank[core] = map[string]string{}
+		for slot, state := range slots {
+			bank[core][slot] = state.ContentHash
+		}
+	}
+	return save, bank
+}
+
+func resolve(m romm.Manifest, saveSent bool, parent *romm.Snapshot) (*romm.ManifestSave, stateBank) {
+	var parentSave *romm.ManifestSave
+	bank := stateBank{}
+	if parent != nil {
+		parentSave, bank = contentOf(parent)
+	}
+	save := m.Save
+	if !saveSent {
+		save = parentSave
+	}
+	if m.IsHardcore {
+		return save, stateBank{}
+	}
+	for core, slots := range m.States {
+		if len(slots) > 0 {
+			bank[core] = maps.Clone(slots)
+		} else {
+			delete(bank, core)
+		}
+	}
+	return save, bank
+}
+
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func snapshotDigest(save *romm.ManifestSave, bank stateBank) string {
+	states := stateBank{}
+	for core, slots := range bank {
+		if len(slots) > 0 {
+			states[core] = slots
+		}
+	}
+	document := map[string]any{"save": nil, "states": states}
+	if save != nil {
+		document["save"] = map[string]any{"hash": save.Hash, "shape": nullable(string(save.Shape)), "format": nullable(string(save.Format))}
+	}
+	canonical, _ := json.Marshal(document)
+	sum := sha256.Sum256(canonical)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+func bankSlots(bank stateBank) func(func(string, string) bool) {
+	return func(yield func(string, string) bool) {
+		for _, core := range slices.Sorted(maps.Keys(bank)) {
+			for _, slot := range slices.Sorted(maps.Keys(bank[core])) {
+				if !yield(core, slot) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func contentHash(data []byte) (string, error) {
+	hashes, err := savesync.HashBlob(bytes.NewReader(data), int64(len(data)))
+	return hashes.Content, err
+}
+
+func (f *Server) heldSave(hash string, parent *romm.Snapshot) (romm.SnapshotSave, bool) {
+	if parent != nil && parent.Save != nil && parent.Save.ContentHash == hash {
+		return *parent.Save, true
+	}
+	for id, data := range f.Saves {
+		hashes, err := savesync.HashBlob(bytes.NewReader(data), int64(len(data)))
+		if err == nil && hashes.Content == hash {
+			return romm.SnapshotSave{ID: id, FileName: f.saveNames[id], FileSizeBytes: int64(len(data)), ContentHash: hashes.Content, IdentityHash: hashes.Identity}, true
+		}
+	}
+	return romm.SnapshotSave{}, false
+}
+
+func (f *Server) heldStates(snap *romm.Snapshot) map[string]romm.SnapshotState {
+	out := map[string]romm.SnapshotState{}
+	for _, id := range slices.Sorted(maps.Keys(f.states)) {
+		state := f.states[id].state
+		if _, ok := out[state.ContentHash]; !ok {
+			out[state.ContentHash] = state
+		}
+	}
+	if snap != nil {
+		for _, slots := range snap.States {
+			for _, state := range slots {
+				out[state.ContentHash] = state
+			}
+		}
+	}
+	return out
+}
+
+func (f *Server) storeSave(m romm.Manifest, saveSent bool, entry *romm.ManifestSave, parts map[string]uploadedPart, parent *romm.Snapshot) (*romm.SnapshotSave, error) {
+	if entry == nil {
+		return nil, nil
+	}
+	var save romm.SnapshotSave
+	if part, sent := parts[savePart]; sent && saveSent {
+		hashes, err := savesync.HashBlob(bytes.NewReader(part.data), int64(len(part.data)))
+		if err != nil {
+			return nil, err
+		}
+		id := f.maxSaveID() + 1
+		f.Saves[id] = part.data
+		f.saveNames[id] = part.fileName
+		save = romm.SnapshotSave{ID: id, FileName: part.fileName, FileSizeBytes: int64(len(part.data)), ContentHash: hashes.Content, IdentityHash: hashes.Identity, EmulatorVersion: m.EmulatorVersion, CoreVersion: m.CoreVersion}
+	} else {
+		held, ok := f.heldSave(entry.Hash, parent)
+		if !ok {
+			return nil, fmt.Errorf("no save holds %s", entry.Hash)
+		}
+		save = held
+	}
+	if saveSent {
+		save.Shape = entry.Shape
+		save.Format = entry.Format
+		save.Emulator = m.Emulator
+		save.Core = m.Core
+		save.DownloadPath = fmt.Sprintf("/api/saves/%d/content?name=%s", save.ID, url.QueryEscape(save.FileName))
+	}
+	return &save, nil
+}
+
+func (f *Server) storeState(fileName string, data []byte, hash string) romm.SnapshotState {
+	id := f.maxStateID() + 1
+	state := romm.SnapshotState{
+		ID:            id,
+		FileName:      fileName,
+		FileSizeBytes: int64(len(data)),
+		ContentHash:   hash,
+		DownloadPath:  fmt.Sprintf("/api/states/%d/content?name=%s", id, url.QueryEscape(fileName)),
+	}
+	f.states[id] = stateRecord{state: state, data: data}
+	return state
+}
+
+func (f *Server) storeStates(m romm.Manifest, bank stateBank, uploaded map[string]string, parts map[string]uploadedPart, held map[string]romm.SnapshotState) map[string]map[string]romm.SnapshotState {
+	out := map[string]map[string]romm.SnapshotState{}
+	for core, slot := range bankSlots(bank) {
+		hash := bank[core][slot]
+		state, ok := held[hash]
+		if !ok {
+			name := uploaded[hash]
+			state = f.storeState(parts[name].fileName, parts[name].data, hash)
+			state.EmulatorVersion = m.EmulatorVersion
+			if strings.EqualFold(m.Core, statePartPattern.FindStringSubmatch(name)[1]) {
+				state.CoreVersion = m.CoreVersion
+			}
+			f.states[state.ID] = stateRecord{state: state, data: parts[name].data}
+			held[hash] = state
+		}
+		if out[core] == nil {
+			out[core] = map[string]romm.SnapshotState{}
+		}
+		out[core][slot] = state
+	}
+	return out
+}
+
+func (f *Server) attachScreenshots(parts map[string]uploadedPart, bank stateBank, held map[string]romm.SnapshotState) {
+	for core, slot := range bankSlots(bank) {
+		part, sent := parts[romm.ScreenshotPartName(core, slot)]
+		state, ok := held[bank[core][slot]]
+		if !sent || !ok || state.Screenshot != nil {
+			continue
+		}
+		id := len(f.screenshots) + 1
+		f.screenshots[id] = part.data
+		state.Screenshot = &romm.ScreenshotRef{ID: id, DownloadPath: fmt.Sprintf("/api/screenshots/%d/content", id)}
+		held[state.ContentHash] = state
+		f.setScreenshot(state.ID, state.Screenshot)
+	}
+}
+
+func (f *Server) setScreenshot(stateID int, ref *romm.ScreenshotRef) {
+	if record, ok := f.states[stateID]; ok {
+		record.state.Screenshot = ref
+		f.states[stateID] = record
+	}
+	with := func(states map[string]map[string]romm.SnapshotState) map[string]map[string]romm.SnapshotState {
+		out := map[string]map[string]romm.SnapshotState{}
+		for core, slots := range states {
+			out[core] = maps.Clone(slots)
+			for slot, state := range out[core] {
+				if state.ID == stateID {
+					state.Screenshot = ref
+					out[core][slot] = state
+				}
+			}
+		}
+		return out
+	}
+	for id, snap := range f.snapshotsByID {
+		snap.States = with(snap.States)
+		f.snapshotsByID[id] = snap
+	}
+	for i, c := range f.Channels {
+		if c.Current != nil {
+			snap := *c.Current
+			snap.States = with(snap.States)
+			f.Channels[i].Current = &snap
+		}
+	}
+}
+
+func (f *Server) SeedStates(channelID string, core string, bank map[string][]byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	idx := f.channelIndex(channelID)
+	if idx < 0 {
+		panic("fakeromm: no channel " + channelID)
+	}
+	var snap romm.Snapshot
+	if current := f.Channels[idx].Current; current != nil {
+		snap, _ = f.lookupSnapshot(current.ID)
+	} else {
+		snap = romm.Snapshot{ID: f.maxSnapshotID() + 1, Kind: romm.KindChannel, ChannelID: &channelID, CreatedAt: time.Now().UTC()}
+	}
+	states := maps.Clone(snap.States)
+	if states == nil {
+		states = map[string]map[string]romm.SnapshotState{}
+	}
+	delete(states, core)
+	held := f.heldStates(nil)
+	for _, slot := range slices.Sorted(maps.Keys(bank)) {
+		hash, err := contentHash(bank[slot])
+		if err != nil {
+			panic("fakeromm: " + err.Error())
+		}
+		state, ok := held[hash]
+		if !ok {
+			state = f.storeState(slot+".state", bank[slot], hash)
+			held[hash] = state
+		}
+		if states[core] == nil {
+			states[core] = map[string]romm.SnapshotState{}
+		}
+		states[core][slot] = state
+	}
+	snap.States = states
+	snap.Digest = snapshotDigest(contentOf(&snap))
+	f.snapshotsByID[snap.ID] = snap
+	f.Channels[idx].CurrentSnapshotID = &snap.ID
+	f.Channels[idx].Current = &snap
 }
 
 func (f *Server) maxSnapshotID() int {
@@ -1007,52 +1437,27 @@ func (f *Server) maxSaveID() int {
 	return top
 }
 
-func sameID(expected *int, current int) bool {
-	return expected != nil && *expected == current
-}
-
-func (f *Server) newSnapshot(m romm.Manifest, deviceID, partName string, part []byte, kind romm.SnapshotKind, channelID string, parent *int) *romm.Snapshot {
-	var save romm.SnapshotSave
-	if part != nil {
-		hashes, err := savesync.HashBlob(bytes.NewReader(part), int64(len(part)))
-		if err != nil {
-			return nil
+func (f *Server) maxStateID() int {
+	top := 0
+	for id := range f.states {
+		top = max(top, id)
+	}
+	snaps := slices.Collect(maps.Values(f.snapshotsByID))
+	for _, c := range f.Channels {
+		if c.Current != nil {
+			snaps = append(snaps, *c.Current)
 		}
-		saveID := f.maxSaveID() + 1
-		f.Saves[saveID] = part
-		f.saveNames[saveID] = partName
-		save = romm.SnapshotSave{ID: saveID, FileName: partName, FileSizeBytes: int64(len(part)), ContentHash: hashes.Content, IdentityHash: hashes.Identity}
-	} else {
-		found := false
-		for id, data := range f.Saves {
-			hashes, err := savesync.HashBlob(bytes.NewReader(data), int64(len(data)))
-			if err == nil && hashes.Content == m.Save.Hash {
-				save = romm.SnapshotSave{ID: id, FileName: f.saveNames[id], FileSizeBytes: int64(len(data)), ContentHash: hashes.Content, IdentityHash: hashes.Identity}
-				found = true
-				break
+	}
+	for _, snap := range snaps {
+		for _, slots := range snap.States {
+			for _, state := range slots {
+				top = max(top, state.ID)
 			}
 		}
-		if !found {
-			return nil
-		}
 	}
-	save.Shape = m.Save.Shape
-	save.Format = m.Save.Format
-	save.Emulator = m.Emulator
-	save.Core = m.Core
-	save.DownloadPath = fmt.Sprintf("/api/saves/%d/content?name=%s", save.ID, url.QueryEscape(save.FileName))
-	snapshotID := f.maxSnapshotID() + 1
-	snap := romm.Snapshot{
-		ID:               snapshotID,
-		Digest:           save.ContentHash,
-		Kind:             kind,
-		ParentSnapshotID: parent,
-		ChannelID:        &channelID,
-		Device:           &romm.SnapshotDevice{ID: &deviceID, IsOwn: true},
-		IsHardcore:       m.IsHardcore,
-		CreatedAt:        time.Now().UTC(),
-		Save:             &save,
-	}
-	f.snapshotsByID[snap.ID] = snap
-	return &snap
+	return top
+}
+
+func sameID(expected *int, current int) bool {
+	return expected != nil && *expected == current
 }

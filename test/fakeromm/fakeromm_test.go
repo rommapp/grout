@@ -5,8 +5,12 @@ import (
 	"context"
 	"crypto/md5"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"mime/multipart"
+	"net/http"
 	"net/url"
 	"reflect"
 	"strings"
@@ -538,5 +542,303 @@ func TestFakePushCopyOfUnknownChannel(t *testing.T) {
 	var se *romm.StatusError
 	if !errors.As(err, &se) || se.Code != 404 {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func bytesPart(name, file string, data []byte) romm.PushPart {
+	return romm.PushPart{Name: name, FileName: file, Open: func() (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(data)), nil
+	}}
+}
+
+func hashOf(data []byte) string {
+	sum := md5.Sum(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func readAll(t *testing.T, body *romm.Body, err error) string {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer body.Close()
+	data, err := io.ReadAll(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func mustPush(t *testing.T, f *Server, m romm.Manifest, kind romm.PushKind, parts ...romm.PushPart) romm.PushResult {
+	t.Helper()
+	res, err := f.Client.Push(context.Background(), "dev", m, parts)
+	if err != nil || res.Kind != kind {
+		t.Fatalf("res = %+v err = %v, want %s", res, err, kind)
+	}
+	return res
+}
+
+func stateHashes(s *romm.Snapshot) map[string]map[string]string {
+	out := map[string]map[string]string{}
+	for core, slots := range s.States {
+		out[core] = map[string]string{}
+		for slot, st := range slots {
+			out[core][slot] = st.ContentHash
+		}
+	}
+	return out
+}
+
+var (
+	saveData = []byte("save one")
+	autoData = []byte("state auto")
+	slotData = []byte("state one")
+)
+
+func stateManifest(expected *romm.Snapshot, states map[string]map[string]string) romm.Manifest {
+	m := saveManifest("c1", saveData, false)
+	m.Core = "mgba"
+	m.CoreVersion = "0.10"
+	m.EmulatorVersion = "1.19"
+	m.States = states
+	if expected != nil {
+		m.ExpectedCurrentID = &expected.ID
+	}
+	return m
+}
+
+func seedBank(t *testing.T, f *Server) *romm.Snapshot {
+	t.Helper()
+	bank := map[string]map[string]string{"mgba": {"auto": hashOf(autoData), "1": hashOf(slotData)}}
+	return mustPush(t, f, stateManifest(nil, bank), romm.PushWritten,
+		bytesPart("save", "a.srm", saveData),
+		bytesPart(romm.StatePartName("mgba", "auto"), "a.state.auto", autoData),
+		bytesPart(romm.ScreenshotPartName("mgba", "auto"), "a.png", []byte("shot")),
+		bytesPart(romm.StatePartName("mgba", "1"), "a.state1", slotData),
+	).Snapshot
+}
+
+func TestFakePushStoresAndServesStates(t *testing.T) {
+	f := New(t)
+	ctx := context.Background()
+	first := seedBank(t, f)
+
+	got, err := f.Client.Snapshot(ctx, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	auto := got.States["mgba"]["auto"]
+	if auto.ContentHash != hashOf(autoData) || auto.FileName != "a.state.auto" || auto.FileSizeBytes != int64(len(autoData)) || auto.CoreVersion != "0.10" || auto.EmulatorVersion != "1.19" {
+		t.Fatalf("auto = %+v", auto)
+	}
+	body, err := f.Client.DownloadState(ctx, auto)
+	if data := readAll(t, body, err); data != string(autoData) {
+		t.Fatalf("state = %q", data)
+	}
+	if auto.Screenshot == nil || got.States["mgba"]["1"].Screenshot != nil {
+		t.Fatalf("screenshots = %+v", got.States["mgba"])
+	}
+	body, err = f.Client.DownloadScreenshot(ctx, *auto.Screenshot)
+	if data := readAll(t, body, err); data != "shot" {
+		t.Fatalf("screenshot = %q", data)
+	}
+	chans, err := f.Client.Channels(ctx, "dev", []int{42})
+	if err != nil || len(chans) != 1 || len(chans[0].Current.States["mgba"]) != 2 {
+		t.Fatalf("channels = %+v err = %v", chans, err)
+	}
+}
+
+func TestFakePushMissingStates(t *testing.T) {
+	f := New(t)
+	bank := map[string]map[string]string{"mgba": {"auto": hashOf(autoData), "1": hashOf(autoData), "2": hashOf(slotData)}}
+	res := mustPush(t, f, stateManifest(nil, bank), romm.PushMissing)
+	want := []string{"save", "state:mgba:1", "state:mgba:2", "state:mgba:auto"}
+	if !reflect.DeepEqual(res.Missing, want) {
+		t.Fatalf("missing = %v", res.Missing)
+	}
+	res = mustPush(t, f, stateManifest(nil, bank), romm.PushWritten,
+		bytesPart("save", "a.srm", saveData),
+		bytesPart("state:mgba:1", "a.state1", autoData),
+		bytesPart("state:mgba:2", "a.state2", slotData),
+	)
+	states := res.Snapshot.States["mgba"]
+	if states["auto"].ID != states["1"].ID || states["2"].ID == states["1"].ID {
+		t.Fatalf("states = %+v", states)
+	}
+}
+
+func TestFakePushRejectsWrongStateBytesAndUnknownParts(t *testing.T) {
+	f := New(t)
+	bank := map[string]map[string]string{"mgba": {"auto": hashOf(autoData)}}
+	for name, c := range map[string]struct {
+		part romm.PushPart
+		code int
+	}{
+		"mismatch": {bytesPart("state:mgba:auto", "a.state", slotData), 422},
+		"unknown":  {bytesPart("state:mgba", "a.state", autoData), 400},
+	} {
+		_, err := f.Client.Push(context.Background(), "dev", stateManifest(nil, bank), []romm.PushPart{bytesPart("save", "a.srm", saveData), c.part})
+		var se *romm.StatusError
+		if !errors.As(err, &se) || se.Code != c.code {
+			t.Fatalf("%s: err = %v", name, err)
+		}
+	}
+	if len(f.Channels) != 0 {
+		t.Fatalf("channels = %+v", f.Channels)
+	}
+}
+
+func TestFakePushResolvesBanks(t *testing.T) {
+	f := New(t)
+	first := seedBank(t, f)
+	other := []byte("snes state")
+
+	second := mustPush(t, f, stateManifest(first, map[string]map[string]string{"snes9x": {"auto": hashOf(other)}}), romm.PushWritten,
+		bytesPart("state:snes9x:auto", "b.state", other)).Snapshot
+	want := map[string]map[string]string{
+		"mgba":   {"auto": hashOf(autoData), "1": hashOf(slotData)},
+		"snes9x": {"auto": hashOf(other)},
+	}
+	if !reflect.DeepEqual(stateHashes(second), want) {
+		t.Fatalf("carried = %v", stateHashes(second))
+	}
+	if second.States["snes9x"]["auto"].CoreVersion != "" {
+		t.Fatalf("core version = %+v", second.States["snes9x"]["auto"])
+	}
+
+	third := mustPush(t, f, stateManifest(second, map[string]map[string]string{"mgba": {"1": hashOf(slotData)}}), romm.PushWritten).Snapshot
+	want["mgba"] = map[string]string{"1": hashOf(slotData)}
+	if !reflect.DeepEqual(stateHashes(third), want) {
+		t.Fatalf("replaced = %v", stateHashes(third))
+	}
+
+	fourth := mustPush(t, f, stateManifest(third, map[string]map[string]string{"mgba": {}}), romm.PushWritten).Snapshot
+	delete(want, "mgba")
+	if !reflect.DeepEqual(stateHashes(fourth), want) {
+		t.Fatalf("deleted = %v", stateHashes(fourth))
+	}
+
+	hc := stateManifest(fourth, nil)
+	hc.IsHardcore = true
+	fifth := mustPush(t, f, hc, romm.PushWritten).Snapshot
+	if len(fifth.States) != 0 || fifth.Save == nil {
+		t.Fatalf("hardcore = %+v", fifth)
+	}
+}
+
+func TestFakePushStatesDecideUnchanged(t *testing.T) {
+	f := New(t)
+	first := seedBank(t, f)
+
+	same := mustPush(t, f, stateManifest(first, nil), romm.PushUnchanged).Snapshot
+	listed := mustPush(t, f, stateManifest(first, map[string]map[string]string{"mgba": {"auto": hashOf(autoData), "1": hashOf(slotData)}}), romm.PushUnchanged).Snapshot
+	if same.ID != first.ID || listed.ID != first.ID {
+		t.Fatalf("ids = %d %d", same.ID, listed.ID)
+	}
+	stale := stateManifest(nil, nil)
+	stale.States = map[string]map[string]string{"mgba": {"auto": hashOf(autoData), "1": hashOf(slotData)}}
+	if res := mustPush(t, f, stale, romm.PushUnchanged); res.Snapshot.ID != first.ID {
+		t.Fatalf("res = %+v", res)
+	}
+	shot := mustPush(t, f, stateManifest(first, nil), romm.PushUnchanged, bytesPart("state:mgba:1:screenshot", "b.png", []byte("late"))).Snapshot
+	ref := shot.States["mgba"]["1"].Screenshot
+	if ref == nil {
+		t.Fatalf("no screenshot: %+v", shot.States["mgba"]["1"])
+	}
+	body, err := f.Client.DownloadScreenshot(context.Background(), *ref)
+	if data := readAll(t, body, err); data != "late" {
+		t.Fatalf("screenshot = %q", data)
+	}
+	changed := mustPush(t, f, stateManifest(first, map[string]map[string]string{"mgba": {"1": hashOf(slotData)}}), romm.PushWritten).Snapshot
+	if changed.Digest == first.Digest || changed.ID == first.ID {
+		t.Fatalf("changed = %+v", changed)
+	}
+}
+
+func TestFakePushDigestMatchesRomM(t *testing.T) {
+	f := New(t)
+	snap := mustPush(t, f, stateManifest(nil, map[string]map[string]string{"mgba": {"auto": hashOf(autoData)}}), romm.PushWritten,
+		bytesPart("save", "a.srm", saveData), bytesPart("state:mgba:auto", "a.state", autoData)).Snapshot
+	if snap.Digest != "sha256:7c3b73ae4e7c2c4031fa971655f478b3668b7df660daa78310c911978a258df8" {
+		t.Fatalf("digest = %q", snap.Digest)
+	}
+}
+
+func TestFakePushNullAndOmittedSave(t *testing.T) {
+	f := New(t)
+	first := seedBank(t, f)
+
+	m := stateManifest(first, map[string]map[string]string{"mgba": {"1": hashOf(slotData)}})
+	m.Save = nil
+	second := mustPush(t, f, m, romm.PushWritten).Snapshot
+	if second.Save != nil || len(second.States["mgba"]) != 1 {
+		t.Fatalf("second = %+v", second)
+	}
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	_ = mw.WriteField("manifest", fmt.Sprintf(`{"rom_file_id":42,"channel_id":"c1","expected_current_id":%d,"states":{"mgba":{}}}`, first.ID))
+	_ = mw.Close()
+	resp, err := http.Post(f.URL()+"/api/snapshots?device_id=dev", mw.FormDataContentType(), &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var got struct {
+		Branch romm.Snapshot `json:"branch"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusConflict || got.Branch.Save == nil || got.Branch.Save.ContentHash != hashOf(saveData) || len(got.Branch.States) != 0 {
+		t.Fatalf("status = %d branch = %+v", resp.StatusCode, got.Branch)
+	}
+}
+
+func TestFakeSnapshotReadRecordsNoHold(t *testing.T) {
+	f := New(t)
+	ctx := context.Background()
+	first := seedBank(t, f)
+	if _, err := f.Client.Snapshot(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Client.Hold(ctx, "", first.ID); err == nil {
+		t.Fatal("hold without a device should fail")
+	}
+	f.Mutate(func() {
+		if len(f.Held) != 0 {
+			t.Errorf("held = %+v", f.Held)
+		}
+	})
+}
+
+func TestFakeSeedStates(t *testing.T) {
+	f := New(t)
+	ctx := context.Background()
+	data := []byte("save one")
+	first := mustPush(t, f, saveManifest("c1", data, false), romm.PushWritten, bytesPart("save", "a.srm", data)).Snapshot
+	f.SeedStates("c1", "mgba", map[string][]byte{"auto": autoData})
+
+	got, err := f.Client.Snapshot(ctx, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(stateHashes(&got), map[string]map[string]string{"mgba": {"auto": hashOf(autoData)}}) || got.Digest == first.Digest {
+		t.Fatalf("got = %+v", got)
+	}
+	body, err := f.Client.DownloadState(ctx, got.States["mgba"]["auto"])
+	if d := readAll(t, body, err); d != string(autoData) {
+		t.Fatalf("state = %q", d)
+	}
+	m := stateManifest(&got, map[string]map[string]string{"mgba": {"auto": hashOf(autoData)}})
+	m.Core = "core"
+	mustPush(t, f, m, romm.PushUnchanged)
+
+	rf := 7
+	f.Mutate(func() { f.Channels = append(f.Channels, romm.Channel{ID: "empty", RomFileID: &rf}) })
+	f.SeedStates("empty", "mgba", map[string][]byte{"auto": autoData})
+	chans, err := f.Client.Channels(ctx, "dev", []int{7})
+	if err != nil || len(chans) != 1 || chans[0].Current == nil || chans[0].Current.Save != nil || len(chans[0].Current.States["mgba"]) != 1 {
+		t.Fatalf("channels = %+v err = %v", chans, err)
 	}
 }
