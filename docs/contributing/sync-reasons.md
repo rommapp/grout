@@ -21,6 +21,7 @@ Every save sync decision returns one of these reason codes.
 | Code | Meaning |
 |---|---|
 | `adopt-matches-current` | First sync on this device; its save already equals the current. |
+| `adopt-changed-to-current` | The channel moved on and the device's save changed to equal it. |
 
 ## download
 

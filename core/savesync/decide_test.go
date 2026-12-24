@@ -19,6 +19,7 @@ func sameIntPtr(a, b *int) bool {
 func TestDecide(t *testing.T) {
 	a := Hashes{Content: "aaaa", Identity: "aaaa"}
 	b := Hashes{Content: "bbbb", Identity: "bbbb"}
+	c := Hashes{Content: "cccc", Identity: "cccc"}
 	cases := []struct {
 		reason Reason
 		in     Input
@@ -33,7 +34,8 @@ func TestDecide(t *testing.T) {
 		{"push-local-changed", Input{Held: &Point{ID: 5, Save: &a}, Current: &Point{ID: 5, Save: &a}, Local: &b}, ptr(5)},
 		{"download-local-missing", Input{Held: &Point{ID: 5, Save: &a}, Current: &Point{ID: 5, Save: &a}}, ptr(5)},
 		{"download-server-ahead", Input{Held: &Point{ID: 4, Save: &a}, Current: &Point{ID: 5, Save: &b}, Local: &a}, ptr(5)},
-		{"conflict-both-changed", Input{Held: &Point{ID: 4, Save: &a}, Current: &Point{ID: 5, Save: &b}, Local: &b}, ptr(5)},
+		{"adopt-changed-to-current", Input{Held: &Point{ID: 4, Save: &a}, Current: &Point{ID: 5, Save: &b}, Local: &b}, ptr(5)},
+		{"conflict-both-changed", Input{Held: &Point{ID: 4, Save: &a}, Current: &Point{ID: 5, Save: &b}, Local: &c}, ptr(5)},
 	}
 	for _, c := range cases {
 		t.Run(string(c.reason), func(t *testing.T) {
@@ -107,7 +109,7 @@ func TestEveryReasonHasDescriptionAndAction(t *testing.T) {
 			t.Fatalf("%s: %q %q", r, r.Description(), r.Action())
 		}
 	}
-	if len(Reasons()) != 19 {
+	if len(Reasons()) != 20 {
 		t.Fatalf("%d reasons", len(Reasons()))
 	}
 }

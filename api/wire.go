@@ -718,6 +718,7 @@ const (
 	SyncReasonPushEmptyChannel          = SyncReason(savesync.ReasonPushEmptyChannel)
 	SyncReasonPushLocalChanged          = SyncReason(savesync.ReasonPushLocalChanged)
 	SyncReasonAdoptMatchesCurrent       = SyncReason(savesync.ReasonAdoptMatchesCurrent)
+	SyncReasonAdoptChangedToCurrent     = SyncReason(savesync.ReasonAdoptChangedToCurrent)
 	SyncReasonDownloadFirstSync         = SyncReason(savesync.ReasonDownloadFirstSync)
 	SyncReasonDownloadLocalMissing      = SyncReason(savesync.ReasonDownloadLocalMissing)
 	SyncReasonDownloadServerAhead       = SyncReason(savesync.ReasonDownloadServerAhead)

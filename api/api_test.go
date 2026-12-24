@@ -287,7 +287,7 @@ func strs[T ~string](in []T) []string {
 func TestSyncContractListsMatchCore(t *testing.T) {
 	reasons := []SyncReason{
 		SyncReasonNothingNoSave, SyncReasonNothingUpToDate, SyncReasonPushEmptyChannel, SyncReasonPushLocalChanged,
-		SyncReasonAdoptMatchesCurrent, SyncReasonDownloadFirstSync, SyncReasonDownloadLocalMissing,
+		SyncReasonAdoptMatchesCurrent, SyncReasonAdoptChangedToCurrent, SyncReasonDownloadFirstSync, SyncReasonDownloadLocalMissing,
 		SyncReasonDownloadServerAhead, SyncReasonConflictFirstSync, SyncReasonConflictBothChanged,
 		SyncReasonConflictMoved, SyncReasonConflictMovedFromOlder, SyncReasonConflictHardcoreDowngrade,
 		SyncReasonNeedsChannelChoice, SyncReasonNeedsSigilChoice, SyncReasonUntracked, SyncReasonUnsupported, SyncReasonSkipLegacySaves,

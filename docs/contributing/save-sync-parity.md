@@ -137,7 +137,8 @@ Per channel, comparing the snapshot the device holds, the channel's current, and
 | the current | exists | unchanged | nothing |
 | the current | exists | changed | push, expecting the current |
 | an older one | exists | unchanged | download the current |
-| an older one | exists | changed | conflict |
+| an older one | exists | changed, same as current | adopt the current |
+| an older one | exists | changed, differs from current | conflict |
 
 ### Push
 

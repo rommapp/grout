@@ -23,6 +23,7 @@ const (
 	ReasonPushEmptyChannel          Reason = "push-empty-channel"
 	ReasonPushLocalChanged          Reason = "push-local-changed"
 	ReasonAdoptMatchesCurrent       Reason = "adopt-matches-current"
+	ReasonAdoptChangedToCurrent     Reason = "adopt-changed-to-current"
 	ReasonDownloadFirstSync         Reason = "download-first-sync"
 	ReasonDownloadLocalMissing      Reason = "download-local-missing"
 	ReasonDownloadServerAhead       Reason = "download-server-ahead"
@@ -51,6 +52,7 @@ var reasons = []reasonInfo{
 	{ReasonPushEmptyChannel, ActionPush, "The channel has no current; the device's save becomes it."},
 	{ReasonPushLocalChanged, ActionPush, "The device holds the current and its save changed since."},
 	{ReasonAdoptMatchesCurrent, ActionAdopt, "First sync on this device; its save already equals the current."},
+	{ReasonAdoptChangedToCurrent, ActionAdopt, "The channel moved on and the device's save changed to equal it."},
 	{ReasonDownloadFirstSync, ActionDownload, "First sync on this device, which has no save."},
 	{ReasonDownloadLocalMissing, ActionDownload, "The device holds the current but its save is gone."},
 	{ReasonDownloadServerAhead, ActionDownload, "The channel moved on and the device's save is unchanged."},

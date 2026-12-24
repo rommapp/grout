@@ -49,6 +49,8 @@ func Decide(in Input) Decision {
 		return decision(ReasonPushLocalChanged, current)
 	case holdsCurrent:
 		return decision(ReasonNothingUpToDate, nil)
+	case dirty && in.Current.Save != nil && in.Local.Same(*in.Current.Save):
+		return decision(ReasonAdoptChangedToCurrent, current)
 	case dirty:
 		return decision(ReasonConflictBothChanged, current)
 	}
