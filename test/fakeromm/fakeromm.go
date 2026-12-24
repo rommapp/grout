@@ -1048,7 +1048,14 @@ func (f *Server) servePush(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if sent, err := contentHash(parts[name].data); err != nil || sent != hash {
-			writeStatusJSON(w, http.StatusUnprocessableEntity, map[string]any{"detail": map[string]string{"manifest": name + " does not hash to the manifest's value"}})
+			writeHashMismatch(w, name)
+			return
+		}
+	}
+
+	if part, sent := parts[savePart]; sent && saveSent && save != nil {
+		if got, err := contentHash(part.data); err != nil || got != save.Hash {
+			writeHashMismatch(w, savePart)
 			return
 		}
 	}
@@ -1108,6 +1115,10 @@ func (f *Server) servePush(w http.ResponseWriter, r *http.Request) {
 		f.Channels[idx] = ch
 	}
 	writeStatusJSON(w, http.StatusCreated, snap)
+}
+
+func writeHashMismatch(w http.ResponseWriter, part string) {
+	writeStatusJSON(w, http.StatusUnprocessableEntity, map[string]any{"detail": map[string]string{"manifest": part + " does not hash to the manifest's value"}})
 }
 
 func readPushParts(form *multipart.Form) (map[string]uploadedPart, string, error) {
@@ -1374,7 +1385,12 @@ func (f *Server) SeedStates(channelID string, core string, bank map[string][]byt
 	}
 	var snap romm.Snapshot
 	if current := f.Channels[idx].Current; current != nil {
-		snap, _ = f.lookupSnapshot(current.ID)
+		old, _ := f.lookupSnapshot(current.ID)
+		f.snapshotsByID[old.ID] = old
+		snap = old
+		snap.ID = f.maxSnapshotID() + 1
+		snap.ParentSnapshotID = &old.ID
+		snap.CreatedAt = time.Now().UTC()
 	} else {
 		snap = romm.Snapshot{ID: f.maxSnapshotID() + 1, Kind: romm.KindChannel, ChannelID: &channelID, CreatedAt: time.Now().UTC()}
 	}

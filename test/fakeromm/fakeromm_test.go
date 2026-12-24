@@ -819,12 +819,20 @@ func TestFakeSeedStates(t *testing.T) {
 	first := mustPush(t, f, saveManifest("c1", data, false), romm.PushWritten, bytesPart("save", "a.srm", data)).Snapshot
 	f.SeedStates("c1", "mgba", map[string][]byte{"auto": autoData})
 
-	got, err := f.Client.Snapshot(ctx, first.ID)
-	if err != nil {
-		t.Fatal(err)
+	seeded, err := f.Client.Channels(ctx, "dev", []int{42})
+	if err != nil || len(seeded) != 1 || seeded[0].Current == nil {
+		t.Fatalf("channels = %+v err = %v", seeded, err)
+	}
+	got := *seeded[0].Current
+	if got.ID == first.ID || *seeded[0].CurrentSnapshotID != got.ID || got.ParentSnapshotID == nil || *got.ParentSnapshotID != first.ID {
+		t.Fatalf("current = %+v", got)
 	}
 	if !reflect.DeepEqual(stateHashes(&got), map[string]map[string]string{"mgba": {"auto": hashOf(autoData)}}) || got.Digest == first.Digest {
 		t.Fatalf("got = %+v", got)
+	}
+	old, err := f.Client.Snapshot(ctx, first.ID)
+	if err != nil || old.Digest != first.Digest || len(old.States) != 0 {
+		t.Fatalf("old = %+v err = %v", old, err)
 	}
 	body, err := f.Client.DownloadState(ctx, got.States["mgba"]["auto"])
 	if d := readAll(t, body, err); d != string(autoData) {
@@ -834,11 +842,34 @@ func TestFakeSeedStates(t *testing.T) {
 	m.Core = "core"
 	mustPush(t, f, m, romm.PushUnchanged)
 
-	rf := 7
+	only := 50
+	rf, other := 7, 8
+	channelID := "seeded"
+	f.Mutate(func() {
+		f.Channels = append(f.Channels, romm.Channel{ID: channelID, RomFileID: &other, CurrentSnapshotID: &only, Current: &romm.Snapshot{ID: only, Digest: "before", ChannelID: &channelID}})
+	})
+	f.SeedStates(channelID, "mgba", map[string][]byte{"auto": autoData})
+	kept, err := f.Client.Snapshot(ctx, only)
+	if err != nil || kept.Digest != "before" || len(kept.States) != 0 {
+		t.Fatalf("kept = %+v err = %v", kept, err)
+	}
+
 	f.Mutate(func() { f.Channels = append(f.Channels, romm.Channel{ID: "empty", RomFileID: &rf}) })
 	f.SeedStates("empty", "mgba", map[string][]byte{"auto": autoData})
 	chans, err := f.Client.Channels(ctx, "dev", []int{7})
 	if err != nil || len(chans) != 1 || chans[0].Current == nil || chans[0].Current.Save != nil || len(chans[0].Current.States["mgba"]) != 1 {
 		t.Fatalf("channels = %+v err = %v", chans, err)
+	}
+}
+
+func TestFakePushRejectsWrongSaveBytes(t *testing.T) {
+	f := New(t)
+	_, err := f.Client.Push(context.Background(), "dev", saveManifest("c1", saveData, false), []romm.PushPart{bytesPart("save", "a.srm", slotData)})
+	var se *romm.StatusError
+	if !errors.As(err, &se) || se.Code != 422 {
+		t.Fatalf("err = %v", err)
+	}
+	if len(f.Channels) != 0 || len(f.Saves) != 0 {
+		t.Fatalf("channels = %+v saves = %v", f.Channels, f.Saves)
 	}
 }
