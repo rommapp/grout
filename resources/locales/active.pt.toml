@@ -1,6 +1,3 @@
-sync_detail_states_both_changed = "Save states changed here and on another device."
-sync_detail_states_first_sync = "First sync, and these save states differ from the server's."
-
 [artwork_sync_complete]
 hash = "sha1-cde437c528224c2a08f0719f3e8b923a17642295"
 other = "%d imagens de artwork baixadas com sucesso."
@@ -960,6 +957,14 @@ other = "Conexão expirou!\nVerifique sua conexão de rede."
 [startup_error_token_invalid]
 hash = "sha1-24065b3c24c0b35e98e5048c65a31edba5a60781"
 other = "Your API token is invalid or expired.\nPlease set up a new one."
+
+[sync_detail_states_both_changed]
+hash = "sha1-aa039fb0957e0c01c365a1075da90034f6e52372"
+other = "Save states changed here and on another device."
+
+[sync_detail_states_first_sync]
+hash = "sha1-491cac6e7d1dabe75af88c0316611fb9e7beae4f"
+other = "First sync, and these save states differ from the server's."
 
 [sync_history_col_game]
 hash = "sha1-e3e82846c32567811615378f30240185871e08e5"

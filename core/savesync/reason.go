@@ -61,7 +61,7 @@ var reasons = []reasonInfo{
 	{ReasonNothingStatesUpToDate, ActionNothing, "The device holds the current and its save states are unchanged."},
 	{ReasonPushEmptyChannel, ActionPush, "The channel has no current; the device's save becomes it."},
 	{ReasonPushLocalChanged, ActionPush, "The device holds the current and its save changed since."},
-	{ReasonPushStatesEmptyChannel, ActionPush, "The channel has no current save states; the device's states become them."},
+	{ReasonPushStatesEmptyChannel, ActionPush, "The channel has no current, or the current holds no save states; the device's states become them."},
 	{ReasonPushStatesChanged, ActionPush, "The device holds the current and only its save states changed since."},
 	{ReasonAdoptMatchesCurrent, ActionAdopt, "First sync on this device; its save already equals the current."},
 	{ReasonAdoptChangedToCurrent, ActionAdopt, "The channel moved on and the device's save changed to equal it."},

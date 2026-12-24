@@ -16,7 +16,7 @@ Every save sync decision returns one of these reason codes.
 |---|---|
 | `push-empty-channel` | The channel has no current; the device's save becomes it. |
 | `push-local-changed` | The device holds the current and its save changed since. |
-| `push-states-empty-channel` | The channel has no current save states; the device's states become them. |
+| `push-states-empty-channel` | The channel has no current, or the current holds no save states; the device's states become them. |
 | `push-states-changed` | The device holds the current and only its save states changed since. |
 
 ## adopt
