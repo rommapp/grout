@@ -142,7 +142,7 @@ func TestCollectStatesMapsSlotsAndSkipsUnmatched(t *testing.T) {
 	putState(t, r, "3_2026-12-01_10-00-00.png", "shot")
 	putState(t, r, "resume-refused-1.state", "refused")
 	putState(t, r, "notes.txt", "x")
-	l, err := r.e.measureGame(context.Background(), stateGame(), nil, PhaseAll, false)
+	l, err := r.e.measureGame(context.Background(), stateGame(), nil, PhaseAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestCollectPlatformFromRomFolder(t *testing.T) {
 	put(t, r.root, "mnt/SDCARD/States/GBA Alt/mgba/Game/resume.state", "auto")
 	g := stateGame()
 	g.Launch = "/mnt/SDCARD/Roms/GBA Alt/Hacks/Game.gba"
-	l, err := r.e.measureGame(context.Background(), g, nil, PhaseAll, false)
+	l, err := r.e.measureGame(context.Background(), g, nil, PhaseAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,8 +251,8 @@ func TestStatesOnlyChangePushes(t *testing.T) {
 	if m.ExpectedCurrentID == nil || *m.ExpectedCurrentID != 4 || m.Save == nil || m.Save.Hash != sum("data") {
 		t.Fatalf("manifest %+v", m)
 	}
-	if m.States["mgba"]["3"] != sum("new3") {
-		t.Fatalf("states %v", m.States)
+	if m.States["mgba"]["3"] != sum("new3") || m.ParentSnapshotID != nil {
+		t.Fatalf("states %v parent %v", m.States, m.ParentSnapshotID)
 	}
 	rec, _, _ := r.e.Records.Record(context.Background(), "dev-a", 5)
 	if rec.Held != 9 || rec.Hashes.Content != sum("data") {
@@ -566,7 +566,7 @@ func TestCoreFromGameOverridesFolder(t *testing.T) {
 		t.Fatalf("game core %q %v %v", core, ok, err)
 	}
 	r.units.script(r.real(gbaDir), collectResult{Err: ErrNoLayout})
-	l, err := r.e.measureGame(context.Background(), gbaGame(), nil, PhaseAll, false)
+	l, err := r.e.measureGame(context.Background(), gbaGame(), nil, PhaseAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -644,5 +644,101 @@ func TestLegacyHeldBackUnlessCurrentHasStates(t *testing.T) {
 	}
 	if !legacyApplies(savesync.ReasonPushEmptyChannel, nil) || legacyApplies(savesync.ReasonPushStatesChanged, nil) {
 		t.Fatal("save reasons")
+	}
+}
+
+func TestStatesOnlyPushNamesHeldParentWhenChannelHasNoCurrent(t *testing.T) {
+	r := newRunEnv(t)
+	putState(t, r, "3_2026-12-01_10-00-00.state", "three")
+	r.hold(t, "ch-1", 3, "")
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, nil)}
+	r.srv.Pushes = []pushResult{{R: written(9)}}
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Reason != savesync.ReasonPushStatesEmptyChannel || line.Outcome != OutcomeDone {
+		t.Fatalf("line %+v", line)
+	}
+	m := lastPush(t, r).Manifest
+	if m.ParentSnapshotID == nil || *m.ParentSnapshotID != 3 || m.ExpectedCurrentID != nil {
+		t.Fatalf("parent %v expected %v", m.ParentSnapshotID, m.ExpectedCurrentID)
+	}
+	if len(r.srv.HoldCalls) != 0 {
+		t.Fatalf("holds %v", r.srv.HoldCalls)
+	}
+}
+
+func TestMissingHeldSnapshotDegradesToConflictOrAdopt(t *testing.T) {
+	for _, local := range []string{"mine", "srv3"} {
+		r := newRunEnv(t)
+		putState(t, r, "3_2026-12-01_10-00-00.state", local)
+		r.hold(t, "ch-1", 3, "")
+		r.srv.SnapshotErr = &romm.StatusError{Code: 404}
+		cur := &romm.Snapshot{ID: 4}
+		r.withStates(cur, "mgba", map[string]romm.SnapshotState{"3": r.serveState(40, "3_x.state", "srv3")})
+		r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
+		line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+		want, outcome := savesync.ReasonConflictStatesBothChanged, OutcomeRecorded
+		if local == "srv3" {
+			want, outcome = savesync.ReasonAdoptStatesMatchCurrent, OutcomeDone
+		}
+		if line.Reason != want || line.Outcome != outcome {
+			t.Fatalf("%s: line %+v", local, line)
+		}
+		if !reflect.DeepEqual(r.srv.SnapshotCalls, []int{3}) {
+			t.Fatalf("%s: snapshots %v", local, r.srv.SnapshotCalls)
+		}
+	}
+}
+
+func TestCommitPlacesWritesBeforeRemovals(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, gameSave, "old")
+	putState(t, r, "3_2026-11-01_01-00-00.state", "mine")
+	put(t, r.root, statesDir+"/3_2026-12-02_08-30-00.state/blocker", "x")
+	r.hold(t, "ch-1", 3, "old")
+	cur := r.snapshot(t, 4, "new")
+	r.withStates(cur, "mgba", map[string]romm.SnapshotState{"3": r.serveState(43, "3_y [2026-12-02_08-30-00-000].state", "srv3")})
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Outcome != OutcomeFailed {
+		t.Fatalf("line %+v", line)
+	}
+	if get(t, r.root, statesDir+"/3_2026-11-01_01-00-00.state") != "mine" {
+		t.Fatal("old state removed before the new one was placed")
+	}
+	rec, _, _ := r.e.Records.Record(context.Background(), "dev-a", 5)
+	if rec.Held != 3 {
+		t.Fatalf("record %+v", rec)
+	}
+}
+
+func TestEmulatorIsCoreOnlyWhenStandalone(t *testing.T) {
+	r := newRunEnv(t)
+	rules, _ := r.e.stateRules(gbaGame())
+	loc := firmware.SaveLocation{Dir: gbaDir, Emulator: "gpsp"}
+	for emulator, want := range map[string]string{"retroarch": "gpsp", "duckstation": "duckstation"} {
+		g := gbaGame()
+		g.Emulator = emulator
+		got, err := r.e.gameCore(context.Background(), g, loc, rules)
+		if err != nil || got != want {
+			t.Fatalf("%s: core %q err %v", emulator, got, err)
+		}
+	}
+}
+
+func TestGameCoreStoredOnlyWhenLineCompletes(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, gameSave, "data")
+	r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll, DryRun: true})
+	if _, _, ok, _ := r.e.Records.GameCore(context.Background(), "dev-a", 5); ok {
+		t.Fatal("stored on dry run")
+	}
+	r.run(t, []Game{stateGame()}, RunOptions{Phase: PhasePre})
+	if _, _, ok, _ := r.e.Records.GameCore(context.Background(), "dev-a", 5); ok {
+		t.Fatal("stored on a deferred line")
+	}
+	r.srv.Pushes = []pushResult{{R: written(9)}}
+	r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll})
+	if core, _, ok, _ := r.e.Records.GameCore(context.Background(), "dev-a", 5); !ok || core != "mgba" {
+		t.Fatalf("core %q ok %v", core, ok)
 	}
 }

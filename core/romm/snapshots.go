@@ -170,6 +170,7 @@ type Manifest struct {
 	ChannelID                string        `json:"channel_id"`
 	Label                    string        `json:"label,omitempty"`
 	ExpectedCurrentID        *int          `json:"expected_current_id"`
+	ParentSnapshotID         *int          `json:"parent_snapshot_id,omitempty"`
 	Save                     *ManifestSave `json:"save"`
 	IsHardcore               bool          `json:"is_hardcore"`
 	ApproveHardcoreDowngrade bool          `json:"approve_hardcore_downgrade,omitempty"`

@@ -21,6 +21,7 @@ type target struct {
 	Channel *romm.Channel
 	Create  bool
 	Label   string
+	Parent  *int
 }
 
 func (e *Engine) resolveTarget(ctx context.Context, g Game, t target) (string, string, *int, error) {
@@ -56,6 +57,7 @@ func (e *Engine) push(ctx context.Context, g Game, t target, l local, approve bo
 		RomFileID:                g.RomFileID,
 		ChannelID:                channelID,
 		ExpectedCurrentID:        expected,
+		ParentSnapshotID:         t.Parent,
 		IsHardcore:               l.Hardcore,
 		ApproveHardcoreDowngrade: approve,
 		Emulator:                 g.Emulator,

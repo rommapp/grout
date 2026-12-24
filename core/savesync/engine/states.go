@@ -30,7 +30,7 @@ type stateBank struct {
 	Files map[savesync.StateSlot]stateFile
 }
 
-func (e *Engine) measureGame(ctx context.Context, g Game, rec *Record, phase Phase, dryRun bool) (local, error) {
+func (e *Engine) measureGame(ctx context.Context, g Game, rec *Record, phase Phase) (local, error) {
 	l, err := e.measure(g, rec, phase)
 	if err != nil {
 		return l, err
@@ -41,15 +41,6 @@ func (e *Engine) measureGame(ctx context.Context, g Game, rec *Record, phase Pha
 	rules, ok := e.stateRules(g)
 	if !ok {
 		return l, nil
-	}
-	named := g.Core
-	if named == "" {
-		named = g.Emulator
-	}
-	if named != "" && !dryRun {
-		if err := e.Records.PutGameCore(ctx, e.DeviceID, g.RomFileID, named, g.Emulator); err != nil {
-			return l, err
-		}
 	}
 	core, err := e.gameCore(ctx, g, l.Loc, rules)
 	if err != nil || core == "" {
@@ -94,12 +85,33 @@ func (e *Engine) romFolder(g Game) string {
 	return path.Base(path.Dir(g.Launch))
 }
 
-func (e *Engine) gameCore(ctx context.Context, g Game, loc firmware.SaveLocation, rules *firmware.StateRules) (string, error) {
+func namedCore(g Game) string {
 	if g.Core != "" {
-		return g.Core, nil
+		return g.Core
 	}
-	if g.Emulator != "" {
-		return g.Emulator, nil
+	if g.Emulator == "" {
+		return ""
+	}
+	if catalog, err := firmware.KnownEmulators(); err == nil && catalog.Standalone(g.Emulator) {
+		return g.Emulator
+	}
+	return ""
+}
+
+func (e *Engine) rememberCore(ctx context.Context, g Game, line Line) error {
+	core := namedCore(g)
+	if core == "" || line.Outcome != OutcomeDone && line.Outcome != OutcomeRecorded {
+		return nil
+	}
+	if _, ok := e.stateRules(g); !ok {
+		return nil
+	}
+	return e.Records.PutGameCore(ctx, e.DeviceID, g.RomFileID, core, g.Emulator)
+}
+
+func (e *Engine) gameCore(ctx context.Context, g Game, loc firmware.SaveLocation, rules *firmware.StateRules) (string, error) {
+	if core := namedCore(g); core != "" {
+		return core, nil
 	}
 	core, _, ok, err := e.Records.GameCore(ctx, e.DeviceID, g.RomFileID)
 	if err != nil {
@@ -241,11 +253,17 @@ func (e *Engine) decide(ctx context.Context, l local, held *savesync.Point, snap
 			cp = &savesync.StatesPoint{ID: snap.ID, Slots: snapshotBank(snap, l.Core), HasSave: snap.Save != nil}
 		}
 		if held != nil {
+			hp = &savesync.StatesPoint{ID: held.ID}
+		}
+		if held != nil && snap != nil {
 			b, err := e.heldBank(ctx, held.ID, snap, l.Core)
-			if err != nil {
+			switch {
+			case stopsRun(err) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
 				return savesync.Decision{}, err
+			case err != nil:
+				e.warn("held snapshot unreadable, its states count as unknown", "snapshot", held.ID, "err", err)
 			}
-			hp = &savesync.StatesPoint{ID: held.ID, Slots: b}
+			hp.Slots = b
 		}
 		return savesync.DecideStates(hp, cp, l.States), nil
 	}
@@ -276,6 +294,12 @@ func stateTime(st romm.SnapshotState, created time.Time, zone *time.Location) ti
 		}
 	}
 	return created.In(zone)
+}
+
+func (e *Engine) warn(msg string, args ...any) {
+	if e.Log != nil {
+		e.Log.Warn(msg, args...)
+	}
 }
 
 func (e *Engine) zone() *time.Location {

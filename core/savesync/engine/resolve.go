@@ -94,7 +94,7 @@ func (e *Engine) resolve(ctx context.Context, g Game, c Conflict, choice Choice,
 	if hasRec {
 		recPtr = &rec
 	}
-	l, err := e.measureGame(ctx, g, recPtr, PhaseAll, dryRun)
+	l, err := e.measureGame(ctx, g, recPtr, PhaseAll)
 	if err != nil {
 		return err
 	}
@@ -121,10 +121,19 @@ func (e *Engine) resolve(ctx context.Context, g Game, c Conflict, choice Choice,
 		return nil
 	}
 	t := target{Channel: ch, Label: ch.Label}
-	if choice == ChoiceKeepLocal {
-		return e.push(ctx, g, t, l, c.Reason == savesync.ReasonConflictHardcoreDowngrade, line)
+	if hasRec && rec.ChannelID == ch.ID && ch.Current == nil {
+		parent := rec.Held
+		t.Parent = &parent
 	}
-	return e.download(ctx, g, t, l, *ch.Current, true, line)
+	if choice == ChoiceKeepLocal {
+		err = e.push(ctx, g, t, l, c.Reason == savesync.ReasonConflictHardcoreDowngrade, line)
+	} else {
+		err = e.download(ctx, g, t, l, *ch.Current, true, line)
+	}
+	if err != nil {
+		return err
+	}
+	return e.rememberCore(ctx, g, *line)
 }
 
 func (e *Engine) recordMoved(ctx context.Context, c Conflict, ch *romm.Channel, dryRun bool, line *Line) error {

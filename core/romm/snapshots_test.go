@@ -40,8 +40,19 @@ func TestManifestAlwaysSendsExpectedAndNeverParentOrStates(t *testing.T) {
 	id := 42
 	m.ExpectedCurrentID = &id
 	b, _ = json.Marshal(m)
-	if !strings.Contains(string(b), `"expected_current_id":42`) {
+	if !strings.Contains(string(b), `"expected_current_id":42`) || strings.Contains(string(b), "parent_snapshot_id") {
 		t.Fatal(string(b))
+	}
+}
+
+func TestManifestSendsParentWhenNamed(t *testing.T) {
+	parent := 9
+	b, err := json.Marshal(Manifest{RomFileID: 7, ChannelID: "c", ParentSnapshotID: &parent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(b); !strings.Contains(s, `"expected_current_id":null`) || !strings.Contains(s, `"parent_snapshot_id":9`) {
+		t.Fatal(s)
 	}
 }
 

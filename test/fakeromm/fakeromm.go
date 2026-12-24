@@ -1002,8 +1002,12 @@ func (f *Server) servePush(w http.ResponseWriter, r *http.Request) {
 	current := ch.Current
 
 	var parent *romm.Snapshot
-	if m.ExpectedCurrentID != nil {
-		if snap, ok := f.lookupSnapshot(*m.ExpectedCurrentID); ok {
+	namedParent := m.ExpectedCurrentID
+	if m.ParentSnapshotID != nil {
+		namedParent = m.ParentSnapshotID
+	}
+	if namedParent != nil {
+		if snap, ok := f.lookupSnapshot(*namedParent); ok {
 			parent = &snap
 		}
 	}

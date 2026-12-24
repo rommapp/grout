@@ -223,32 +223,25 @@ func (e *Engine) backupFile(dir, src string) error {
 }
 
 func (e *Engine) commitStates(plans []statePlan) error {
+	placed := map[string]bool{}
 	for _, p := range plans {
 		for _, w := range p.writes {
-			if w.old != nil {
-				if w.old.Path != w.dest {
-					if err := e.removeCard(w.old.Path); err != nil {
-						return err
-					}
-				}
-				if w.old.Screenshot != "" && w.old.Screenshot != w.shot {
-					if err := e.removeCard(w.old.Screenshot); err != nil {
-						return err
-					}
-				}
-			}
 			if err := fetch.Commit(e.Host, w.staged, w.dest); err != nil {
 				return err
 			}
+			placed[w.dest] = true
 			if w.stagedShot != "" {
 				if err := fetch.Commit(e.Host, w.stagedShot, w.shot); err != nil {
 					return err
 				}
+				placed[w.shot] = true
 			}
 		}
-		for _, f := range p.removes {
+	}
+	for _, p := range plans {
+		for _, f := range p.replaced() {
 			for _, c := range []string{f.Path, f.Screenshot} {
-				if c == "" {
+				if c == "" || placed[c] {
 					continue
 				}
 				if err := e.removeCard(c); err != nil {

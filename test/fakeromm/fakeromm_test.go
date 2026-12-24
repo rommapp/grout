@@ -726,6 +726,23 @@ func TestFakePushResolvesBanks(t *testing.T) {
 	}
 }
 
+func TestFakePushNamedParentCarriesBank(t *testing.T) {
+	f := New(t)
+	first := seedBank(t, f)
+	other := []byte("snes state")
+	m := stateManifest(nil, map[string]map[string]string{"snes9x": {"auto": hashOf(other)}})
+	m.ChannelID = "c2"
+	m.ParentSnapshotID = &first.ID
+	got := mustPush(t, f, m, romm.PushWritten, bytesPart("state:snes9x:auto", "b.state", other)).Snapshot
+	want := map[string]map[string]string{
+		"mgba":   {"auto": hashOf(autoData), "1": hashOf(slotData)},
+		"snes9x": {"auto": hashOf(other)},
+	}
+	if !reflect.DeepEqual(stateHashes(got), want) || got.ParentSnapshotID == nil || *got.ParentSnapshotID != first.ID {
+		t.Fatalf("carried = %v parent = %v", stateHashes(got), got.ParentSnapshotID)
+	}
+}
+
 func TestFakePushStatesDecideUnchanged(t *testing.T) {
 	f := New(t)
 	first := seedBank(t, f)

@@ -205,7 +205,7 @@ func (e *Engine) syncGame(ctx context.Context, g Game, channels []romm.Channel, 
 	if hasRec {
 		recPtr = &rec
 	}
-	l, err := e.measureGame(ctx, g, recPtr, o.Phase, o.DryRun)
+	l, err := e.measureGame(ctx, g, recPtr, o.Phase)
 	if errors.Is(err, ErrNeedsChoice) {
 		line.Reason = savesync.ReasonNeedsSigilChoice
 		line.Action = savesync.ReasonNeedsSigilChoice.Action()
@@ -232,6 +232,10 @@ func (e *Engine) syncGame(ctx context.Context, g Game, channels []romm.Channel, 
 			held.Save = &hashes
 		}
 		line.RecordedHash = rec.Hashes.Content
+	}
+	if onPicked && pick.Channel.Current == nil {
+		parent := rec.Held
+		t.Parent = &parent
 	}
 	var snap *romm.Snapshot
 	if pick.Channel != nil && pick.Channel.Current != nil {
@@ -274,6 +278,12 @@ func (e *Engine) syncGame(ctx context.Context, g Game, channels []romm.Channel, 
 		}
 		res.line = failedLine(res.line, err)
 		res.err = err
+		return res
+	}
+	if !o.DryRun {
+		if err := e.rememberCore(ctx, g, res.line); err != nil {
+			res.line = failedLine(res.line, err)
+		}
 	}
 	return res
 }
