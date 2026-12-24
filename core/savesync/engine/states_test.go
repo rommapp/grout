@@ -742,3 +742,161 @@ func TestGameCoreStoredOnlyWhenLineCompletes(t *testing.T) {
 		t.Fatalf("core %q ok %v", core, ok)
 	}
 }
+
+func TestAdoptOnFirstSyncChecksStates(t *testing.T) {
+	cases := []struct {
+		name   string
+		local  map[string]string
+		server map[string]string
+		reason savesync.Reason
+		files  map[string]string
+	}{
+		{"local slot the current lacks", map[string]string{"resume.state": "mine"}, map[string]string{"auto": "theirs", "3": "three"}, savesync.ReasonConflictStatesFirstSync, map[string]string{"resume.state": "mine"}},
+		{"no local states", nil, map[string]string{"auto": "theirs", "3": "three"}, savesync.ReasonDownloadStatesFirstSync, map[string]string{"resume.state": "theirs", "3_2026-12-02_08-30-00.state": "three"}},
+		{"local states held by the current", map[string]string{"resume.state": "theirs"}, map[string]string{"auto": "theirs", "3": "three"}, savesync.ReasonDownloadStatesFirstSync, map[string]string{"resume.state": "theirs", "3_2026-12-02_08-30-00.state": "three"}},
+		{"states agree", map[string]string{"resume.state": "theirs"}, map[string]string{"auto": "theirs"}, savesync.ReasonAdoptMatchesCurrent, map[string]string{"resume.state": "theirs"}},
+	}
+	for _, c := range cases {
+		r := newRunEnv(t)
+		put(t, r.root, gameSave, "data")
+		for name, body := range c.local {
+			putState(t, r, name, body)
+		}
+		cur := r.snapshot(t, 4, "data")
+		slots := map[string]romm.SnapshotState{}
+		for slot, body := range c.server {
+			name := "resume [2026-12-02_08-30-00-000].state"
+			if slot != "auto" {
+				name = slot + "_x [2026-12-02_08-30-00-000].state"
+			}
+			slots[slot] = r.serveState(40+len(slots), name, body)
+		}
+		r.withStates(cur, "mgba", slots)
+		r.srv.Channel = []romm.Channel{channelFor("ch-1", "default", 5, cur)}
+		line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+		if line.Reason != c.reason {
+			t.Fatalf("%s: line %+v", c.name, line)
+		}
+		var want []string
+		for name := range c.files {
+			want = append(want, name)
+		}
+		sort.Strings(want)
+		if names := stateNames(t, r); !reflect.DeepEqual(names, want) {
+			t.Fatalf("%s: files %v", c.name, names)
+		}
+		for name, body := range c.files {
+			if got := get(t, r.root, statesDir+"/"+name); got != body {
+				t.Fatalf("%s: %s = %q", c.name, name, got)
+			}
+		}
+		if get(t, r.root, gameSave) != "data" {
+			t.Fatalf("%s: save changed", c.name)
+		}
+		rec, ok, _ := r.e.Records.Record(context.Background(), "dev-a", 5)
+		if c.reason == savesync.ReasonConflictStatesFirstSync {
+			if line.Outcome != OutcomeRecorded || ok || len(r.srv.HoldCalls) != 0 {
+				t.Fatalf("%s: outcome %s record %+v holds %v", c.name, line.Outcome, rec, r.srv.HoldCalls)
+			}
+			again := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+			if again.Reason != savesync.ReasonConflictStatesFirstSync || len(r.srv.PushCalls) != 0 {
+				t.Fatalf("%s: second run %+v pushes %d", c.name, again, len(r.srv.PushCalls))
+			}
+			continue
+		}
+		if line.Outcome != OutcomeDone || !ok || rec.Held != 4 {
+			t.Fatalf("%s: outcome %s record %+v", c.name, line.Outcome, rec)
+		}
+	}
+}
+
+func TestAdoptAfterSaveChangeChecksHeldStates(t *testing.T) {
+	cases := []struct {
+		local  string
+		reason savesync.Reason
+		after  string
+	}{
+		{"base", savesync.ReasonDownloadStatesServerAhead, "theirs"},
+		{"mine", savesync.ReasonConflictStatesBothChanged, "mine"},
+		{"theirs", savesync.ReasonAdoptChangedToCurrent, "theirs"},
+	}
+	for _, c := range cases {
+		r := newRunEnv(t)
+		put(t, r.root, gameSave, "new")
+		putState(t, r, "3_2026-12-01_10-00-00.state", c.local)
+		r.hold(t, "ch-1", 3, "old")
+		r.withStates(r.snapshot(t, 3, "old"), "mgba", map[string]romm.SnapshotState{"3": {ID: 30, ContentHash: sum("base")}})
+		cur := r.snapshot(t, 4, "new")
+		r.withStates(cur, "mgba", map[string]romm.SnapshotState{"3": r.serveState(40, "3_x [2026-12-02_08-30-00-000].state", "theirs")})
+		r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
+		line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+		if line.Reason != c.reason {
+			t.Fatalf("%s: line %+v", c.local, line)
+		}
+		names := stateNames(t, r)
+		if len(names) != 1 || get(t, r.root, statesDir+"/"+names[0]) != c.after {
+			t.Fatalf("%s: files %v", c.local, names)
+		}
+		rec, _, _ := r.e.Records.Record(context.Background(), "dev-a", 5)
+		wantHeld := 4
+		if c.reason == savesync.ReasonConflictStatesBothChanged {
+			wantHeld = 3
+		}
+		if rec.Held != wantHeld || get(t, r.root, gameSave) != "new" {
+			t.Fatalf("%s: record %+v", c.local, rec)
+		}
+	}
+}
+
+func TestDownloadCommitsStatesBeforeSaveAndHeals(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, gameSave, "old")
+	putState(t, r, "3_2026-12-01_10-00-00.state", "base")
+	r.hold(t, "ch-1", 3, "old")
+	r.withStates(r.snapshot(t, 3, "old"), "mgba", map[string]romm.SnapshotState{"3": {ID: 30, ContentHash: sum("base")}})
+	cur := r.snapshot(t, 4, "new")
+	r.withStates(cur, "mgba", map[string]romm.SnapshotState{"3": r.serveState(40, "3_x [2026-12-02_08-30-00-000].state", "theirs")})
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
+	dir := r.real(gbaDir)
+	if err := os.Chmod(dir, 0555); err != nil {
+		t.Fatal(err)
+	}
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if err := os.Chmod(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if line.Outcome != OutcomeFailed {
+		t.Fatalf("line %+v", line)
+	}
+	if names := stateNames(t, r); !reflect.DeepEqual(names, []string{"3_2026-12-02_08-30-00.state"}) {
+		t.Fatalf("files %v", names)
+	}
+	rec, _, _ := r.e.Records.Record(context.Background(), "dev-a", 5)
+	if get(t, r.root, gameSave) != "old" || rec.Held != 3 {
+		t.Fatalf("record %+v", rec)
+	}
+	line = oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Reason != savesync.ReasonDownloadServerAhead || line.Outcome != OutcomeDone || get(t, r.root, gameSave) != "new" {
+		t.Fatalf("second run %+v", line)
+	}
+}
+
+func TestRefusedSaveAfterStatesCommitKeepsBackup(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, gameSave, "old")
+	putState(t, r, "3_2026-12-01_10-00-00.state", "base")
+	r.hold(t, "ch-1", 3, "old")
+	r.withStates(r.snapshot(t, 3, "old"), "mgba", map[string]romm.SnapshotState{"3": {ID: 30, ContentHash: sum("base")}})
+	cur := r.snapshot(t, 4, "not a zip")
+	cur.Save.Shape = romm.ShapeMulti
+	r.withStates(cur, "mgba", map[string]romm.SnapshotState{"3": r.serveState(40, "3_x [2026-12-02_08-30-00-000].state", "theirs")})
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Reason != savesync.ReasonUnsupported || line.Outcome != OutcomeSkipped || line.Backup == "" {
+		t.Fatalf("line %+v", line)
+	}
+	got, err := os.ReadFile(filepath.Join(line.Backup, "states", "mgba", "3_2026-12-01_10-00-00.state"))
+	if err != nil || string(got) != "base" {
+		t.Fatalf("backup %q %v", got, err)
+	}
+}

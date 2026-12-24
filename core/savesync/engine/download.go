@@ -99,20 +99,24 @@ func (e *Engine) download(ctx context.Context, g Game, t target, l local, curren
 		}
 	}
 
+	if err := e.commitStates(plans); err != nil {
+		return fmt.Errorf("placing states of %s: %w", g.Name, err)
+	}
+	keep := statesTouched(plans)
 	hashes, state, err := e.place(kind, l, temp, *snap, overwrite)
 	switch {
 	case errors.Is(err, ErrUnplaceable):
-		dropBackup(line)
+		dropBackupUnless(keep, line)
 		line.Reason = savesync.ReasonUnsupported
 		line.Outcome = OutcomeSkipped
 		return nil
 	case errors.Is(err, ErrNeedsChoice):
-		dropBackup(line)
+		dropBackupUnless(keep, line)
 		line.Reason = savesync.ReasonNeedsSigilChoice
 		line.Outcome = OutcomeSkipped
 		return nil
 	case errors.Is(err, ErrLocalChanged):
-		dropBackup(line)
+		dropBackupUnless(keep, line)
 		return e.recordDownloadConflict(ctx, g, t, l, current, line)
 	case err != nil:
 		return fmt.Errorf("placing %s: %w", g.Name, err)
@@ -121,9 +125,6 @@ func (e *Engine) download(ctx context.Context, g Game, t target, l local, curren
 	want := savesync.Hashes{Content: snap.ContentHash, Identity: snap.IdentityHash}
 	if !hashes.Same(want) {
 		return fmt.Errorf("placing %s: the saved file does not match the snapshot", g.Name)
-	}
-	if err := e.commitStates(plans); err != nil {
-		return fmt.Errorf("placing states of %s: %w", g.Name, err)
 	}
 	e.pruneBackups(g)
 	return e.claim(ctx, g, t, current, hashes, snap.Shape, snap.Format, state, line)
@@ -145,8 +146,8 @@ func (e *Engine) backupFor(g Game, l local, plans []statePlan, save bool, line *
 	return nil
 }
 
-func dropBackup(line *Line) {
-	if line.Backup == "" {
+func dropBackupUnless(keep bool, line *Line) {
+	if keep || line.Backup == "" {
 		return
 	}
 	os.RemoveAll(line.Backup)

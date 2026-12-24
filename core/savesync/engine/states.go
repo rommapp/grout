@@ -246,6 +246,18 @@ func reasonDecision(r savesync.Reason, snapshot *int) savesync.Decision {
 	return savesync.Decision{Action: r.Action(), Reason: r, Snapshot: snapshot}
 }
 
+func (e *Engine) heldStates(ctx context.Context, heldID int, current *romm.Snapshot, core string) (savesync.Bank, bool, error) {
+	b, err := e.heldBank(ctx, heldID, current, core)
+	switch {
+	case stopsRun(err) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
+		return nil, false, err
+	case err != nil:
+		e.warn("held snapshot unreadable, its states count as unknown", "snapshot", heldID, "err", err)
+		return nil, false, nil
+	}
+	return b, true, nil
+}
+
 func (e *Engine) decide(ctx context.Context, l local, held *savesync.Point, snap *romm.Snapshot, current *savesync.Point) (savesync.Decision, error) {
 	if l.statesOn() && !l.Hardcore && l.Save == nil && (held == nil || held.Save == nil) {
 		var hp, cp *savesync.StatesPoint
@@ -256,23 +268,51 @@ func (e *Engine) decide(ctx context.Context, l local, held *savesync.Point, snap
 			hp = &savesync.StatesPoint{ID: held.ID}
 		}
 		if held != nil && snap != nil {
-			b, err := e.heldBank(ctx, held.ID, snap, l.Core)
-			switch {
-			case stopsRun(err) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
+			b, _, err := e.heldStates(ctx, held.ID, snap, l.Core)
+			if err != nil {
 				return savesync.Decision{}, err
-			case err != nil:
-				e.warn("held snapshot unreadable, its states count as unknown", "snapshot", held.ID, "err", err)
 			}
 			hp.Slots = b
 		}
 		return savesync.DecideStates(hp, cp, l.States), nil
 	}
 	d := savesync.Decide(savesync.Input{Held: held, Current: current, Local: l.Save})
-	if d.Action != savesync.ActionNothing || !l.statesOn() || l.Hardcore || held == nil || snap == nil || held.ID != snap.ID || snap.IsHardcore {
+	if !l.statesOn() || l.Hardcore || snap == nil {
 		return d, nil
 	}
-	if savesync.StatesChanged(snapshotBank(snap, l.Core), l.States, l.rules.AutoPushes) {
-		return reasonDecision(savesync.ReasonPushStatesChanged, &snap.ID), nil
+	switch d.Action {
+	case savesync.ActionAdopt:
+		if !statesMove(l, *snap) {
+			return d, nil
+		}
+		return e.decideAdopt(ctx, l, held, snap, d)
+	case savesync.ActionNothing:
+		if held == nil || held.ID != snap.ID || snap.IsHardcore {
+			return d, nil
+		}
+		if savesync.StatesChanged(snapshotBank(snap, l.Core), l.States, l.rules.AutoPushes) {
+			return reasonDecision(savesync.ReasonPushStatesChanged, &snap.ID), nil
+		}
+	}
+	return d, nil
+}
+
+func (e *Engine) decideAdopt(ctx context.Context, l local, held *savesync.Point, snap *romm.Snapshot, d savesync.Decision) (savesync.Decision, error) {
+	cur := snapshotBank(snap, l.Core)
+	if l.States.Equal(cur) {
+		return d, nil
+	}
+	var hp *savesync.StatesPoint
+	if held != nil {
+		b, _, err := e.heldStates(ctx, held.ID, snap, l.Core)
+		if err != nil {
+			return savesync.Decision{}, err
+		}
+		hp = &savesync.StatesPoint{ID: held.ID, Slots: b}
+	}
+	sd := savesync.DecideStates(hp, &savesync.StatesPoint{ID: snap.ID, Slots: cur, HasSave: snap.Save != nil}, l.States)
+	if sd.Action == savesync.ActionDownload || sd.Action == savesync.ActionConflict {
+		return sd, nil
 	}
 	return d, nil
 }
