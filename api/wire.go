@@ -771,12 +771,36 @@ func SyncReasons() []SyncReason {
 	return out
 }
 
+type SyncStateSlot string
+
+const (
+	SyncStateSlotAuto               = SyncStateSlot(savesync.StateAuto)
+	SyncStateSlot0    SyncStateSlot = "0"
+	SyncStateSlot1    SyncStateSlot = "1"
+	SyncStateSlot2    SyncStateSlot = "2"
+	SyncStateSlot3    SyncStateSlot = "3"
+	SyncStateSlot4    SyncStateSlot = "4"
+	SyncStateSlot5    SyncStateSlot = "5"
+	SyncStateSlot6    SyncStateSlot = "6"
+	SyncStateSlot7    SyncStateSlot = "7"
+	SyncStateSlot8    SyncStateSlot = "8"
+	SyncStateSlot9    SyncStateSlot = "9"
+)
+
+func SyncStateSlots() []SyncStateSlot {
+	var out []SyncStateSlot
+	for _, s := range savesync.StateSlots() {
+		out = append(out, SyncStateSlot(s))
+	}
+	return out
+}
+
 type SyncStateLine struct {
-	Slot       string     `json:"slot"`
-	LocalHash  string     `json:"local_hash"`
-	ServerHash string     `json:"server_hash"`
-	Action     SyncAction `json:"action"`
-	Path       string     `json:"path"`
+	Slot       SyncStateSlot `json:"slot"`
+	LocalHash  string        `json:"local_hash"`
+	ServerHash string        `json:"server_hash"`
+	Action     SyncAction    `json:"action"`
+	Path       string        `json:"path"`
 }
 
 func toSyncStates(ls []engine.StateLine) []SyncStateLine {
@@ -785,7 +809,7 @@ func toSyncStates(ls []engine.StateLine) []SyncStateLine {
 	}
 	out := make([]SyncStateLine, 0, len(ls))
 	for _, l := range ls {
-		out = append(out, SyncStateLine{Slot: string(l.Slot), LocalHash: l.LocalHash, ServerHash: l.ServerHash, Action: SyncAction(l.Action), Path: l.Path})
+		out = append(out, SyncStateLine{Slot: SyncStateSlot(l.Slot), LocalHash: l.LocalHash, ServerHash: l.ServerHash, Action: SyncAction(l.Action), Path: l.Path})
 	}
 	return out
 }

@@ -6,6 +6,10 @@ type StateSlot string
 
 const StateAuto StateSlot = "auto"
 
+func StateSlots() []StateSlot {
+	return []StateSlot{StateAuto, "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}
+}
+
 func ParseStateSlot(s string) (StateSlot, bool) {
 	if s == string(StateAuto) || len(s) == 1 && s[0] >= '0' && s[0] <= '9' {
 		return StateSlot(s), true

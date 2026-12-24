@@ -1649,6 +1649,8 @@ func TestSyncResolveAndChooseAcceptGames(t *testing.T) {
 	if string(field(t, line, "core")) != `"mgba"` || string(field(t, line, "outcome")) != `"done"` {
 		t.Fatalf("resolve line = %s", line)
 	}
+	s, _ = syncedServer(t)
+	mustOK(t, s, "sync.run", `{"game_id":1}`)
 	line = onlyLine(t, mustOK(t, s, "sync.choose_channel", `{"game_id":1,"channel_id":"",`+games+`}`))
 	if string(field(t, line, "core")) != `"mgba"` {
 		t.Fatalf("choose line = %s", line)
@@ -1671,5 +1673,19 @@ func TestSyncLineCarriesStates(t *testing.T) {
 	run := mustOK(t, s, "sync.history_run", fmt.Sprintf(`{"id":%s}`, field(t, rep, "run_id")))
 	if got := string(field(t, onlyLine(t, run), "states")); got != string(states) {
 		t.Fatalf("history states = %s, want %s", got, states)
+	}
+}
+
+func TestSyncGamesReachThePushedSave(t *testing.T) {
+	s, _, srv := syncedServerWith(t)
+	mustOK(t, s, "sync.run", fmt.Sprintf(`{"game_id":1,"games":{%q:{"emulator":"the-emulator","emulator_version":"1.1","core":"mgba","core_version":"2.2"}}}`, syncRomPath))
+	var got romm.SnapshotSave
+	srv.Mutate(func() {
+		if len(srv.Channels) == 1 && srv.Channels[0].Current != nil && srv.Channels[0].Current.Save != nil {
+			got = *srv.Channels[0].Current.Save
+		}
+	})
+	if got.Emulator != "the-emulator" || got.EmulatorVersion != "1.1" || got.Core != "mgba" || got.CoreVersion != "2.2" {
+		t.Fatalf("save = %+v", got)
 	}
 }

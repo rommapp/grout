@@ -305,6 +305,14 @@ func TestSyncContractListsMatchCore(t *testing.T) {
 	if !reflect.DeepEqual(strs(SyncActions()), strs(savesync.Actions())) {
 		t.Fatalf("%v, want %v", SyncActions(), savesync.Actions())
 	}
+	if !reflect.DeepEqual(strs(SyncStateSlots()), strs(savesync.StateSlots())) {
+		t.Fatalf("%v, want %v", SyncStateSlots(), savesync.StateSlots())
+	}
+	for _, s := range SyncStateSlots() {
+		if _, ok := savesync.ParseStateSlot(string(s)); !ok {
+			t.Fatalf("slot %q", s)
+		}
+	}
 	if !reflect.DeepEqual(strs(SyncOutcomes()), strs(engine.Outcomes())) {
 		t.Fatalf("%v, want %v", SyncOutcomes(), engine.Outcomes())
 	}
