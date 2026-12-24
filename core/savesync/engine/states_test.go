@@ -76,6 +76,15 @@ func (r *runEnv) hold(t *testing.T, chID string, held int, save string) {
 	}
 }
 
+func (r *runEnv) heldSnapshot(t *testing.T, id int, save string, slots map[string]string) {
+	t.Helper()
+	bank := map[string]romm.SnapshotState{}
+	for slot, body := range slots {
+		bank[slot] = romm.SnapshotState{ID: id*100 + len(bank), ContentHash: sum(body)}
+	}
+	r.withStates(r.snapshot(t, id, save), "mgba", bank)
+}
+
 func partNames(c pushCall) []string {
 	var out []string
 	for _, p := range c.Parts {
@@ -379,6 +388,7 @@ func downloadScenario(t *testing.T, r *runEnv, zone *time.Location) {
 	putState(t, r, "2_2026-11-30_10-00-00.state", "my2")
 	putState(t, r, "2_2026-11-30_10-00-00.png", "my2shot")
 	r.hold(t, "ch-1", 3, "old")
+	r.heldSnapshot(t, 3, "old", map[string]string{"auto": "myauto", "2": "my2"})
 	cur := r.snapshot(t, 4, "new")
 	auto := r.serveState(41, "resume [2026-12-02_08-30-00-000].state", "srvauto")
 	five := r.serveState(45, "5_2026-12-01_09-00-00 [2026-12-02_08-30-00-000].state", "srv5")
@@ -414,7 +424,7 @@ func TestDownloadWritesBankRenamesAndRemovesWithBackup(t *testing.T) {
 	if got, err := os.ReadFile(filepath.Join(line.Backup, "Game.sav")); err != nil || string(got) != "old" {
 		t.Fatalf("save backup %q %v", got, err)
 	}
-	if len(r.srv.SnapshotCalls) != 0 || !reflect.DeepEqual(r.srv.HoldCalls, []int{4}) {
+	if !reflect.DeepEqual(r.srv.SnapshotCalls, []int{3}) || !reflect.DeepEqual(r.srv.HoldCalls, []int{4}) {
 		t.Fatalf("snapshots %v holds %v", r.srv.SnapshotCalls, r.srv.HoldCalls)
 	}
 	byslot := map[savesync.StateSlot]StateLine{}
@@ -479,6 +489,7 @@ func TestDownloadLeavesUnmatchedFiles(t *testing.T) {
 	putState(t, r, "resume-refused-1.state", "refused")
 	putState(t, r, "notes.txt", "notes")
 	r.hold(t, "ch-1", 3, "old")
+	r.heldSnapshot(t, 3, "old", map[string]string{"auto": "auto"})
 	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, r.snapshot(t, 4, "new"))}
 	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
 	if line.Outcome != OutcomeDone {
@@ -521,6 +532,7 @@ func TestHardcoreCurrentClearsOrKeeps(t *testing.T) {
 		put(t, r.root, gameSave, "old")
 		putState(t, r, "3_2026-12-01_10-00-00.state", "three")
 		r.hold(t, "ch-1", 3, "old")
+		r.heldSnapshot(t, 3, "old", map[string]string{"3": "three"})
 		cur := r.snapshot(t, 4, "new")
 		cur.IsHardcore = true
 		r.srv.Snapshots[4] = *cur
@@ -695,6 +707,7 @@ func TestCommitPlacesWritesBeforeRemovals(t *testing.T) {
 	putState(t, r, "3_2026-11-01_01-00-00.state", "mine")
 	put(t, r.root, statesDir+"/3_2026-12-02_08-30-00.state/blocker", "x")
 	r.hold(t, "ch-1", 3, "old")
+	r.heldSnapshot(t, 3, "old", map[string]string{"3": "mine"})
 	cur := r.snapshot(t, 4, "new")
 	r.withStates(cur, "mgba", map[string]romm.SnapshotState{"3": r.serveState(43, "3_y [2026-12-02_08-30-00-000].state", "srv3")})
 	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
@@ -898,5 +911,64 @@ func TestRefusedSaveAfterStatesCommitKeepsBackup(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(line.Backup, "states", "mgba", "3_2026-12-01_10-00-00.state"))
 	if err != nil || string(got) != "base" {
 		t.Fatalf("backup %q %v", got, err)
+	}
+}
+
+func TestServerAheadWithChangedStatesConflicts(t *testing.T) {
+	cases := []struct {
+		name    string
+		local   map[string]string
+		held    map[string]string
+		unknown bool
+		reason  savesync.Reason
+	}{
+		{"numbered slot changed", map[string]string{"3_2026-12-01_10-00-00.state": "mine-new"}, map[string]string{"3": "base"}, false, savesync.ReasonConflictStatesBothChanged},
+		{"slot unchanged", map[string]string{"3_2026-12-01_10-00-00.state": "base"}, map[string]string{"3": "base"}, false, savesync.ReasonDownloadServerAhead},
+		{"slot already the current's", map[string]string{"3_2026-12-01_10-00-00.state": "theirs"}, map[string]string{"3": "base"}, false, savesync.ReasonDownloadServerAhead},
+		{"auto alone changed", map[string]string{"resume.state": "mine-auto", "3_2026-12-01_10-00-00.state": "base"}, map[string]string{"3": "base", "auto": "base-auto"}, false, savesync.ReasonDownloadServerAhead},
+		{"held unknown with local states", map[string]string{"3_2026-12-01_10-00-00.state": "base"}, nil, true, savesync.ReasonConflictStatesBothChanged},
+		{"held unknown without local states", nil, nil, true, savesync.ReasonDownloadServerAhead},
+	}
+	for _, c := range cases {
+		r := newRunEnv(t)
+		put(t, r.root, gameSave, "data")
+		for name, body := range c.local {
+			putState(t, r, name, body)
+		}
+		r.hold(t, "ch-1", 3, "data")
+		held := map[string]romm.SnapshotState{}
+		for slot, body := range c.held {
+			held[slot] = romm.SnapshotState{ID: 30 + len(held), ContentHash: sum(body)}
+		}
+		r.withStates(r.snapshot(t, 3, "data"), "mgba", held)
+		if c.unknown {
+			r.srv.SnapshotErr = &romm.StatusError{Code: 404}
+		}
+		cur := r.snapshot(t, 4, "new")
+		r.withStates(cur, "mgba", map[string]romm.SnapshotState{"3": r.serveState(40, "3_x [2026-12-02_08-30-00-000].state", "theirs")})
+		r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
+		line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+		if line.Reason != c.reason {
+			t.Fatalf("%s: line %+v", c.name, line)
+		}
+		rec, _, _ := r.e.Records.Record(context.Background(), "dev-a", 5)
+		if c.reason == savesync.ReasonConflictStatesBothChanged {
+			if line.Outcome != OutcomeRecorded || rec.Held != 3 || get(t, r.root, gameSave) != "data" || len(r.srv.StateCalls) != 0 {
+				t.Fatalf("%s: line %+v record %+v", c.name, line, rec)
+			}
+			for name, body := range c.local {
+				if get(t, r.root, statesDir+"/"+name) != body {
+					t.Fatalf("%s: %s replaced", c.name, name)
+				}
+			}
+			cf, ok, _ := r.e.Records.Conflict(context.Background(), "dev-a", 5)
+			if !ok || cf.Reason != savesync.ReasonConflictStatesBothChanged || cf.HeldID != 3 || cf.CurrentID != 4 {
+				t.Fatalf("%s: conflict %+v", c.name, cf)
+			}
+			continue
+		}
+		if line.Outcome != OutcomeDone || rec.Held != 4 || get(t, r.root, gameSave) != "new" {
+			t.Fatalf("%s: line %+v record %+v", c.name, line, rec)
+		}
 	}
 }

@@ -286,6 +286,11 @@ func (e *Engine) decide(ctx context.Context, l local, held *savesync.Point, snap
 			return d, nil
 		}
 		return e.decideAdopt(ctx, l, held, snap, d)
+	case savesync.ActionDownload:
+		if d.Reason != savesync.ReasonDownloadServerAhead || held == nil || !statesMove(l, *snap) {
+			return d, nil
+		}
+		return e.decideServerAhead(ctx, l, held, snap, d)
 	case savesync.ActionNothing:
 		if held == nil || held.ID != snap.ID || snap.IsHardcore {
 			return d, nil
@@ -315,6 +320,20 @@ func (e *Engine) decideAdopt(ctx context.Context, l local, held *savesync.Point,
 		return sd, nil
 	}
 	return d, nil
+}
+
+func (e *Engine) decideServerAhead(ctx context.Context, l local, held *savesync.Point, snap *romm.Snapshot, d savesync.Decision) (savesync.Decision, error) {
+	if len(l.States) == 0 || l.States.Equal(snapshotBank(snap, l.Core)) {
+		return d, nil
+	}
+	b, known, err := e.heldStates(ctx, held.ID, snap, l.Core)
+	if err != nil {
+		return savesync.Decision{}, err
+	}
+	if known && !savesync.StatesChanged(b, l.States, l.rules.AutoPushes) {
+		return d, nil
+	}
+	return reasonDecision(savesync.ReasonConflictStatesBothChanged, &snap.ID), nil
 }
 
 var stateTagPattern = regexp.MustCompile(` \[(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})(?:-(\d{3}))?\]`)
