@@ -68,10 +68,10 @@ Each entry needs a ruling from the owner. The proposed ruling is what Grout woul
 
 ### O6. The sigil version that builds neutral saves
 
-- **Argosy** builds neutral saves with sigil at `4d94424`. Grout links sigil `v1.0.0`, which is 17 commits behind it.
-- **Effect:** both clients must build identical neutral units from identical files, or every sync between them looks like a change. The 17 commits are identification fixes and card repair. Whether any of them changes a unit's bytes or hash is not yet checked.
+- **Argosy** builds neutral saves with sigil at `7d2e26b`, after `2.0.0-rc.2`.
+- **Effect:** both clients must build identical neutral units from identical files, or every sync between them looks like a change.
 - **Proposed ruling:** Grout moves to the sigil release that contains Argosy's pin and runs the golden tests against it. sigil is asked to tag that commit.
-- **Ruling:** as proposed (owner, 2026-11-24).
+- **Ruling:** as proposed (owner, 2026-11-24). Grout pins sigil at `7d2e26b`, the commit Argosy pins, until sigil tags a release containing it (owner, 2026-12-23).
 
 ## Argosy bugs Grout does not copy
 

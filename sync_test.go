@@ -430,7 +430,7 @@ func TestChooseChannelSwitches(t *testing.T) {
 	}
 }
 
-func TestSyncPushesMultiMemberSave(t *testing.T) {
+func TestSyncPushesGpspSaveWithoutItsClockFile(t *testing.T) {
 	e := newSyncEnv(t)
 	e.writeSave(t, 1, "save one")
 	rtc := filepath.Join(filepath.Dir(e.savePath(t, 1)), "game1.rtc")
@@ -442,7 +442,7 @@ func TestSyncPushesMultiMemberSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := lineFor(t, r, 1)
-	if l.Outcome != engine.OutcomeDone || l.Action != savesync.ActionPush || l.Shape != romm.ShapeMulti {
+	if l.Outcome != engine.OutcomeDone || l.Action != savesync.ActionPush || l.Format != romm.FormatNeutral || l.Shape != romm.ShapeSingle {
 		t.Fatalf("line = %+v", l)
 	}
 }

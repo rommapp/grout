@@ -26,17 +26,17 @@ func TestSigilAtArgosyPin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if head := strings.TrimSpace(string(out)); !strings.HasPrefix(head, "4d94424") {
-		t.Fatalf("sigil HEAD = %s, want 4d94424", head)
+	if head := strings.TrimSpace(string(out)); !strings.HasPrefix(head, "7d2e26b") {
+		t.Fatalf("sigil HEAD = %s, want 7d2e26b", head)
 	}
 }
 
 func TestVersionIsThePinnedRelease(t *testing.T) {
-	if got := (Sigil{}).Version(); got != "1.0.0" {
-		t.Fatalf("Version() = %q, want 1.0.0", got)
+	if got := (Sigil{}).Version(); got != "2.0.0" {
+		t.Fatalf("Version() = %q, want 2.0.0", got)
 	}
-	if got := Version(); got != "1.0.0" {
-		t.Fatalf("Version() = %q, want 1.0.0", got)
+	if got := Version(); got != "2.0.0" {
+		t.Fatalf("Version() = %q, want 2.0.0", got)
 	}
 }
 

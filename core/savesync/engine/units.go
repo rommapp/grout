@@ -28,6 +28,7 @@ type UnitRequest struct {
 	State          []byte
 	Claimed        []string
 	OverwriteLocal bool
+	UnitName       string
 }
 
 type Collected struct {

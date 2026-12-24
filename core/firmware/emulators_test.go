@@ -7,8 +7,8 @@ func TestKnownEmulatorsDecodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.SigilRef != "4d94424" {
-		t.Fatalf("SigilRef = %q, want 4d94424", c.SigilRef)
+	if c.SigilRef != "7d2e26b" {
+		t.Fatalf("SigilRef = %q, want 7d2e26b", c.SigilRef)
 	}
 	for _, id := range []string{"pcsx_rearmed", "ppsspp_standalone", "snes9x"} {
 		if !c.Known(id) {

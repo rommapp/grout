@@ -1,5 +1,5 @@
 [sigil]
-ref = "4d94424"
+ref = "7d2e26b"
 layouts = [
   "aps3e",
   "armsx1",
@@ -9,6 +9,7 @@ layouts = [
   "cemu",
   "citra",
   "citron",
+  "desmume",
   "dolphin",
   "dolphin_standalone",
   "dosbox_pure",
@@ -37,11 +38,13 @@ layouts = [
   "mupen64plus_next",
   "mupen64plus_standalone",
   "nestopia",
+  "opencdi",
   "opera",
   "parallel_n64",
   "pcsx2",
   "pcsx2_standalone",
   "pcsx_rearmed",
+  "peanuts",
   "pokemini",
   "ppsspp",
   "ppsspp_standalone",
@@ -59,6 +62,11 @@ layouts = [
   "vbam_standalone",
   "vita3k",
   "vita_pops",
+  "x1box",
+  "xemu",
+  "xendroid",
+  "xenia_canary",
+  "xenia_edge",
   "yabasanshiro",
   "yabause",
   "yuzu",
@@ -83,6 +91,7 @@ standalone = [
   "mgba_standalone",
   "mupen64plus_standalone",
   "pcsx2_standalone",
+  "peanuts",
   "ppsspp_standalone",
   "project64",
   "rpcs3",
@@ -93,6 +102,11 @@ standalone = [
   "sudachi",
   "vbam_standalone",
   "vita3k",
+  "x1box",
+  "xemu",
+  "xendroid",
+  "xenia_canary",
+  "xenia_edge",
   "yuzu",
 ]
 

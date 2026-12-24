@@ -3,6 +3,7 @@ package sigil
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	binding "github.com/rommforge/argosy-sigil/bindings/go"
 
@@ -44,15 +45,22 @@ func (Units) Primary(r engine.UnitRequest) (string, error) {
 	}
 	for _, m := range unit.Members {
 		if m.Role == binding.SaveRolePrimary && m.Present {
-			return m.Path, nil
+			return rootedPath(r.Root, m.Path), nil
 		}
 	}
 	for _, m := range unit.Expected {
 		if m.Role == binding.SaveRolePrimary {
-			return m.Path, nil
+			return rootedPath(r.Root, m.Path), nil
 		}
 	}
 	return "", fmt.Errorf("no primary save for %s", r.Emulator)
+}
+
+func rootedPath(root, p string) string {
+	if filepath.IsAbs(p) {
+		return p
+	}
+	return filepath.Join(root, filepath.FromSlash(p))
 }
 
 func (Units) Options(emulator, rommSlug string, read map[string]string) (map[string]string, error) {
@@ -73,9 +81,9 @@ func syncOptions(r engine.UnitRequest) *binding.SyncOptions {
 		Options:        r.Options,
 		GameIDs:        r.GameIDs,
 		State:          r.State,
-		Unmanaged:      true,
 		OverwriteLocal: r.OverwriteLocal,
 		Claimed:        r.Claimed,
+		UnitName:       r.UnitName,
 	}
 }
 

@@ -58,6 +58,7 @@ func (d *downloadEnv) snapshot(t *testing.T, id int, body []byte, shape romm.Sav
 		Shape:        shape,
 		Format:       format,
 		DownloadPath: "/dl",
+		FileName:     "Game [2026-12-23_12-00-00-000].srm",
 	}}
 	d.srv.Snapshots[id] = snap
 	return snap
@@ -163,6 +164,9 @@ func TestDownloadNeutralRestores(t *testing.T) {
 	}
 	if len(d.units.Restored) != 1 || !bytes.Equal(d.units.Restored[0].Unit, unit) || !d.units.Restored[0].Request.OverwriteLocal {
 		t.Fatalf("restore calls = %+v", d.units.Restored)
+	}
+	if got := d.units.Restored[0].Request.UnitName; got != cur.Save.FileName {
+		t.Fatalf("unit name = %q", got)
 	}
 	if len(d.srv.HoldCalls) != 1 || d.srv.HoldCalls[0] != 21 {
 		t.Fatalf("hold calls = %v", d.srv.HoldCalls)

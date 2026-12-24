@@ -72,11 +72,12 @@ func TestUnitsRestoreRoundTrip(t *testing.T) {
 }
 
 func TestUnitsPrimaryExpected(t *testing.T) {
-	got, err := Units{}.Primary(unitRequest(t.TempDir()))
+	root := t.TempDir()
+	got, err := Units{}.Primary(unitRequest(root))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "Game.srm" {
+	if want := filepath.Join(root, "Game.srm"); got != want {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -111,9 +112,9 @@ func TestUnitsRestoreBadUnitIsNotNoLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := unitRequest(t.TempDir())
-	r.Emulator = "gpsp"
-	r.Content = "/Roms/GBA/Game.gba"
-	r.Game = engine.Identity{Platform: "gba"}
+	r.Emulator = "fceumm"
+	r.Content = "/Roms/NES/Game.nes"
+	r.Game = engine.Identity{Platform: "nes"}
 	_, err = Units{}.Restore(collected.Data, r)
 	if err == nil {
 		t.Fatal("restored")
@@ -126,11 +127,11 @@ func TestUnitsRestoreBadUnitIsNotNoLayout(t *testing.T) {
 	}
 }
 
-func TestUnitsCollectGBAIsNoLayout(t *testing.T) {
+func TestUnitsCollectNESIsNoLayout(t *testing.T) {
 	r := unitRequest(t.TempDir())
-	r.Emulator = "gpsp"
-	r.Content = "/Roms/GBA/Game.gba"
-	r.Game = engine.Identity{Platform: "gba"}
+	r.Emulator = "fceumm"
+	r.Content = "/Roms/NES/Game.nes"
+	r.Game = engine.Identity{Platform: "nes"}
 	_, err := Units{}.Collect(r)
 	if !errors.Is(err, engine.ErrNoLayout) {
 		t.Fatalf("got %v", err)

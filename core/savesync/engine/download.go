@@ -160,6 +160,7 @@ func (e *Engine) place(kind placementKind, l local, temp string, s romm.Snapshot
 		}
 		req := l.Req
 		req.OverwriteLocal = overwrite
+		req.UnitName = s.FileName
 		c, err := e.Units.Restore(data, req)
 		if err != nil {
 			return savesync.Hashes{}, nil, err
