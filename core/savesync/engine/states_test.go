@@ -988,3 +988,37 @@ func TestStandaloneEmulatorIsSaveLayout(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveFailureAfterStagingCommitsNothing(t *testing.T) {
+	for _, name := range []string{"fetch", "verify"} {
+		r := newRunEnv(t)
+		downloadScenario(t, r, time.UTC)
+		if name == "fetch" {
+			r.srv.DownloadErr = &romm.StatusError{Code: 500}
+		} else {
+			r.srv.Bodies[4] = []byte("corrupt")
+		}
+		line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+		if line.Outcome != OutcomeFailed || len(r.srv.StateCalls) == 0 || len(r.srv.DownloadCalls) != 1 {
+			t.Fatalf("%s: line %+v states %v saves %v", name, line, r.srv.StateCalls, r.srv.DownloadCalls)
+		}
+		want := []string{"2_2026-11-30_10-00-00.png", "2_2026-11-30_10-00-00.state", "resume.state"}
+		if names := stateNames(t, r); !reflect.DeepEqual(names, want) {
+			t.Fatalf("%s: files %v", name, names)
+		}
+		if get(t, r.root, statesDir+"/resume.state") != "myauto" || get(t, r.root, gameSave) != "old" {
+			t.Fatalf("%s: local files changed", name)
+		}
+		saves, err := os.ReadDir(r.real(gbaDir))
+		if err != nil || len(saves) != 1 {
+			t.Fatalf("%s: save folder %v %v", name, saves, err)
+		}
+		if temp, _ := os.ReadDir(r.e.TempDir); len(temp) != 0 {
+			t.Fatalf("%s: temp %v", name, temp)
+		}
+		rec, _, _ := r.e.Records.Record(context.Background(), "dev-a", 5)
+		if rec.Held != 3 || len(r.srv.HoldCalls) != 0 {
+			t.Fatalf("%s: record %+v holds %v", name, rec, r.srv.HoldCalls)
+		}
+	}
+}
