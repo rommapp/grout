@@ -286,10 +286,13 @@ func strs[T ~string](in []T) []string {
 
 func TestSyncContractListsMatchCore(t *testing.T) {
 	reasons := []SyncReason{
-		SyncReasonNothingNoSave, SyncReasonNothingUpToDate, SyncReasonPushEmptyChannel, SyncReasonPushLocalChanged,
-		SyncReasonAdoptMatchesCurrent, SyncReasonAdoptChangedToCurrent, SyncReasonDownloadFirstSync, SyncReasonDownloadLocalMissing,
-		SyncReasonDownloadServerAhead, SyncReasonConflictFirstSync, SyncReasonConflictBothChanged,
+		SyncReasonNothingNoSave, SyncReasonNothingUpToDate, SyncReasonNothingStatesUpToDate, SyncReasonPushEmptyChannel, SyncReasonPushLocalChanged,
+		SyncReasonPushStatesEmptyChannel, SyncReasonPushStatesChanged,
+		SyncReasonAdoptMatchesCurrent, SyncReasonAdoptChangedToCurrent, SyncReasonAdoptStatesMatchCurrent, SyncReasonDownloadFirstSync, SyncReasonDownloadLocalMissing,
+		SyncReasonDownloadServerAhead, SyncReasonDownloadStatesFirstSync,
+		SyncReasonDownloadStatesLocalMissing, SyncReasonDownloadStatesServerAhead, SyncReasonConflictFirstSync, SyncReasonConflictBothChanged,
 		SyncReasonConflictMoved, SyncReasonConflictMovedFromOlder, SyncReasonConflictHardcoreDowngrade,
+		SyncReasonConflictStatesFirstSync, SyncReasonConflictStatesBothChanged,
 		SyncReasonNeedsChannelChoice, SyncReasonNeedsSigilChoice, SyncReasonUntracked, SyncReasonUnsupported, SyncReasonSkipLegacySaves,
 		SyncReasonFailed,
 	}

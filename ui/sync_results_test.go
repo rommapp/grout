@@ -745,6 +745,8 @@ func TestUnresolvedDetail(t *testing.T) {
 		{savesync.ReasonConflictHardcoreDowngrade, savesync.ActionConflict, "The server's save is hardcore and this one is not."},
 		{savesync.ReasonConflictMoved, savesync.ActionConflict, "Another device saved first."},
 		{savesync.ReasonConflictMovedFromOlder, savesync.ActionConflict, "Another device saved first."},
+		{savesync.ReasonConflictStatesFirstSync, savesync.ActionConflict, "First sync, and these save states differ from the server's."},
+		{savesync.ReasonConflictStatesBothChanged, savesync.ActionConflict, "Save states changed here and on another device."},
 		{savesync.ReasonSkipLegacySaves, savesync.ActionSkip, "RomM has legacy saves to migrate."},
 		{savesync.ReasonNeedsChannelChoice, savesync.ActionSkip, "The channel this game used is gone."},
 	}

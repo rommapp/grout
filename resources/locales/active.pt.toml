@@ -1,3 +1,6 @@
+sync_detail_states_both_changed = "Save states changed here and on another device."
+sync_detail_states_first_sync = "First sync, and these save states differ from the server's."
+
 [artwork_sync_complete]
 hash = "sha1-cde437c528224c2a08f0719f3e8b923a17642295"
 other = "%d imagens de artwork baixadas com sucesso."

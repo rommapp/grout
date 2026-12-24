@@ -109,7 +109,7 @@ func TestEveryReasonHasDescriptionAndAction(t *testing.T) {
 			t.Fatalf("%s: %q %q", r, r.Description(), r.Action())
 		}
 	}
-	if len(Reasons()) != 20 {
+	if len(Reasons()) != 29 {
 		t.Fatalf("%d reasons", len(Reasons()))
 	}
 }

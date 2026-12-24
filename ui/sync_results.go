@@ -312,6 +312,10 @@ func unresolvedDetail(l engine.Line) string {
 		return localize("sync_detail_hardcore_downgrade", "The server's save is hardcore and this one is not.")
 	case savesync.ReasonConflictMoved, savesync.ReasonConflictMovedFromOlder:
 		return localize("sync_detail_moved", "Another device saved first.")
+	case savesync.ReasonConflictStatesFirstSync:
+		return localize("sync_detail_states_first_sync", "First sync, and these save states differ from the server's.")
+	case savesync.ReasonConflictStatesBothChanged:
+		return localize("sync_detail_states_both_changed", "Save states changed here and on another device.")
 	case savesync.ReasonSkipLegacySaves:
 		return localize("sync_detail_legacy", "RomM has legacy saves to migrate.")
 	case savesync.ReasonNeedsChannelChoice:
