@@ -1240,7 +1240,7 @@ func syncedServerWith(t *testing.T) (*Server, string, *fakeromm.Server) {
 	return s, root, srv
 }
 
-var syncLineKeys = []string{"game_id", "game", "rom_file_id", "rom_path", "channel_id", "channel_label", "format", "shape", "emulator", "local_hash", "recorded_hash", "server_current", "server_hash", "action", "reason", "outcome", "snapshot", "save_path", "backup", "error", "migrated_from"}
+var syncLineKeys = []string{"game_id", "game", "rom_file_id", "rom_path", "channel_id", "channel_label", "format", "shape", "emulator", "core", "states", "local_hash", "recorded_hash", "server_current", "server_hash", "action", "reason", "outcome", "snapshot", "save_path", "backup", "error", "migrated_from"}
 
 func TestSyncRunMethod(t *testing.T) {
 	s, _ := syncedServer(t)
@@ -1572,5 +1572,104 @@ func TestSyncSources(t *testing.T) {
 	want := []SyncSource{SyncSourceUI, SyncSourceCLI, SyncSourceLaunch}
 	if got := SyncSources(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("sources = %v", got)
+	}
+}
+
+func putSyncState(t *testing.T, root, name, body string) {
+	t.Helper()
+	p := filepath.Join(root, "mnt", "SDCARD", "States", "GBA", "mgba", "game1", name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func onlyLine(t *testing.T, raw json.RawMessage) json.RawMessage {
+	t.Helper()
+	lines := items(t, field(t, raw, "lines"))
+	if len(lines) != 1 {
+		t.Fatalf("lines = %s", raw)
+	}
+	return lines[0]
+}
+
+func TestSyncRunAcceptsGames(t *testing.T) {
+	s, _ := syncedServer(t)
+	args := fmt.Sprintf(`{"game_id":1,"games":{%q:{"emulator":"retroarch","emulator_version":%q,"core":"mgba","core_version":%q,"is_hardcore":true},"/nowhere/else.gba":{"core":"dsperate"},"":{}}}`,
+		syncRomPath, strings.Repeat("é", 100), strings.Repeat("v", 100))
+	line := onlyLine(t, mustOK(t, s, "sync.run", args))
+	if string(field(t, line, "core")) != `"mgba"` || string(field(t, line, "outcome")) != `"done"` {
+		t.Fatalf("line = %s", line)
+	}
+	chs := items(t, field(t, mustOK(t, s, "sync.channels", `{"game_id":1}`), "channels"))
+	if len(chs) != 1 || string(field(t, chs[0], "is_hardcore")) != "true" {
+		t.Fatalf("channels = %s", chs)
+	}
+	long := strings.Repeat("c", 50)
+	mustOK(t, s, "sync.run", fmt.Sprintf(`{"game_id":1,"dry_run":true,"games":{%q:{"emulator":%q,"core":%q}}}`, syncRomPath, long, long))
+}
+
+func TestSyncRunRejectsMalformedGames(t *testing.T) {
+	s, _ := syncedServer(t)
+	long, longer := strings.Repeat("c", 51), strings.Repeat("v", 101)
+	cases := []struct{ field, value string }{
+		{"emulator", "retro:arch"},
+		{"core", "m:gba"},
+		{"emulator", long},
+		{"core", long},
+		{"emulator_version", longer},
+		{"core_version", longer},
+	}
+	methods := map[string]string{
+		"sync.run":            `"game_id":1`,
+		"sync.resolve":        `"game_id":1,"choice":"keep_local"`,
+		"sync.choose_channel": `"game_id":1,"channel_id":""`,
+	}
+	for method, rest := range methods {
+		for _, c := range cases {
+			raw := callRaw(t, s, method, []byte(fmt.Sprintf(`{%s,"games":{%q:{%q:%q}}}`, rest, syncRomPath, c.field, c.value)), nil)
+			noResult(t, raw, CodeBadRequest)
+			msg := decode(t, raw).Error.Message
+			if !strings.Contains(msg, syncRomPath) || !strings.Contains(msg, c.field+" ") {
+				t.Fatalf("%s %s: message = %q", method, c.field, msg)
+			}
+		}
+	}
+	noResult(t, callRaw(t, s, "sync.run", []byte(`{"games":{"/x.gba":{"cores":"mgba"}}}`), nil), CodeBadRequest)
+}
+
+func TestSyncResolveAndChooseAcceptGames(t *testing.T) {
+	s, _, srv := syncedServerWith(t)
+	seedConflict(t, srv, []byte("server save"))
+	mustOK(t, s, "sync.run", `{"game_id":1}`)
+	games := fmt.Sprintf(`"games":{%q:{"core":"mgba"}}`, syncRomPath)
+	line := onlyLine(t, mustOK(t, s, "sync.resolve", `{"game_id":1,"choice":"keep_local",`+games+`}`))
+	if string(field(t, line, "core")) != `"mgba"` || string(field(t, line, "outcome")) != `"done"` {
+		t.Fatalf("resolve line = %s", line)
+	}
+	line = onlyLine(t, mustOK(t, s, "sync.choose_channel", `{"game_id":1,"channel_id":"",`+games+`}`))
+	if string(field(t, line, "core")) != `"mgba"` {
+		t.Fatalf("choose line = %s", line)
+	}
+}
+
+func TestSyncLineCarriesStates(t *testing.T) {
+	s, root := syncedServer(t)
+	putSyncState(t, root, "resume.state", "auto state")
+	games := fmt.Sprintf(`"games":{%q:{"core":"mgba"}}`, syncRomPath)
+	rep := mustOK(t, s, "sync.run", `{"game_id":1,`+games+`}`)
+	line := onlyLine(t, rep)
+	wantKeys(t, "line", line, syncLineKeys...)
+	states := field(t, line, "states")
+	wantEachKeys(t, "state", states, 1, "slot", "local_hash", "server_hash", "action", "path")
+	st := items(t, states)[0]
+	if string(field(t, st, "slot")) != `"auto"` || string(field(t, st, "path")) != `"/mnt/SDCARD/States/GBA/mgba/game1/resume.state"` {
+		t.Fatalf("state = %s", st)
+	}
+	run := mustOK(t, s, "sync.history_run", fmt.Sprintf(`{"id":%s}`, field(t, rep, "run_id")))
+	if got := string(field(t, onlyLine(t, run), "states")); got != string(states) {
+		t.Fatalf("history states = %s, want %s", got, states)
 	}
 }

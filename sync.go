@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/firmware/host"
@@ -18,6 +21,69 @@ import (
 	"github.com/rommapp/grout/core/savesync/history"
 )
 
+type GameRuntime struct {
+	Emulator        string
+	EmulatorVersion string
+	Core            string
+	CoreVersion     string
+	Hardcore        *bool
+}
+
+type gameRuntimes struct {
+	byPath map[string]GameRuntime
+	byID   map[int]GameRuntime
+}
+
+func (r gameRuntimes) lookup(id int, launch string) GameRuntime {
+	if rt, ok := r.byPath[launch]; ok {
+		return rt
+	}
+	return r.byID[id]
+}
+
+const (
+	maxEmulatorName    = 50
+	maxEmulatorVersion = 100
+)
+
+func checkRuntimes(games map[string]GameRuntime) error {
+	for _, p := range slices.Sorted(maps.Keys(games)) {
+		rt := games[p]
+		for _, f := range []struct {
+			name, value string
+			max         int
+			colonFree   bool
+		}{
+			{"emulator", rt.Emulator, maxEmulatorName, true},
+			{"emulator_version", rt.EmulatorVersion, maxEmulatorVersion, false},
+			{"core", rt.Core, maxEmulatorName, true},
+			{"core_version", rt.CoreVersion, maxEmulatorVersion, false},
+		} {
+			if f.colonFree && strings.Contains(f.value, ":") {
+				return newError(CodeBadRequest, fmt.Errorf("games %s: %s must not contain ':'", p, f.name))
+			}
+			if utf8.RuneCountInString(f.value) > f.max {
+				return newError(CodeBadRequest, fmt.Errorf("games %s: %s is longer than %d characters", p, f.name, f.max))
+			}
+		}
+	}
+	return nil
+}
+
+func resolveRuntimes(ctx context.Context, lib *library.Library, games map[string]GameRuntime) (gameRuntimes, error) {
+	out := gameRuntimes{byPath: games, byID: map[int]GameRuntime{}}
+	for _, p := range slices.Sorted(maps.Keys(games)) {
+		id, ok, err := lib.GameAt(ctx, p)
+		if err != nil {
+			return gameRuntimes{}, classify(ctx, err, CodeStorage)
+		}
+		if ok {
+			out.byID[id] = games[p]
+		}
+	}
+	return out, nil
+}
+
 type SyncOptions struct {
 	GameID  int
 	RomPath string
@@ -26,6 +92,7 @@ type SyncOptions struct {
 	Migrate bool
 	Source  history.Source
 	Stop    func() bool
+	Games   map[string]GameRuntime
 }
 
 var (
@@ -36,9 +103,10 @@ var (
 )
 
 type syncSession struct {
-	cfg *config.Config
-	eng *engine.Engine
-	lib *library.Library
+	cfg      *config.Config
+	eng      *engine.Engine
+	lib      *library.Library
+	runtimes gameRuntimes
 }
 
 func (g *Grout) checkSync() (*config.Config, config.Source, host.Writable, error) {
@@ -166,6 +234,10 @@ func (g *Grout) syncGame(ctx context.Context, s syncSession, id int) (engine.Gam
 	}
 	game.Identities = append(game.Identities, rest...)
 	game.LegacyLabel = s.cfg.ChannelPreferences[id]
+	rt := s.runtimes.lookup(id, launch)
+	game.Emulator, game.EmulatorVersion = rt.Emulator, rt.EmulatorVersion
+	game.Core, game.CoreVersion = rt.Core, rt.CoreVersion
+	game.Hardcore = rt.Hardcore
 	return game, nil
 }
 
@@ -240,6 +312,9 @@ func (g *Grout) Sync(ctx context.Context, o SyncOptions, progress func(library.P
 	if err != nil {
 		return engine.Report{}, err
 	}
+	if err := checkRuntimes(o.Games); err != nil {
+		return engine.Report{}, err
+	}
 	cfg, src, w, err := g.checkSync()
 	if err != nil {
 		return engine.Report{}, err
@@ -252,6 +327,10 @@ func (g *Grout) Sync(ctx context.Context, o SyncOptions, progress func(library.P
 	started := time.Now()
 	s, err := g.prepareSync(ctx, cfg, src, w)
 	if err != nil {
+		return engine.Report{}, err
+	}
+
+	if s.runtimes, err = resolveRuntimes(ctx, s.lib, o.Games); err != nil {
 		return engine.Report{}, err
 	}
 
@@ -406,11 +485,15 @@ type ResolveOptions struct {
 	Choices []ConflictChoice
 	DryRun  bool
 	Source  history.Source
+	Games   map[string]GameRuntime
 }
 
 func (g *Grout) ResolveConflicts(ctx context.Context, o ResolveOptions, progress func(library.Progress)) (engine.Report, error) {
 	source, err := checkSource(o.Source)
 	if err != nil {
+		return engine.Report{}, err
+	}
+	if err := checkRuntimes(o.Games); err != nil {
 		return engine.Report{}, err
 	}
 	seen := map[GameRef]bool{}
@@ -442,6 +525,9 @@ func (g *Grout) ResolveConflicts(ctx context.Context, o ResolveOptions, progress
 	started := time.Now()
 	s, err := g.prepareSync(ctx, cfg, src, w)
 	if err != nil {
+		return engine.Report{}, err
+	}
+	if s.runtimes, err = resolveRuntimes(ctx, s.lib, o.Games); err != nil {
 		return engine.Report{}, err
 	}
 	scope := history.ScopeAll
@@ -510,6 +596,7 @@ type ChooseOptions struct {
 	Ref       GameRef
 	ChannelID string
 	Source    history.Source
+	Games     map[string]GameRuntime
 }
 
 func (g *Grout) ChooseChannel(ctx context.Context, o ChooseOptions) (engine.Report, error) {
@@ -517,11 +604,17 @@ func (g *Grout) ChooseChannel(ctx context.Context, o ChooseOptions) (engine.Repo
 	if err != nil {
 		return engine.Report{}, err
 	}
+	if err := checkRuntimes(o.Games); err != nil {
+		return engine.Report{}, err
+	}
 	ctx, s, gameID, end, err := g.lockGame(ctx, o.Ref)
 	if err != nil {
 		return engine.Report{}, err
 	}
 	defer end()
+	if s.runtimes, err = resolveRuntimes(ctx, s.lib, o.Games); err != nil {
+		return engine.Report{}, err
+	}
 	started := time.Now()
 	game, err := g.scopedGame(ctx, s, gameID)
 	if err != nil {

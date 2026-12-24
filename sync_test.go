@@ -930,3 +930,99 @@ func TestClassifyLinesGivesEveryFailureACode(t *testing.T) {
 		}
 	}
 }
+
+func (e *fetchEnv) statePath(t *testing.T, name string) string {
+	t.Helper()
+	real, err := e.w.Real(path.Join(e.g.Firmware().Card, "States", "GBA", "mgba", "game1", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return real
+}
+
+func (e *fetchEnv) writeState(t *testing.T, name, body string) {
+	t.Helper()
+	real := e.statePath(t, name)
+	if err := os.MkdirAll(filepath.Dir(real), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(real, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *fetchEnv) mgba(t *testing.T) map[string]GameRuntime {
+	t.Helper()
+	return map[string]GameRuntime{path.Join(e.romDir(t), "game1.gba"): {Core: "mgba"}}
+}
+
+func TestSyncStatesEndToEnd(t *testing.T) {
+	a := newSyncEnv(t)
+	ctx := context.Background()
+	a.writeSave(t, 1, "save one")
+	files := map[string]string{
+		"resume.state":                "auto state",
+		"3_2026-12-01_10-00-00.state": "slot three",
+	}
+	for name, body := range files {
+		a.writeState(t, name, body)
+	}
+	r, err := a.g.Sync(ctx, SyncOptions{GameID: 1, Games: a.mgba(t)}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lineFor(t, r, 1); l.Outcome != engine.OutcomeDone || l.Action != savesync.ActionPush || len(l.States) != 2 {
+		t.Fatalf("line = %+v", l)
+	}
+
+	b := newFetchEnvWith(t, "testfw", a.srv, rootedHost(t))
+	setDevice(t, b.g, "dev-2")
+	if _, err := b.g.FetchGame(ctx, 1, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	r, err = b.g.Sync(ctx, SyncOptions{GameID: 1, Games: b.mgba(t)}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lineFor(t, r, 1); l.Outcome != engine.OutcomeDone || l.Action != savesync.ActionDownload || len(l.States) != 2 {
+		t.Fatalf("line = %+v", l)
+	}
+	if got, err := os.ReadFile(b.savePath(t, 1)); err != nil || string(got) != "save one" {
+		t.Fatalf("save = %q err = %v", got, err)
+	}
+	dir := filepath.Dir(b.statePath(t, "resume.state"))
+	for pattern, body := range map[string]string{"resume.state": "auto state", "3_*.state": "slot three"} {
+		found, err := filepath.Glob(filepath.Join(dir, pattern))
+		if err != nil || len(found) != 1 {
+			t.Fatalf("%s: found %v err %v", pattern, found, err)
+		}
+		if got, err := os.ReadFile(found[0]); err != nil || string(got) != body {
+			t.Fatalf("%s = %q err = %v", pattern, got, err)
+		}
+	}
+}
+
+func TestSyncWithoutGamesUsesRecordedCore(t *testing.T) {
+	e := newSyncEnv(t)
+	ctx := context.Background()
+	e.writeSave(t, 1, "save one")
+	e.writeState(t, "3_2026-12-01_10-00-00.state", "first")
+	r, err := e.g.Sync(ctx, SyncOptions{GameID: 1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lineFor(t, r, 1); l.Core != "" || l.States != nil {
+		t.Fatalf("before naming a core: %+v", l)
+	}
+	if _, err := e.g.Sync(ctx, SyncOptions{GameID: 1, Games: e.mgba(t)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.writeState(t, "3_2026-12-01_10-00-00.state", "second")
+	r, err = e.g.Sync(ctx, SyncOptions{GameID: 1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lineFor(t, r, 1); l.Core != "mgba" || l.Reason != savesync.ReasonPushStatesChanged || l.Outcome != engine.OutcomeDone || len(l.States) != 1 {
+		t.Fatalf("line = %+v", l)
+	}
+}

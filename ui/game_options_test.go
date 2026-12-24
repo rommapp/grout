@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -228,7 +229,7 @@ func TestSaveChannelStartSyncs(t *testing.T) {
 	if err != nil || outcomeOf(out).Kind != OutcomeBack {
 		t.Fatalf("outcome = %+v err = %v", out, err)
 	}
-	if len(st.chooses) != 1 || st.chooses[0] != (grout.ChooseOptions{Ref: grout.GameRef{ID: 42}, ChannelID: "c2", Source: history.SourceUI}) {
+	if len(st.chooses) != 1 || !reflect.DeepEqual(st.chooses[0], grout.ChooseOptions{Ref: grout.GameRef{ID: 42}, ChannelID: "c2", Source: history.SourceUI}) {
 		t.Errorf("chooses = %+v", st.chooses)
 	}
 	if !slices.Equal(st.waits, []string{"Loading save channels...", "Syncing saves..."}) {

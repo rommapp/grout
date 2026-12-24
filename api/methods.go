@@ -694,7 +694,7 @@ func syncRun(ctx context.Context, s *Server, args []byte, emit func(Event)) (any
 	if !slices.Contains(engine.Phases(), phase) {
 		return nil, badRequest(fmt.Errorf("unknown sync phase %q", a.Phase))
 	}
-	rep, err := s.g.Sync(ctx, grout.SyncOptions{GameID: a.GameID, RomPath: a.RomPath, Phase: phase, DryRun: a.DryRun, Migrate: a.Migrate, Source: history.Source(a.Source)}, progress(emit))
+	rep, err := s.g.Sync(ctx, grout.SyncOptions{GameID: a.GameID, RomPath: a.RomPath, Phase: phase, DryRun: a.DryRun, Migrate: a.Migrate, Source: history.Source(a.Source), Games: toGameRuntimes(a.Games)}, progress(emit))
 	if len(rep.Lines) == 0 && err != nil {
 		return nil, err
 	}
@@ -739,6 +739,7 @@ func syncResolve(ctx context.Context, s *Server, args []byte, _ func(Event)) (an
 		Choices: []grout.ConflictChoice{{Ref: ref, Choice: choice}},
 		DryRun:  a.DryRun,
 		Source:  history.Source(a.Source),
+		Games:   toGameRuntimes(a.Games),
 	}, nil)
 	if len(rep.Lines) == 0 && err != nil {
 		return nil, err
@@ -754,7 +755,7 @@ func syncChooseChannel(ctx context.Context, s *Server, args []byte, _ func(Event
 	if err := checkSyncRef(a.GameID, a.RomPath); err != nil {
 		return nil, err
 	}
-	rep, err := s.g.ChooseChannel(ctx, grout.ChooseOptions{Ref: grout.GameRef{ID: a.GameID, Path: a.RomPath}, ChannelID: a.ChannelID, Source: history.Source(a.Source)})
+	rep, err := s.g.ChooseChannel(ctx, grout.ChooseOptions{Ref: grout.GameRef{ID: a.GameID, Path: a.RomPath}, ChannelID: a.ChannelID, Source: history.Source(a.Source), Games: toGameRuntimes(a.Games)})
 	if len(rep.Lines) == 0 && err != nil {
 		return nil, err
 	}

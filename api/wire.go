@@ -633,28 +633,47 @@ func SyncSources() []SyncSource {
 	return out
 }
 
+type SyncGame struct {
+	Emulator        string `json:"emulator"`
+	EmulatorVersion string `json:"emulator_version"`
+	Core            string `json:"core"`
+	CoreVersion     string `json:"core_version"`
+	IsHardcore      *bool  `json:"is_hardcore"`
+}
+
+func toGameRuntimes(games map[string]SyncGame) map[string]grout.GameRuntime {
+	out := make(map[string]grout.GameRuntime, len(games))
+	for p, g := range games {
+		out[p] = grout.GameRuntime{Emulator: g.Emulator, EmulatorVersion: g.EmulatorVersion, Core: g.Core, CoreVersion: g.CoreVersion, Hardcore: g.IsHardcore}
+	}
+	return out
+}
+
 type SyncArgs struct {
-	GameID  int        `json:"game_id"`
-	RomPath string     `json:"rom_path"`
-	Phase   string     `json:"phase"`
-	DryRun  bool       `json:"dry_run"`
-	Migrate bool       `json:"migrate"`
-	Source  SyncSource `json:"source"`
+	GameID  int                 `json:"game_id"`
+	RomPath string              `json:"rom_path"`
+	Phase   string              `json:"phase"`
+	DryRun  bool                `json:"dry_run"`
+	Migrate bool                `json:"migrate"`
+	Source  SyncSource          `json:"source"`
+	Games   map[string]SyncGame `json:"games"`
 }
 
 type SyncResolveArgs struct {
-	GameID  int        `json:"game_id"`
-	RomPath string     `json:"rom_path"`
-	Choice  string     `json:"choice"`
-	DryRun  bool       `json:"dry_run"`
-	Source  SyncSource `json:"source"`
+	GameID  int                 `json:"game_id"`
+	RomPath string              `json:"rom_path"`
+	Choice  string              `json:"choice"`
+	DryRun  bool                `json:"dry_run"`
+	Source  SyncSource          `json:"source"`
+	Games   map[string]SyncGame `json:"games"`
 }
 
 type SyncChooseArgs struct {
-	GameID    int        `json:"game_id"`
-	RomPath   string     `json:"rom_path"`
-	ChannelID string     `json:"channel_id"`
-	Source    SyncSource `json:"source"`
+	GameID    int                 `json:"game_id"`
+	RomPath   string              `json:"rom_path"`
+	ChannelID string              `json:"channel_id"`
+	Source    SyncSource          `json:"source"`
+	Games     map[string]SyncGame `json:"games"`
 }
 
 type SyncHistoryRunArgs struct {
@@ -752,28 +771,49 @@ func SyncReasons() []SyncReason {
 	return out
 }
 
+type SyncStateLine struct {
+	Slot       string     `json:"slot"`
+	LocalHash  string     `json:"local_hash"`
+	ServerHash string     `json:"server_hash"`
+	Action     SyncAction `json:"action"`
+	Path       string     `json:"path"`
+}
+
+func toSyncStates(ls []engine.StateLine) []SyncStateLine {
+	if ls == nil {
+		return nil
+	}
+	out := make([]SyncStateLine, 0, len(ls))
+	for _, l := range ls {
+		out = append(out, SyncStateLine{Slot: string(l.Slot), LocalHash: l.LocalHash, ServerHash: l.ServerHash, Action: SyncAction(l.Action), Path: l.Path})
+	}
+	return out
+}
+
 type SyncLine struct {
-	GameID        int         `json:"game_id"`
-	Game          string      `json:"game"`
-	RomFileID     int         `json:"rom_file_id"`
-	RomPath       string      `json:"rom_path"`
-	ChannelID     string      `json:"channel_id"`
-	ChannelLabel  string      `json:"channel_label"`
-	Format        string      `json:"format"`
-	Shape         string      `json:"shape"`
-	Emulator      string      `json:"emulator"`
-	LocalHash     string      `json:"local_hash"`
-	RecordedHash  string      `json:"recorded_hash"`
-	ServerCurrent *int        `json:"server_current"`
-	ServerHash    string      `json:"server_hash"`
-	Action        SyncAction  `json:"action"`
-	Reason        SyncReason  `json:"reason"`
-	Outcome       SyncOutcome `json:"outcome"`
-	Snapshot      *int        `json:"snapshot"`
-	SavePath      string      `json:"save_path"`
-	Backup        string      `json:"backup"`
-	Error         string      `json:"error"`
-	MigratedFrom  *int        `json:"migrated_from"`
+	GameID        int             `json:"game_id"`
+	Game          string          `json:"game"`
+	RomFileID     int             `json:"rom_file_id"`
+	RomPath       string          `json:"rom_path"`
+	ChannelID     string          `json:"channel_id"`
+	ChannelLabel  string          `json:"channel_label"`
+	Format        string          `json:"format"`
+	Shape         string          `json:"shape"`
+	Emulator      string          `json:"emulator"`
+	Core          string          `json:"core"`
+	States        []SyncStateLine `json:"states"`
+	LocalHash     string          `json:"local_hash"`
+	RecordedHash  string          `json:"recorded_hash"`
+	ServerCurrent *int            `json:"server_current"`
+	ServerHash    string          `json:"server_hash"`
+	Action        SyncAction      `json:"action"`
+	Reason        SyncReason      `json:"reason"`
+	Outcome       SyncOutcome     `json:"outcome"`
+	Snapshot      *int            `json:"snapshot"`
+	SavePath      string          `json:"save_path"`
+	Backup        string          `json:"backup"`
+	Error         string          `json:"error"`
+	MigratedFrom  *int            `json:"migrated_from"`
 }
 
 type SyncReport struct {
@@ -819,6 +859,8 @@ func toSyncLines(ls []engine.Line) []SyncLine {
 			Format:        string(l.Format),
 			Shape:         string(l.Shape),
 			Emulator:      l.Emulator,
+			Core:          l.Core,
+			States:        toSyncStates(l.States),
 			LocalHash:     l.LocalHash,
 			RecordedHash:  l.RecordedHash,
 			ServerCurrent: l.ServerCurrent,

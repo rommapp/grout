@@ -402,7 +402,7 @@ func TestApplyRunsEveryChoiceOnce(t *testing.T) {
 	if o := sync.options[1]; o.GameID != 2 || !o.Migrate || o.Source != history.SourceUI {
 		t.Errorf("migrate %+v", o)
 	}
-	if len(st.chooses) != 1 || st.chooses[0] != (grout.ChooseOptions{Ref: grout.GameRef{ID: 3}, ChannelID: "c2", Source: history.SourceUI}) {
+	if len(st.chooses) != 1 || !reflect.DeepEqual(st.chooses[0], grout.ChooseOptions{Ref: grout.GameRef{ID: 3}, ChannelID: "c2", Source: history.SourceUI}) {
 		t.Errorf("chooses %+v", st.chooses)
 	}
 	if want := []string{"Syncing saves...", "Loading channels...", "Applying..."}; !slices.Equal(sync.waits, want) {
