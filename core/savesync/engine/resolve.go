@@ -94,7 +94,7 @@ func (e *Engine) resolve(ctx context.Context, g Game, c Conflict, choice Choice,
 	if hasRec {
 		recPtr = &rec
 	}
-	l, err := e.measure(g, recPtr, PhaseAll)
+	l, err := e.measureGame(ctx, g, recPtr, PhaseAll, dryRun)
 	if err != nil {
 		return err
 	}
@@ -105,8 +105,12 @@ func (e *Engine) resolve(ctx context.Context, g Game, c Conflict, choice Choice,
 	line.Shape = l.Shape
 	line.Emulator = l.Loc.Emulator
 	line.SavePath = l.Path
+	line.Core = l.Core
+	if err := e.describeStates(g, l, ch.Current, line.Action, line); err != nil {
+		return err
+	}
 
-	if choice == ChoiceKeepLocal && l.Save == nil {
+	if choice == ChoiceKeepLocal && l.Save == nil && (l.Hardcore || len(l.States) == 0) {
 		return fmt.Errorf("resolving %s: no local save to keep", g.Name)
 	}
 	if choice == ChoiceKeepServer && ch.Current == nil {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 
 	"github.com/rommapp/grout/core/romm"
@@ -108,11 +109,18 @@ type pushResult struct {
 	Err error
 }
 
+type partCall struct {
+	Name     string
+	FileName string
+	Body     []byte
+}
+
 type pushCall struct {
 	DeviceID string
 	Manifest romm.Manifest
 	FileName string
 	Body     []byte
+	Parts    []partCall
 }
 
 type fakeServer struct {
@@ -134,10 +142,21 @@ type fakeServer struct {
 	SaveList      []romm.Save
 	SavesErr      error
 	SavesCalls    [][]int
+	SnapshotCalls []int
+	SnapshotErr   error
+	StateBodies   map[int][]byte
+	ShotBodies    map[int][]byte
+	StateCalls    []int
+	ShotCalls     []int
 }
 
 func newFakeServer() *fakeServer {
-	return &fakeServer{Snapshots: map[int]romm.Snapshot{}, Bodies: map[int][]byte{}}
+	return &fakeServer{
+		Snapshots:   map[int]romm.Snapshot{},
+		Bodies:      map[int][]byte{},
+		StateBodies: map[int][]byte{},
+		ShotBodies:  map[int][]byte{},
+	}
 }
 
 func (s *fakeServer) Channels(ctx context.Context, deviceID string, romFileIDs []int) ([]romm.Channel, error) {
@@ -173,19 +192,23 @@ func (s *fakeServer) Push(ctx context.Context, deviceID string, m romm.Manifest,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	call := pushCall{DeviceID: deviceID, Manifest: m}
-	for _, save := range parts {
-		if save.Name != "save" {
-			return romm.PushResult{}, fmt.Errorf("fake server: unexpected part %q", save.Name)
+	for _, part := range parts {
+		if part.Name != "save" && !strings.HasPrefix(part.Name, "state:") {
+			return romm.PushResult{}, fmt.Errorf("fake server: unexpected part %q", part.Name)
 		}
-		call.FileName = save.FileName
-		rc, err := save.Open()
+		rc, err := part.Open()
 		if err != nil {
 			return romm.PushResult{}, err
 		}
-		call.Body, err = io.ReadAll(rc)
+		body, err := io.ReadAll(rc)
 		rc.Close()
 		if err != nil {
 			return romm.PushResult{}, err
+		}
+		call.Parts = append(call.Parts, partCall{Name: part.Name, FileName: part.FileName, Body: body})
+		if part.Name == "save" {
+			call.FileName = part.FileName
+			call.Body = body
 		}
 	}
 	s.PushCalls = append(s.PushCalls, call)
@@ -259,4 +282,40 @@ func (s *fakeServer) Saves(ctx context.Context, romIDs []int) ([]romm.Save, erro
 		}
 	}
 	return out, nil
+}
+
+func (s *fakeServer) Snapshot(ctx context.Context, snapshotID int) (romm.Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.SnapshotCalls = append(s.SnapshotCalls, snapshotID)
+	if s.SnapshotErr != nil {
+		return romm.Snapshot{}, s.SnapshotErr
+	}
+	snap, ok := s.Snapshots[snapshotID]
+	if !ok {
+		return romm.Snapshot{}, fmt.Errorf("fake server: no snapshot %d", snapshotID)
+	}
+	return snap, nil
+}
+
+func (s *fakeServer) DownloadState(ctx context.Context, st romm.SnapshotState) (*romm.Body, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.StateCalls = append(s.StateCalls, st.ID)
+	b, ok := s.StateBodies[st.ID]
+	if !ok {
+		return nil, fmt.Errorf("fake server: no body for state %d", st.ID)
+	}
+	return &romm.Body{ReadCloser: io.NopCloser(bytes.NewReader(b)), Size: int64(len(b))}, nil
+}
+
+func (s *fakeServer) DownloadScreenshot(ctx context.Context, r romm.ScreenshotRef) (*romm.Body, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ShotCalls = append(s.ShotCalls, r.ID)
+	b, ok := s.ShotBodies[r.ID]
+	if !ok {
+		return nil, fmt.Errorf("fake server: no body for screenshot %d", r.ID)
+	}
+	return &romm.Body{ReadCloser: io.NopCloser(bytes.NewReader(b)), Size: int64(len(b))}, nil
 }

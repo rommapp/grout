@@ -56,9 +56,25 @@ func (e *Engine) push(ctx context.Context, g Game, t target, l local, approve bo
 		RomFileID:                g.RomFileID,
 		ChannelID:                channelID,
 		ExpectedCurrentID:        expected,
-		Save:                     &romm.ManifestSave{Hash: l.Save.Content, Shape: l.Shape, Format: l.Format},
 		IsHardcore:               l.Hardcore,
 		ApproveHardcoreDowngrade: approve,
+		Emulator:                 g.Emulator,
+		EmulatorVersion:          g.EmulatorVersion,
+		Core:                     g.Core,
+		CoreVersion:              g.CoreVersion,
+	}
+	if l.Save != nil {
+		m.Save = &romm.ManifestSave{Hash: l.Save.Content, Shape: l.Shape, Format: l.Format}
+	}
+	if l.statesOn() && !l.Hardcore && len(l.States) > 0 {
+		slots := make(map[string]string, len(l.States))
+		for slot, hash := range l.States {
+			slots[string(slot)] = hash
+		}
+		m.States = map[string]map[string]string{l.Core: slots}
+	}
+	if m.Save == nil && m.States == nil {
+		return fmt.Errorf("pushing %s: no save files", g.Name)
 	}
 	if t.Create {
 		m.Label = label
@@ -68,8 +84,8 @@ func (e *Engine) push(ctx context.Context, g Game, t target, l local, approve bo
 	if err != nil {
 		return fmt.Errorf("pushing %s: %w", g.Name, err)
 	}
-	if res.Kind == romm.PushMissing && slices.Contains(res.Missing, "save") {
-		res, err = e.pushWithPart(ctx, g, m, l)
+	if res.Kind == romm.PushMissing {
+		res, err = e.pushWithParts(ctx, g, m, l, res.Missing)
 		if err != nil {
 			return err
 		}
@@ -87,17 +103,61 @@ func (e *Engine) push(ctx context.Context, g Game, t target, l local, approve bo
 	return fmt.Errorf("pushing %s: unexpected result %q", g.Name, res.Kind)
 }
 
-func (e *Engine) pushWithPart(ctx context.Context, g Game, m romm.Manifest, l local) (romm.PushResult, error) {
-	part, cleanup, err := e.pushPart(l)
-	if err != nil {
-		return romm.PushResult{}, fmt.Errorf("preparing %s: %w", g.Name, err)
+func (e *Engine) pushWithParts(ctx context.Context, g Game, m romm.Manifest, l local, missing []string) (romm.PushResult, error) {
+	var parts []romm.PushPart
+	if slices.Contains(missing, "save") {
+		if l.Save == nil {
+			return romm.PushResult{}, fmt.Errorf("pushing %s: the server asked for a save the device does not have", g.Name)
+		}
+		part, cleanup, err := e.pushPart(l)
+		if err != nil {
+			return romm.PushResult{}, fmt.Errorf("preparing %s: %w", g.Name, err)
+		}
+		defer cleanup()
+		parts = append(parts, *part)
 	}
-	defer cleanup()
-	res, err := e.Server.Push(ctx, e.DeviceID, m, []romm.PushPart{*part})
+	for _, name := range missing {
+		if name == "save" {
+			continue
+		}
+		stateParts, ok := e.statePushParts(l, name)
+		if !ok {
+			return romm.PushResult{}, fmt.Errorf("pushing %s: server still missing %s", g.Name, strings.Join(missing, ", "))
+		}
+		parts = append(parts, stateParts...)
+	}
+	res, err := e.Server.Push(ctx, e.DeviceID, m, parts)
 	if err != nil {
 		return romm.PushResult{}, fmt.Errorf("pushing %s: %w", g.Name, err)
 	}
 	return res, nil
+}
+
+func (e *Engine) statePushParts(l local, name string) ([]romm.PushPart, bool) {
+	if l.Hardcore {
+		return nil, false
+	}
+	for slot, f := range l.StateFiles {
+		if romm.StatePartName(l.Core, string(slot)) != name {
+			continue
+		}
+		parts := []romm.PushPart{e.filePart(name, f.Path)}
+		if f.Screenshot != "" {
+			parts = append(parts, e.filePart(romm.ScreenshotPartName(l.Core, string(slot)), f.Screenshot))
+		}
+		return parts, true
+	}
+	return nil, false
+}
+
+func (e *Engine) filePart(name, card string) romm.PushPart {
+	return romm.PushPart{Name: name, FileName: path.Base(card), Open: func() (io.ReadCloser, error) {
+		real, err := e.Host.Real(card)
+		if err != nil {
+			return nil, err
+		}
+		return os.Open(real)
+	}}
 }
 
 func (e *Engine) pushPart(l local) (*romm.PushPart, func(), error) {
@@ -147,11 +207,13 @@ func (e *Engine) recordPush(ctx context.Context, g Game, channelID string, l loc
 		RomFileID: g.RomFileID,
 		ChannelID: channelID,
 		Held:      res.Snapshot.ID,
-		Hashes:    *l.Save,
-		Shape:     l.Shape,
-		Format:    l.Format,
 		State:     l.State,
 		SyncedAt:  e.Clock(),
+	}
+	if l.Save != nil {
+		rec.Hashes = *l.Save
+		rec.Shape = l.Shape
+		rec.Format = l.Format
 	}
 	if err := e.Records.PutRecord(ctx, rec); err != nil {
 		return err
@@ -174,10 +236,12 @@ func (e *Engine) recordPushConflict(ctx context.Context, g Game, channelID strin
 		GameID:      g.ID,
 		ChannelID:   channelID,
 		Reason:      d.Reason,
-		Local:       *l.Save,
 		LocalShape:  l.Shape,
 		LocalFormat: l.Format,
 		RecordedAt:  e.Clock(),
+	}
+	if l.Save != nil {
+		c.Local = *l.Save
 	}
 	if rec, ok, err := e.Records.Record(ctx, e.DeviceID, g.RomFileID); err != nil {
 		return err

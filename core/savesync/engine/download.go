@@ -53,15 +53,38 @@ func (e *Engine) download(ctx context.Context, g Game, t target, l local, curren
 	}
 	line.ChannelID = t.Channel.ID
 	line.ChannelLabel = t.Channel.Label
-	if current.Save == nil {
-		return e.claim(ctx, g, t, current, savesync.Hashes{}, "", "", l.State, line)
-	}
 	snap := current.Save
-	kind := placementFor(snap.Format, snap.Shape, l.Neutral)
-	if kind == placeUnsupported {
-		line.Reason = savesync.ReasonUnsupported
-		line.Outcome = OutcomeSkipped
-		return nil
+	kind := placeUnsupported
+	if snap != nil {
+		kind = placementFor(snap.Format, snap.Shape, l.Neutral)
+		if kind == placeUnsupported {
+			line.Reason = savesync.ReasonUnsupported
+			line.Outcome = OutcomeSkipped
+			return nil
+		}
+	}
+	plans, err := e.planStates(g, l, current)
+	if err != nil {
+		return err
+	}
+	line.States = stateLines(l, plans, snapshotBank(&current, l.Core), savesync.ActionDownload, statesMove(l, current))
+	defer discardStates(e, plans)
+	if err := e.stageStates(ctx, g, plans); err != nil {
+		return err
+	}
+	if snap == nil {
+		if statesTouched(plans) {
+			if err := e.backupFor(g, l, plans, false, line); err != nil {
+				return err
+			}
+		}
+		if err := e.commitStates(plans); err != nil {
+			return fmt.Errorf("placing states of %s: %w", g.Name, err)
+		}
+		if line.Backup != "" {
+			e.pruneBackups(g)
+		}
+		return e.claim(ctx, g, t, current, savesync.Hashes{}, "", "", l.State, line)
 	}
 
 	temp, cleanup, err := e.fetchVerified(ctx, g, *snap)
@@ -70,12 +93,10 @@ func (e *Engine) download(ctx context.Context, g Game, t target, l local, curren
 	}
 	defer cleanup()
 
-	if l.Save != nil {
-		dir, err := e.backup(g, l)
-		if err != nil {
-			return fmt.Errorf("backing up %s: %w", g.Name, err)
+	if l.Save != nil || statesTouched(plans) {
+		if err := e.backupFor(g, l, plans, l.Save != nil, line); err != nil {
+			return err
 		}
-		line.Backup = dir
 	}
 
 	hashes, state, err := e.place(kind, l, temp, *snap, overwrite)
@@ -101,8 +122,27 @@ func (e *Engine) download(ctx context.Context, g Game, t target, l local, curren
 	if !hashes.Same(want) {
 		return fmt.Errorf("placing %s: the saved file does not match the snapshot", g.Name)
 	}
+	if err := e.commitStates(plans); err != nil {
+		return fmt.Errorf("placing states of %s: %w", g.Name, err)
+	}
 	e.pruneBackups(g)
 	return e.claim(ctx, g, t, current, hashes, snap.Shape, snap.Format, state, line)
+}
+
+func (e *Engine) backupFor(g Game, l local, plans []statePlan, save bool, line *Line) error {
+	dir, err := e.makeBackup(g, func(dir string) error {
+		if save {
+			if err := writeBackup(dir, l); err != nil {
+				return err
+			}
+		}
+		return e.backupStates(dir, plans)
+	})
+	if err != nil {
+		return fmt.Errorf("backing up %s: %w", g.Name, err)
+	}
+	line.Backup = dir
+	return nil
 }
 
 func dropBackup(line *Line) {
@@ -262,11 +302,14 @@ func (e *Engine) adopt(ctx context.Context, g Game, t target, l local, current r
 	if t.Channel == nil {
 		return fmt.Errorf("adopting %s: no channel", g.Name)
 	}
-	if l.Save == nil {
+	if l.Save == nil && current.Save != nil {
 		return fmt.Errorf("adopting %s: no local save", g.Name)
 	}
 	line.ChannelID = t.Channel.ID
 	line.ChannelLabel = t.Channel.Label
+	if l.Save == nil {
+		return e.claim(ctx, g, t, current, savesync.Hashes{}, "", "", l.State, line)
+	}
 	return e.claim(ctx, g, t, current, *l.Save, l.Shape, l.Format, l.State, line)
 }
 

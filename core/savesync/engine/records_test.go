@@ -157,6 +157,27 @@ func TestConflictPutAndClear(t *testing.T) {
 	}
 }
 
+func TestConflictWithoutLocalSave(t *testing.T) {
+	r := testRecords(t)
+	ctx := context.Background()
+	want := Conflict{
+		RomFileID:   5,
+		GameID:      9,
+		ChannelID:   "ch",
+		Reason:      savesync.ReasonConflictStatesFirstSync,
+		LocalFormat: romm.FormatNative,
+		CurrentID:   2,
+		RecordedAt:  time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC),
+	}
+	if err := r.PutConflict(ctx, "dev-a", want); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := r.Conflict(ctx, "dev-a", 5)
+	if err != nil || !ok || got.LocalShape != "" || got.Reason != want.Reason {
+		t.Fatalf("got %+v ok=%v err=%v", got, ok, err)
+	}
+}
+
 func TestRecordsKeyedByDevice(t *testing.T) {
 	r := testRecords(t)
 	ctx := context.Background()

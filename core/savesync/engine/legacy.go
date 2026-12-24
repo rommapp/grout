@@ -87,8 +87,11 @@ func (e *Engine) legacySaves(ctx context.Context, batch []Game, channels []romm.
 	return out, nil
 }
 
-func legacyApplies(r savesync.Reason) bool {
-	return r == savesync.ReasonPushEmptyChannel || r == savesync.ReasonNothingNoSave
+func legacyApplies(r savesync.Reason, current *romm.Snapshot) bool {
+	if current != nil && len(current.States) > 0 {
+		return false
+	}
+	return r == savesync.ReasonPushEmptyChannel || r == savesync.ReasonNothingNoSave || r == savesync.ReasonPushStatesEmptyChannel
 }
 
 func (e *Engine) migrate(ctx context.Context, g Game, t target, legacy romm.Save, line *Line) (bool, error) {

@@ -17,6 +17,10 @@ const backupStamp = "20060102T150405Z"
 const DefaultBackupLimit = 5
 
 func (e *Engine) backup(g Game, l local) (string, error) {
+	return e.makeBackup(g, func(dir string) error { return writeBackup(dir, l) })
+}
+
+func (e *Engine) makeBackup(g Game, write func(dir string) error) (string, error) {
 	base := filepath.Join(e.BackupDir, strconv.Itoa(g.ID))
 	if err := os.MkdirAll(base, 0755); err != nil {
 		return "", err
@@ -33,7 +37,7 @@ func (e *Engine) backup(g Game, l local) (string, error) {
 		}
 		dir = filepath.Join(base, fmt.Sprintf("%s-%d", stamp, n))
 	}
-	if err := writeBackup(dir, l); err != nil {
+	if err := write(dir); err != nil {
 		os.RemoveAll(dir)
 		return "", err
 	}

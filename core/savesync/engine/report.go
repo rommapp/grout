@@ -53,6 +53,8 @@ type Line struct {
 	Format        romm.SaveFormat `json:"format"`
 	Shape         romm.SaveShape  `json:"shape"`
 	Emulator      string          `json:"emulator"`
+	Core          string          `json:"core"`
+	States        []StateLine     `json:"states"`
 	LocalHash     string          `json:"local_hash"`
 	RecordedHash  string          `json:"recorded_hash"`
 	ServerCurrent *int            `json:"server_current"`
@@ -66,6 +68,14 @@ type Line struct {
 	Backup        string          `json:"backup"`
 	Error         string          `json:"error"`
 	Err           error           `json:"-"`
+}
+
+type StateLine struct {
+	Slot       savesync.StateSlot `json:"slot"`
+	LocalHash  string             `json:"local_hash"`
+	ServerHash string             `json:"server_hash"`
+	Action     savesync.Action    `json:"action"`
+	Path       string             `json:"path"`
 }
 
 type Report struct {

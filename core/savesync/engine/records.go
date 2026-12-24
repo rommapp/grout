@@ -113,7 +113,7 @@ func conflictsDDL(name string) string {
 			branch_id INTEGER NOT NULL,
 			recorded_at TEXT NOT NULL,
 			PRIMARY KEY (device_id, rom_file_id)
-		)`, name, quoted(savesync.Reasons()), quoted(romm.SaveShapes()), quoted(romm.SaveFormats()))
+		)`, name, quoted(savesync.Reasons()), "'', "+quoted(romm.SaveShapes()), quoted(romm.SaveFormats()))
 }
 
 const conflictColumns = `device_id, rom_file_id, game_id, channel_id, reason, local_content, local_identity,

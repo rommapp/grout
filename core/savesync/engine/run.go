@@ -205,7 +205,7 @@ func (e *Engine) syncGame(ctx context.Context, g Game, channels []romm.Channel, 
 	if hasRec {
 		recPtr = &rec
 	}
-	l, err := e.measure(g, recPtr, o.Phase)
+	l, err := e.measureGame(ctx, g, recPtr, o.Phase, o.DryRun)
 	if errors.Is(err, ErrNeedsChoice) {
 		line.Reason = savesync.ReasonNeedsSigilChoice
 		line.Action = savesync.ReasonNeedsSigilChoice.Action()
@@ -226,8 +226,11 @@ func (e *Engine) syncGame(ctx context.Context, g Game, channels []romm.Channel, 
 	var held, current *savesync.Point
 	onPicked := hasRec && pick.Channel != nil && rec.ChannelID == pick.Channel.ID
 	if onPicked {
-		hashes := rec.Hashes
-		held = &savesync.Point{ID: rec.Held, Save: &hashes}
+		held = &savesync.Point{ID: rec.Held}
+		if rec.Hashes.Content != "" {
+			hashes := rec.Hashes
+			held.Save = &hashes
+		}
 		line.RecordedHash = rec.Hashes.Content
 	}
 	var snap *romm.Snapshot
@@ -248,13 +251,20 @@ func (e *Engine) syncGame(ctx context.Context, g Game, channels []romm.Channel, 
 	line.Emulator = l.Loc.Emulator
 	line.SavePath = l.Path
 
-	d := savesync.Decide(savesync.Input{Held: held, Current: current, Local: l.Save})
+	line.Core = l.Core
+	d, err := e.decide(ctx, l, held, snap, current)
+	if err != nil {
+		return gameResult{line: failedLine(line, err), err: err}
+	}
 	line.Action = d.Action
 	line.Reason = d.Reason
 	line.Snapshot = d.Snapshot
+	if err := e.describeStates(g, l, snap, d.Action, &line); err != nil {
+		return fail(err)
+	}
 
 	res := gameResult{line: line, local: &l}
-	if legacy != nil && legacyApplies(d.Reason) {
+	if legacy != nil && legacyApplies(d.Reason, snap) {
 		return e.holdLegacy(ctx, g, t, *legacy, o, res)
 	}
 	if err := e.act(ctx, g, t, l, snap, onPicked, rec, d, o, &res.line); err != nil {

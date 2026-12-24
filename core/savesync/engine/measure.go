@@ -26,6 +26,12 @@ type local struct {
 	State    []byte
 	PreState []byte
 	Path     string
+
+	Core       string
+	States     savesync.Bank
+	StateFiles map[savesync.StateSlot]stateFile
+	stateRoot  string
+	rules      *firmware.StateRules
 }
 
 func (e *Engine) measure(g Game, rec *Record, phase Phase) (local, error) {
@@ -35,6 +41,9 @@ func (e *Engine) measure(g Game, rec *Record, phase Phase) (local, error) {
 	}
 	var first local
 	for i, loc := range locs {
+		if g.Core != "" {
+			loc.Emulator = g.Core
+		}
 		l, err := e.measureAt(g, rec, phase, loc)
 		if err != nil {
 			return local{}, err

@@ -1,0 +1,648 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rommapp/grout/core/firmware"
+	"github.com/rommapp/grout/core/romm"
+	"github.com/rommapp/grout/core/savesync"
+)
+
+const (
+	statesDir  = "mnt/SDCARD/States/GBA/mgba/Game"
+	statesCard = "/" + statesDir
+	gameSave   = "mnt/SDCARD/Saves/GBA/Game.sav"
+)
+
+func stateGame() Game {
+	g := gbaGame()
+	g.Core = "mgba"
+	return g
+}
+
+func putState(t *testing.T, r *runEnv, name, body string) {
+	t.Helper()
+	put(t, r.root, statesDir+"/"+name, body)
+}
+
+func stateNames(t *testing.T, r *runEnv) []string {
+	t.Helper()
+	entries, err := os.ReadDir(r.real(statesCard))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, en := range entries {
+		out = append(out, en.Name())
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (r *runEnv) serveState(id int, name, body string) romm.SnapshotState {
+	r.srv.StateBodies[id] = []byte(body)
+	return romm.SnapshotState{ID: id, FileName: name, ContentHash: sum(body), DownloadPath: "/state"}
+}
+
+func (r *runEnv) serveShot(st *romm.SnapshotState, id int, body string) {
+	r.srv.ShotBodies[id] = []byte(body)
+	st.Screenshot = &romm.ScreenshotRef{ID: id, DownloadPath: "/shot"}
+}
+
+func (r *runEnv) withStates(snap *romm.Snapshot, core string, slots map[string]romm.SnapshotState) *romm.Snapshot {
+	snap.States = map[string]map[string]romm.SnapshotState{core: slots}
+	r.srv.Snapshots[snap.ID] = *snap
+	return snap
+}
+
+func (r *runEnv) hold(t *testing.T, chID string, held int, save string) {
+	t.Helper()
+	rec := Record{DeviceID: "dev-a", RomFileID: 5, ChannelID: chID, Held: held}
+	if save != "" {
+		rec.Hashes = hashOf(t, []byte(save))
+		rec.Shape = romm.ShapeSingle
+		rec.Format = romm.FormatNative
+	}
+	if err := r.e.Records.PutRecord(context.Background(), rec); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func partNames(c pushCall) []string {
+	var out []string
+	for _, p := range c.Parts {
+		out = append(out, p.Name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func lastPush(t *testing.T, r *runEnv) pushCall {
+	t.Helper()
+	if len(r.srv.PushCalls) == 0 {
+		t.Fatal("no push")
+	}
+	return r.srv.PushCalls[len(r.srv.PushCalls)-1]
+}
+
+func TestNoStatesSectionUnchanged(t *testing.T) {
+	r := newRunEnv(t)
+	r.e.Firmware.Def.States = nil
+	put(t, r.root, gameSave, "data")
+	putState(t, r, "resume.state", "auto")
+	putState(t, r, "3_2026-12-01_10-00-00.state", "three")
+	r.hold(t, "ch-1", 4, "old")
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, r.snapshot(t, 4, "old"))}
+	r.srv.Pushes = []pushResult{
+		{R: romm.PushResult{Kind: romm.PushMissing, Missing: []string{"save"}}},
+		{R: written(9)},
+	}
+	line := oneLine(t, r.run(t, []Game{gbaGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Reason != savesync.ReasonPushLocalChanged || line.Outcome != OutcomeDone {
+		t.Fatalf("line %+v", line)
+	}
+	if line.Core != "" || line.States != nil {
+		t.Fatalf("core %q states %+v", line.Core, line.States)
+	}
+	if len(r.srv.PushCalls) != 2 || len(r.srv.SnapshotCalls) != 0 {
+		t.Fatalf("pushes %d snapshots %v", len(r.srv.PushCalls), r.srv.SnapshotCalls)
+	}
+	got, err := json.Marshal(r.srv.PushCalls[1].Manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"rom_file_id":5,"channel_id":"ch-1","expected_current_id":4,"save":{"hash":"` + sum("data") + `","shape":"SINGLE","format":"native"},"is_hardcore":false}`
+	if string(got) != want {
+		t.Fatalf("manifest\n%s\nwant\n%s", got, want)
+	}
+	if names := partNames(r.srv.PushCalls[1]); !reflect.DeepEqual(names, []string{"save"}) {
+		t.Fatalf("parts %v", names)
+	}
+	lineJSON, err := json.Marshal(line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(lineJSON), `"core":"","states":null`) {
+		t.Fatalf("line json %s", lineJSON)
+	}
+}
+
+func TestCollectStatesMapsSlotsAndSkipsUnmatched(t *testing.T) {
+	r := newRunEnv(t)
+	putState(t, r, "resume.state", "auto")
+	putState(t, r, "3_2026-12-01_10-00-00.state", "three")
+	putState(t, r, "3_2026-12-01_10-00-00.png", "shot")
+	putState(t, r, "resume-refused-1.state", "refused")
+	putState(t, r, "notes.txt", "x")
+	l, err := r.e.measureGame(context.Background(), stateGame(), nil, PhaseAll, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Core != "mgba" {
+		t.Fatalf("core %q", l.Core)
+	}
+	want := savesync.Bank{savesync.StateAuto: sum("auto"), "3": sum("three")}
+	if !l.States.Equal(want) {
+		t.Fatalf("bank %v", l.States)
+	}
+	three := l.StateFiles["3"]
+	if three.Path != statesCard+"/3_2026-12-01_10-00-00.state" || three.Screenshot != statesCard+"/3_2026-12-01_10-00-00.png" {
+		t.Fatalf("slot 3 %+v", three)
+	}
+	if auto := l.StateFiles[savesync.StateAuto]; auto.Path != statesCard+"/resume.state" || auto.Screenshot != "" {
+		t.Fatalf("auto %+v", auto)
+	}
+}
+
+func TestCollectPlatformFromRomFolder(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, "mnt/SDCARD/States/GBA Alt/mgba/Game/resume.state", "auto")
+	g := stateGame()
+	g.Launch = "/mnt/SDCARD/Roms/GBA Alt/Hacks/Game.gba"
+	l, err := r.e.measureGame(context.Background(), g, nil, PhaseAll, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.States[savesync.StateAuto] != sum("auto") {
+		t.Fatalf("bank %v", l.States)
+	}
+}
+
+func TestPushCarriesStatesWithSave(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, gameSave, "data")
+	putState(t, r, "resume.state", "auto")
+	putState(t, r, "3_2026-12-01_10-00-00.state", "three")
+	putState(t, r, "3_2026-12-01_10-00-00.png", "shot")
+	r.hold(t, "ch-1", 4, "old")
+	cur := r.snapshot(t, 4, "old")
+	r.withStates(cur, "mgba", map[string]romm.SnapshotState{"auto": {ID: 1, ContentHash: sum("auto")}})
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
+	r.srv.Pushes = []pushResult{
+		{R: romm.PushResult{Kind: romm.PushMissing, Missing: []string{"save", "state:mgba:3"}}},
+		{R: written(9)},
+	}
+	g := stateGame()
+	g.Emulator = "retroarch"
+	g.EmulatorVersion = "1.19.1"
+	g.CoreVersion = "0.10.3"
+	line := oneLine(t, r.run(t, []Game{g}, RunOptions{Phase: PhaseAll}))
+	if line.Reason != savesync.ReasonPushLocalChanged || line.Outcome != OutcomeDone || line.Core != "mgba" {
+		t.Fatalf("line %+v", line)
+	}
+	first := r.srv.PushCalls[0].Manifest
+	wantStates := map[string]map[string]string{"mgba": {"auto": sum("auto"), "3": sum("three")}}
+	if !reflect.DeepEqual(first.States, wantStates) {
+		t.Fatalf("states %v", first.States)
+	}
+	if first.Emulator != "retroarch" || first.Core != "mgba" || first.EmulatorVersion != "1.19.1" || first.CoreVersion != "0.10.3" {
+		t.Fatalf("manifest %+v", first)
+	}
+	if len(r.srv.PushCalls[0].Parts) != 0 {
+		t.Fatalf("first push parts %v", partNames(r.srv.PushCalls[0]))
+	}
+	second := lastPush(t, r)
+	if names := partNames(second); !reflect.DeepEqual(names, []string{"save", "state:mgba:3", "state:mgba:3:screenshot"}) {
+		t.Fatalf("parts %v", names)
+	}
+	for _, p := range second.Parts {
+		switch p.Name {
+		case "state:mgba:3":
+			if p.FileName != "3_2026-12-01_10-00-00.state" || string(p.Body) != "three" {
+				t.Fatalf("state part %+v", p)
+			}
+		case "state:mgba:3:screenshot":
+			if p.FileName != "3_2026-12-01_10-00-00.png" || string(p.Body) != "shot" {
+				t.Fatalf("shot part %+v", p)
+			}
+		}
+	}
+	wantLines := []StateLine{
+		{Slot: "3", LocalHash: sum("three"), Action: savesync.ActionPush, Path: statesCard + "/3_2026-12-01_10-00-00.state"},
+		{Slot: "auto", LocalHash: sum("auto"), ServerHash: sum("auto"), Action: savesync.ActionNothing, Path: statesCard + "/resume.state"},
+	}
+	if !reflect.DeepEqual(line.States, wantLines) {
+		t.Fatalf("state lines %+v", line.States)
+	}
+}
+
+func TestStatesOnlyChangePushes(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, gameSave, "data")
+	putState(t, r, "3_2026-12-01_10-00-00.state", "new3")
+	r.hold(t, "ch-1", 4, "data")
+	cur := r.snapshot(t, 4, "data")
+	r.withStates(cur, "mgba", map[string]romm.SnapshotState{"3": {ID: 1, ContentHash: sum("old3")}})
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
+	r.srv.Pushes = []pushResult{{R: written(9)}}
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Action != savesync.ActionPush || line.Reason != savesync.ReasonPushStatesChanged || line.Outcome != OutcomeDone {
+		t.Fatalf("line %+v", line)
+	}
+	m := lastPush(t, r).Manifest
+	if m.ExpectedCurrentID == nil || *m.ExpectedCurrentID != 4 || m.Save == nil || m.Save.Hash != sum("data") {
+		t.Fatalf("manifest %+v", m)
+	}
+	if m.States["mgba"]["3"] != sum("new3") {
+		t.Fatalf("states %v", m.States)
+	}
+	rec, _, _ := r.e.Records.Record(context.Background(), "dev-a", 5)
+	if rec.Held != 9 || rec.Hashes.Content != sum("data") {
+		t.Fatalf("record %+v", rec)
+	}
+	if len(r.srv.SnapshotCalls) != 0 {
+		t.Fatalf("snapshot fetches %v", r.srv.SnapshotCalls)
+	}
+}
+
+func TestAutoOnlyChangeNeedsAutoPushes(t *testing.T) {
+	for _, autoPushes := range []bool{false, true} {
+		r := newRunEnv(t)
+		r.e.Firmware.Def.States.AutoPushes = autoPushes
+		put(t, r.root, gameSave, "data")
+		putState(t, r, "resume.state", "newauto")
+		putState(t, r, "3_2026-12-01_10-00-00.state", "three")
+		r.hold(t, "ch-1", 4, "data")
+		cur := r.snapshot(t, 4, "data")
+		r.withStates(cur, "mgba", map[string]romm.SnapshotState{
+			"auto": {ID: 1, ContentHash: sum("oldauto")},
+			"3":    {ID: 2, ContentHash: sum("three")},
+		})
+		r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
+		r.srv.Pushes = []pushResult{{R: written(9)}}
+		line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+		if !autoPushes {
+			if line.Reason != savesync.ReasonNothingUpToDate || len(r.srv.PushCalls) != 0 {
+				t.Fatalf("auto_pushes false: line %+v pushes %d", line, len(r.srv.PushCalls))
+			}
+			continue
+		}
+		if line.Reason != savesync.ReasonPushStatesChanged || line.Outcome != OutcomeDone || len(r.srv.PushCalls) != 1 {
+			t.Fatalf("auto_pushes true: line %+v", line)
+		}
+	}
+}
+
+func TestStatesOnlyGameOnEmptyChannelPushesNullSave(t *testing.T) {
+	r := newRunEnv(t)
+	putState(t, r, "resume.state", "auto")
+	putState(t, r, "3_2026-12-01_10-00-00.state", "three")
+	r.srv.Pushes = []pushResult{{R: written(9)}}
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Reason != savesync.ReasonPushStatesEmptyChannel || line.Outcome != OutcomeDone {
+		t.Fatalf("line %+v", line)
+	}
+	m := lastPush(t, r).Manifest
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"save":null`) || m.States["mgba"]["auto"] != sum("auto") || m.States["mgba"]["3"] != sum("three") {
+		t.Fatalf("manifest %s", raw)
+	}
+	rec, ok, _ := r.e.Records.Record(context.Background(), "dev-a", 5)
+	if !ok || rec.Held != 9 || rec.Hashes.Content != "" {
+		t.Fatalf("record %+v", rec)
+	}
+}
+
+func TestStatesOnlyGameConflictsWhenCurrentHasSaveAndLacksSlots(t *testing.T) {
+	r := newRunEnv(t)
+	putState(t, r, "3_2026-12-01_10-00-00.state", "three")
+	cur := r.snapshot(t, 4, "theirs")
+	r.withStates(cur, "mgba", map[string]romm.SnapshotState{"auto": {ID: 1, ContentHash: sum("a")}})
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "default", 5, cur)}
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Reason != savesync.ReasonConflictStatesFirstSync || line.Outcome != OutcomeRecorded {
+		t.Fatalf("line %+v", line)
+	}
+	c, ok, _ := r.e.Records.Conflict(context.Background(), "dev-a", 5)
+	if !ok || c.CurrentID != 4 || c.Reason != savesync.ReasonConflictStatesFirstSync {
+		t.Fatalf("conflict %+v", c)
+	}
+	if len(r.srv.PushCalls) != 0 || len(r.srv.StateCalls) != 0 {
+		t.Fatal("acted")
+	}
+}
+
+func TestHeldBankFetchedWhenHeldIsNotCurrent(t *testing.T) {
+	r := newRunEnv(t)
+	r.e.Clock = func() time.Time { return pushNow }
+	putState(t, r, "3_2026-12-01_10-00-00.state", "three")
+	r.hold(t, "ch-1", 3, "")
+	held := &romm.Snapshot{ID: 3}
+	r.withStates(held, "mgba", map[string]romm.SnapshotState{"3": {ID: 1, ContentHash: sum("three")}})
+	cur := &romm.Snapshot{ID: 4}
+	st := r.serveState(40, "3_2026-12-01_10-00-00 [2026-12-02_08-30-00-000].state", "srv3")
+	r.withStates(cur, "mgba", map[string]romm.SnapshotState{"3": st})
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Reason != savesync.ReasonDownloadStatesServerAhead || line.Outcome != OutcomeDone {
+		t.Fatalf("line %+v", line)
+	}
+	if !reflect.DeepEqual(r.srv.SnapshotCalls, []int{3}) || !reflect.DeepEqual(r.srv.HoldCalls, []int{4}) {
+		t.Fatalf("snapshots %v holds %v", r.srv.SnapshotCalls, r.srv.HoldCalls)
+	}
+	if names := stateNames(t, r); !reflect.DeepEqual(names, []string{"3_2026-12-02_08-30-00.state"}) {
+		t.Fatalf("files %v", names)
+	}
+}
+
+func TestHeldSnapshotUnauthorizedStopsRun(t *testing.T) {
+	r := newRunEnv(t)
+	putState(t, r, "3_2026-12-01_10-00-00.state", "three")
+	r.hold(t, "ch-1", 3, "")
+	r.srv.SnapshotErr = &romm.StatusError{Code: 401}
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, &romm.Snapshot{ID: 4})}
+	rep, err := r.e.Run(context.Background(), []Game{stateGame()}, nil, RunOptions{Phase: PhaseAll}, nil)
+	if err == nil || len(rep.Lines) != 1 || rep.Lines[0].Outcome != OutcomeFailed {
+		t.Fatalf("err %v lines %+v", err, rep.Lines)
+	}
+	if len(r.srv.HoldCalls) != 0 {
+		t.Fatalf("holds %v", r.srv.HoldCalls)
+	}
+}
+
+func downloadScenario(t *testing.T, r *runEnv, zone *time.Location) {
+	t.Helper()
+	r.e.Clock = func() time.Time { return pushNow.In(zone) }
+	put(t, r.root, gameSave, "old")
+	putState(t, r, "resume.state", "myauto")
+	putState(t, r, "2_2026-11-30_10-00-00.state", "my2")
+	putState(t, r, "2_2026-11-30_10-00-00.png", "my2shot")
+	r.hold(t, "ch-1", 3, "old")
+	cur := r.snapshot(t, 4, "new")
+	auto := r.serveState(41, "resume [2026-12-02_08-30-00-000].state", "srvauto")
+	five := r.serveState(45, "5_2026-12-01_09-00-00 [2026-12-02_08-30-00-000].state", "srv5")
+	r.serveShot(&five, 46, "srv5shot")
+	r.withStates(cur, "mgba", map[string]romm.SnapshotState{"auto": auto, "5": five})
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
+}
+
+func TestDownloadWritesBankRenamesAndRemovesWithBackup(t *testing.T) {
+	r := newRunEnv(t)
+	downloadScenario(t, r, time.FixedZone("UTC+2", 2*3600))
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Reason != savesync.ReasonDownloadServerAhead || line.Outcome != OutcomeDone || line.Backup == "" {
+		t.Fatalf("line %+v", line)
+	}
+	if get(t, r.root, gameSave) != "new" {
+		t.Fatal("save not placed")
+	}
+	want := []string{"5_2026-12-02_10-30-00.png", "5_2026-12-02_10-30-00.state", "resume.state"}
+	if names := stateNames(t, r); !reflect.DeepEqual(names, want) {
+		t.Fatalf("files %v", names)
+	}
+	if get(t, r.root, statesDir+"/resume.state") != "srvauto" || get(t, r.root, statesDir+"/5_2026-12-02_10-30-00.state") != "srv5" || get(t, r.root, statesDir+"/5_2026-12-02_10-30-00.png") != "srv5shot" {
+		t.Fatal("state contents")
+	}
+	backup := filepath.Join(line.Backup, "states", "mgba")
+	for name, body := range map[string]string{"resume.state": "myauto", "2_2026-11-30_10-00-00.state": "my2", "2_2026-11-30_10-00-00.png": "my2shot"} {
+		got, err := os.ReadFile(filepath.Join(backup, name))
+		if err != nil || string(got) != body {
+			t.Fatalf("backup %s = %q %v", name, got, err)
+		}
+	}
+	if got, err := os.ReadFile(filepath.Join(line.Backup, "Game.sav")); err != nil || string(got) != "old" {
+		t.Fatalf("save backup %q %v", got, err)
+	}
+	if len(r.srv.SnapshotCalls) != 0 || !reflect.DeepEqual(r.srv.HoldCalls, []int{4}) {
+		t.Fatalf("snapshots %v holds %v", r.srv.SnapshotCalls, r.srv.HoldCalls)
+	}
+	byslot := map[savesync.StateSlot]StateLine{}
+	for _, s := range line.States {
+		byslot[s.Slot] = s
+	}
+	if byslot["5"].Path != statesCard+"/5_2026-12-02_10-30-00.state" || byslot["5"].Action != savesync.ActionDownload || byslot["2"].Action != savesync.ActionDownload {
+		t.Fatalf("state lines %+v", line.States)
+	}
+}
+
+func TestDownloadDryRunFillsStatesWithoutWriting(t *testing.T) {
+	r := newRunEnv(t)
+	downloadScenario(t, r, time.UTC)
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll, DryRun: true}))
+	if line.Outcome != OutcomePlanned || len(line.States) != 3 {
+		t.Fatalf("line %+v", line)
+	}
+	if line.States[2].Slot != "auto" || line.States[1].Path != statesCard+"/5_2026-12-02_08-30-00.state" {
+		t.Fatalf("state lines %+v", line.States)
+	}
+	want := []string{"2_2026-11-30_10-00-00.png", "2_2026-11-30_10-00-00.state", "resume.state"}
+	if names := stateNames(t, r); !reflect.DeepEqual(names, want) {
+		t.Fatalf("files %v", names)
+	}
+}
+
+func TestDownloadLeavesMatchingSlotUntouched(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, gameSave, "old")
+	putState(t, r, "3_2026-11-01_01-00-00.state", "same")
+	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	p := r.real(statesCard + "/3_2026-11-01_01-00-00.state")
+	if err := os.Chtimes(p, old, old); err != nil {
+		t.Fatal(err)
+	}
+	r.hold(t, "ch-1", 3, "old")
+	cur := r.snapshot(t, 4, "new")
+	st := r.serveState(43, "3_2026-12-05_05-05-05 [2026-12-06_08-30-00-000].state", "same")
+	r.withStates(cur, "mgba", map[string]romm.SnapshotState{"3": st})
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Outcome != OutcomeDone {
+		t.Fatalf("line %+v", line)
+	}
+	if names := stateNames(t, r); !reflect.DeepEqual(names, []string{"3_2026-11-01_01-00-00.state"}) {
+		t.Fatalf("files %v", names)
+	}
+	info, err := os.Stat(p)
+	if err != nil || !info.ModTime().Equal(old) {
+		t.Fatalf("mtime %v %v", info, err)
+	}
+	if len(r.srv.StateCalls) != 0 {
+		t.Fatalf("downloaded %v", r.srv.StateCalls)
+	}
+}
+
+func TestDownloadLeavesUnmatchedFiles(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, gameSave, "old")
+	putState(t, r, "resume.state", "auto")
+	putState(t, r, "resume-refused-1.state", "refused")
+	putState(t, r, "notes.txt", "notes")
+	r.hold(t, "ch-1", 3, "old")
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, r.snapshot(t, 4, "new"))}
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Outcome != OutcomeDone {
+		t.Fatalf("line %+v", line)
+	}
+	if names := stateNames(t, r); !reflect.DeepEqual(names, []string{"notes.txt", "resume-refused-1.state"}) {
+		t.Fatalf("files %v", names)
+	}
+}
+
+func TestHardcorePushListsNoStates(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, gameSave, "data")
+	putState(t, r, "3_2026-12-01_10-00-00.state", "three")
+	r.srv.Pushes = []pushResult{
+		{R: romm.PushResult{Kind: romm.PushMissing, Missing: []string{"save"}}},
+		{R: written(9)},
+	}
+	g := stateGame()
+	hardcore := true
+	g.Hardcore = &hardcore
+	line := oneLine(t, r.run(t, []Game{g}, RunOptions{Phase: PhaseAll}))
+	if line.Outcome != OutcomeDone {
+		t.Fatalf("line %+v", line)
+	}
+	for _, c := range r.srv.PushCalls {
+		if c.Manifest.States != nil || !c.Manifest.IsHardcore {
+			t.Fatalf("manifest %+v", c.Manifest)
+		}
+	}
+	if names := partNames(lastPush(t, r)); !reflect.DeepEqual(names, []string{"save"}) {
+		t.Fatalf("parts %v", names)
+	}
+}
+
+func TestHardcoreCurrentClearsOrKeeps(t *testing.T) {
+	for _, mode := range []firmware.HardcoreDownload{firmware.HardcoreClear, firmware.HardcoreKeep} {
+		r := newRunEnv(t)
+		r.e.Firmware.Def.States.HardcoreDownload = mode
+		put(t, r.root, gameSave, "old")
+		putState(t, r, "3_2026-12-01_10-00-00.state", "three")
+		r.hold(t, "ch-1", 3, "old")
+		cur := r.snapshot(t, 4, "new")
+		cur.IsHardcore = true
+		r.srv.Snapshots[4] = *cur
+		r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
+		line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+		if line.Outcome != OutcomeDone {
+			t.Fatalf("%s: line %+v", mode, line)
+		}
+		names := stateNames(t, r)
+		if mode == firmware.HardcoreKeep {
+			if !reflect.DeepEqual(names, []string{"3_2026-12-01_10-00-00.state"}) {
+				t.Fatalf("keep: files %v", names)
+			}
+			continue
+		}
+		if len(names) != 0 {
+			t.Fatalf("clear: files %v", names)
+		}
+		got, err := os.ReadFile(filepath.Join(line.Backup, "states", "mgba", "3_2026-12-01_10-00-00.state"))
+		if err != nil || string(got) != "three" {
+			t.Fatalf("clear: backup %q %v", got, err)
+		}
+	}
+}
+
+func TestCoreFromGameOverridesFolder(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, gameSave, "data")
+	putState(t, r, "3_2026-12-01_10-00-00.state", "three")
+	r.srv.Pushes = []pushResult{{R: written(9)}}
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Outcome != OutcomeDone || line.Core != "mgba" || line.Emulator != "mgba" {
+		t.Fatalf("line %+v", line)
+	}
+	if len(r.units.Collected) == 0 || r.units.Collected[0].Emulator != "mgba" {
+		t.Fatalf("layout %+v", r.units.Collected)
+	}
+	if _, ok := lastPush(t, r).Manifest.States["mgba"]; !ok {
+		t.Fatalf("states %v", lastPush(t, r).Manifest.States)
+	}
+	core, _, ok, err := r.e.Records.GameCore(context.Background(), "dev-a", 5)
+	if err != nil || !ok || core != "mgba" {
+		t.Fatalf("game core %q %v %v", core, ok, err)
+	}
+	r.units.script(r.real(gbaDir), collectResult{Err: ErrNoLayout})
+	l, err := r.e.measureGame(context.Background(), gbaGame(), nil, PhaseAll, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Core != "mgba" || l.States["3"] != sum("three") || l.Loc.Emulator != "gpsp" {
+		t.Fatalf("later local core %q bank %v emulator %q", l.Core, l.States, l.Loc.Emulator)
+	}
+}
+
+func TestPreDefersStatePush(t *testing.T) {
+	r := newRunEnv(t)
+	put(t, r.root, gameSave, "data")
+	putState(t, r, "3_2026-12-01_10-00-00.state", "new3")
+	r.hold(t, "ch-1", 4, "data")
+	cur := r.snapshot(t, 4, "data")
+	r.withStates(cur, "mgba", map[string]romm.SnapshotState{"3": {ID: 1, ContentHash: sum("old3")}})
+	r.srv.Channel = []romm.Channel{channelFor("ch-1", "Main", 5, cur)}
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhasePre}))
+	if line.Reason != savesync.ReasonPushStatesChanged || line.Outcome != OutcomeDeferred {
+		t.Fatalf("line %+v", line)
+	}
+	if len(r.srv.PushCalls) != 0 {
+		t.Fatal("pushed")
+	}
+}
+
+func TestDownloadFailurePartWayLeavesRecordUnmoved(t *testing.T) {
+	r := newRunEnv(t)
+	downloadScenario(t, r, time.UTC)
+	r.srv.StateBodies[45] = []byte("corrupt")
+	line := oneLine(t, r.run(t, []Game{stateGame()}, RunOptions{Phase: PhaseAll}))
+	if line.Outcome != OutcomeFailed {
+		t.Fatalf("line %+v", line)
+	}
+	if get(t, r.root, gameSave) != "old" {
+		t.Fatal("save replaced")
+	}
+	want := []string{"2_2026-11-30_10-00-00.png", "2_2026-11-30_10-00-00.state", "resume.state"}
+	if names := stateNames(t, r); !reflect.DeepEqual(names, want) {
+		t.Fatalf("files %v", names)
+	}
+	if get(t, r.root, statesDir+"/resume.state") != "myauto" {
+		t.Fatal("auto replaced")
+	}
+	rec, _, _ := r.e.Records.Record(context.Background(), "dev-a", 5)
+	if rec.Held != 3 || len(r.srv.HoldCalls) != 0 {
+		t.Fatalf("record %+v holds %v", rec, r.srv.HoldCalls)
+	}
+	if entries, _ := os.ReadDir(r.e.BackupDir); len(entries) != 0 {
+		if sub, _ := os.ReadDir(filepath.Join(r.e.BackupDir, entries[0].Name())); len(sub) != 0 {
+			t.Fatalf("backup left %v", sub)
+		}
+	}
+}
+
+func TestStateTimeFromTag(t *testing.T) {
+	zone := time.FixedZone("UTC-5", -5*3600)
+	created := time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC)
+	got := stateTime(romm.SnapshotState{FileName: "3_x [2026-12-02_08-30-00-123].state"}, created, zone)
+	if want := time.Date(2026, 12, 2, 3, 30, 0, 123e6, zone); !got.Equal(want) || got.Location() != zone {
+		t.Fatalf("tag time %v", got)
+	}
+	got = stateTime(romm.SnapshotState{FileName: "3_x.state"}, created, zone)
+	if !got.Equal(created) || got.Location() != zone || got.Hour() != 20 {
+		t.Fatalf("created time %v", got)
+	}
+}
+
+func TestLegacyHeldBackUnlessCurrentHasStates(t *testing.T) {
+	if !legacyApplies(savesync.ReasonPushStatesEmptyChannel, nil) {
+		t.Fatal("states-only game on an empty channel should wait for legacy saves")
+	}
+	cur := &romm.Snapshot{ID: 4, States: map[string]map[string]romm.SnapshotState{"mgba": {"3": {ID: 1}}}}
+	if legacyApplies(savesync.ReasonPushStatesEmptyChannel, cur) || legacyApplies(savesync.ReasonNothingNoSave, cur) {
+		t.Fatal("a current with states is not a legacy candidate")
+	}
+	if !legacyApplies(savesync.ReasonPushEmptyChannel, nil) || legacyApplies(savesync.ReasonPushStatesChanged, nil) {
+		t.Fatal("save reasons")
+	}
+}
