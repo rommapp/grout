@@ -339,8 +339,6 @@ func TestFakePushMoved(t *testing.T) {
 	}
 	stale := []byte("stale")
 	m := saveManifest("c1", stale, false)
-	wrong := 99
-	m.ExpectedCurrentID = &wrong
 	res, err := f.Client.Push(ctx, "dev", m, pushPart("a.srm", stale))
 	if err != nil {
 		t.Fatal(err)
@@ -907,5 +905,21 @@ func TestFakePushRejectsWrongSaveBytes(t *testing.T) {
 	}
 	if len(f.Channels) != 0 || len(f.Saves) != 0 {
 		t.Fatalf("channels = %+v saves = %v", f.Channels, f.Saves)
+	}
+}
+
+func TestFakePushUnknownParentIsNotFound(t *testing.T) {
+	f := New(t)
+	first := seedBank(t, f)
+	missing := 999
+	named := stateManifest(first, nil)
+	named.ParentSnapshotID = &missing
+	mustPush(t, f, named, romm.PushParentNotFound)
+	expected := stateManifest(nil, nil)
+	expected.ExpectedCurrentID = &missing
+	mustPush(t, f, expected, romm.PushParentNotFound)
+	named.ParentSnapshotID = nil
+	if res := mustPush(t, f, named, romm.PushUnchanged); res.Snapshot.ID != first.ID {
+		t.Fatalf("res = %+v", res)
 	}
 }

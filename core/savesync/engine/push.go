@@ -82,15 +82,13 @@ func (e *Engine) push(ctx context.Context, g Game, t target, l local, approve bo
 		m.Label = label
 	}
 
-	res, err := e.Server.Push(ctx, e.DeviceID, m, nil)
-	if err != nil {
-		return fmt.Errorf("pushing %s: %w", g.Name, err)
+	res, err := e.send(ctx, g, m, l)
+	if err == nil && res.Kind == romm.PushParentNotFound && m.ParentSnapshotID != nil {
+		m.ParentSnapshotID = nil
+		res, err = e.send(ctx, g, m, l)
 	}
-	if res.Kind == romm.PushMissing {
-		res, err = e.pushWithParts(ctx, g, m, l, res.Missing)
-		if err != nil {
-			return err
-		}
+	if err != nil {
+		return err
 	}
 
 	switch res.Kind {
@@ -103,6 +101,17 @@ func (e *Engine) push(ctx context.Context, g Game, t target, l local, approve bo
 		return e.recordPushConflict(ctx, g, channelID, l, res, d, line)
 	}
 	return fmt.Errorf("pushing %s: unexpected result %q", g.Name, res.Kind)
+}
+
+func (e *Engine) send(ctx context.Context, g Game, m romm.Manifest, l local) (romm.PushResult, error) {
+	res, err := e.Server.Push(ctx, e.DeviceID, m, nil)
+	if err != nil {
+		return romm.PushResult{}, fmt.Errorf("pushing %s: %w", g.Name, err)
+	}
+	if res.Kind == romm.PushMissing {
+		return e.pushWithParts(ctx, g, m, l, res.Missing)
+	}
+	return res, nil
 }
 
 func (e *Engine) pushWithParts(ctx context.Context, g Game, m romm.Manifest, l local, missing []string) (romm.PushResult, error) {

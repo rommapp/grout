@@ -1007,9 +1007,12 @@ func (f *Server) servePush(w http.ResponseWriter, r *http.Request) {
 		namedParent = m.ParentSnapshotID
 	}
 	if namedParent != nil {
-		if snap, ok := f.lookupSnapshot(*namedParent); ok {
-			parent = &snap
+		snap, ok := f.lookupSnapshot(*namedParent)
+		if !ok {
+			writeStatusJSON(w, http.StatusNotFound, map[string]string{"detail": "Parent snapshot not found"})
+			return
 		}
+		parent = &snap
 	}
 	save, bank := resolve(m, saveSent, parent)
 	digest := snapshotDigest(save, bank)

@@ -371,6 +371,47 @@ func TestPushParentNotFoundIsError(t *testing.T) {
 	}
 }
 
+func TestPushRetriesOnceWithoutMissingParent(t *testing.T) {
+	notFound := pushResult{R: romm.PushResult{Kind: romm.PushParentNotFound}}
+	ch := &romm.Channel{ID: "ch-1", Label: "Main"}
+	cases := []struct {
+		name   string
+		parent *int
+		script []pushResult
+		calls  int
+		ok     bool
+	}{
+		{"retry succeeds", intp(3), []pushResult{notFound, {R: romm.PushResult{Kind: romm.PushMissing, Missing: []string{"save"}}}, {R: written(14)}}, 3, true},
+		{"retry fails once", intp(3), []pushResult{notFound, notFound, {R: written(14)}}, 2, false},
+		{"no parent named", nil, []pushResult{notFound, {R: written(14)}}, 1, false},
+	}
+	for _, c := range cases {
+		e, srv := newPushEngine(t)
+		srv.Pushes = c.script
+		var line Line
+		err := e.push(context.Background(), pushGame(), target{Channel: ch, Label: "Main", Parent: c.parent}, neutralLocal(), false, &line)
+		if (err == nil) != c.ok || len(srv.PushCalls) != c.calls {
+			t.Fatalf("%s: err %v pushes %d", c.name, err, len(srv.PushCalls))
+		}
+		if c.parent != nil {
+			if p := srv.PushCalls[0].Manifest.ParentSnapshotID; p == nil || *p != 3 {
+				t.Fatalf("%s: first parent %v", c.name, p)
+			}
+			for _, call := range srv.PushCalls[1:] {
+				if call.Manifest.ParentSnapshotID != nil {
+					t.Fatalf("%s: retry names parent %v", c.name, *call.Manifest.ParentSnapshotID)
+				}
+			}
+		}
+		if c.ok {
+			rec, _, _ := e.Records.Record(context.Background(), "dev-a", 7)
+			if rec.Held != 14 || line.Outcome != OutcomeDone || string(srv.PushCalls[2].Body) != "unit-bytes" {
+				t.Fatalf("%s: record %+v line %+v", c.name, rec, line)
+			}
+		}
+	}
+}
+
 func TestPushNativeMultiCreatesTempDir(t *testing.T) {
 	e, srv := newPushEngine(t)
 	e.TempDir = filepath.Join(t.TempDir(), "missing", "tmp")
