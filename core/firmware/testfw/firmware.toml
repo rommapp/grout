@@ -32,3 +32,19 @@ filedev = "test.json"
 [emulators]
 GBA = { value = "gpsp" }
 PSX = { value = "pcsx_rearmed" }
+
+[states]
+root = { value = "{card}/States/{platform}/{core_folder}/{stem}" }
+slots = [
+  { pattern = "resume.state", slot = "auto" },
+  { pattern = "{slot}_{time:2006-01-02_15-04-05}.state", slot = "{slot}" },
+]
+screenshot = { value = "{state}.png" }
+auto_pushes = false
+hardcore_download = "clear"
+
+[states.cores]
+mgba = "mgba"
+
+[states.default_core]
+gba = "mgba"

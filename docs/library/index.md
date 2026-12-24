@@ -129,6 +129,46 @@ grout firmware validate path/to/firmware.toml --host
 
 The definition format has no version field. The parser rejects unknown keys, so a definition that no longer fits a newer Grout fails loudly at open instead of meaning something else. Every Grout release notes each change to the definition format in its release notes.
 
+### Save states
+
+An optional `[states]` section says where emulator save states live and how their file names map to RomM's state slots, named `auto` and `0` to `9`. A definition without it describes no states.
+
+```toml
+[states]
+root = { value = "{card}/States/{platform}/{core_folder}/{stem}" }
+slots = [
+  { pattern = "resume.state", slot = "auto" },
+  { pattern = "{slot}_{time:2006-01-02_15-04-05}.state", slot = "{slot}" },
+]
+screenshot = { value = "{state}.png" }
+auto_pushes = true
+hardcore_download = "clear"
+
+[states.cores]
+mgba = "mgba"
+
+[states.default_core]
+gba = "mgba"
+```
+
+| Key | Meaning |
+|---|---|
+| `root` | The folder holding one game's states for one core. It must be an absolute path and name `{core_folder}`. It can also use `{platform}`, `{stem}` (the ROM file name without its extension), `{card}`, `{roms}`, `{bios}`, `{saves}` and `{env.NAME}`. |
+| `slots` | File name patterns, tried in order. `slot` is `auto`, `0` to `9`, or `{slot}` when the pattern captures it. Files matching no pattern are not states. |
+| `screenshot` | Optional. A state's thumbnail name, where `{state}` is the state file name without its last extension. |
+| `auto_pushes` | Whether a change to the `auto` state alone is worth a push. Default `false`. |
+| `hardcore_download` | What downloading a hardcore snapshot does to local states, `clear` or `keep`. Default `clear`. |
+| `cores` | Maps a core folder name to a core id. An id is not empty and holds no `:`. |
+| `default_core` | The core id to use for a RomM platform when nothing else names one. |
+
+A pattern is literal text, matched with the same letter case, plus these placeholders:
+
+- `{slot}`: one digit, 0 to 9. A pattern holds at most one.
+- `{time:<layout>}`: a time in [Go's layout form](https://pkg.go.dev/time#pkg-constants). The layout must keep the date and time to the second and cannot contain `{`, `}` or `/`. A pattern holds at most one.
+- `{stem}`: the ROM file name without its extension.
+
+Two patterns cannot name the same fixed slot. `root` and `screenshot` take `src`, `since` and `until` like the other paths.
+
 ## Rust
 
 ```rust

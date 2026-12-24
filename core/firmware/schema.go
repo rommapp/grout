@@ -336,6 +336,8 @@ type Definition struct {
 
 	Emulators EmulatorTable `toml:"emulators"`
 
+	States *States `toml:"states"`
+
 	PlatformSources map[string]string `toml:"platform_sources"`
 	Platforms       map[string]Row    `toml:"platforms"`
 

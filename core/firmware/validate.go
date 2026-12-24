@@ -62,6 +62,7 @@ func validate(v *validator) []error {
 	v.platformSources()
 	v.platforms()
 	v.emulators()
+	v.states()
 	v.devices()
 	if !v.host {
 		v.packaging()

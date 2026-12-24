@@ -117,6 +117,9 @@ func (f *Firmware) checkTemplateEnv() error {
 		addFact("art."+k.name, k.f)
 	}
 	addFact("gamelist.text", d.Gamelist.Text)
+	if s := d.States; s != nil {
+		addFact("states.root", &s.Root)
+	}
 	if le := d.Gamelist.LauncherEntry; le != nil {
 		entries = append(entries, entry{"gamelist.launcher_entry.gamelist", []string{le.Gamelist}})
 	}
