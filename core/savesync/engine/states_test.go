@@ -972,3 +972,19 @@ func TestServerAheadWithChangedStatesConflicts(t *testing.T) {
 		}
 	}
 }
+
+func TestStandaloneEmulatorIsSaveLayout(t *testing.T) {
+	for emulator, want := range map[string]string{"duckstation": "duckstation", "retroarch": "gpsp"} {
+		r := newRunEnv(t)
+		put(t, r.root, gameSave, "data")
+		g := gbaGame()
+		g.Emulator = emulator
+		l, err := r.e.measureGame(context.Background(), g, nil, PhaseAll)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.units.Collected) == 0 || r.units.Collected[0].Emulator != want || l.Loc.Emulator != want {
+			t.Fatalf("%s: layout %+v loc %+v", emulator, r.units.Collected, l.Loc)
+		}
+	}
+}

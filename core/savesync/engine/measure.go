@@ -40,9 +40,10 @@ func (e *Engine) measure(g Game, rec *Record, phase Phase) (local, error) {
 		return local{}, fmt.Errorf("no save folder for %s", g.Platform)
 	}
 	var first local
+	named := namedCore(g)
 	for i, loc := range locs {
-		if g.Core != "" {
-			loc.Emulator = g.Core
+		if named != "" {
+			loc.Emulator = named
 		}
 		l, err := e.measureAt(g, rec, phase, loc)
 		if err != nil {
