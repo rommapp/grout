@@ -82,6 +82,15 @@ These break a rule the contract states. Grout follows the contract, and each is 
 - **A3. Queued pushes lose hardcore.** Offline and queued pushes always send `is_hardcore: false`. [`SnapshotSyncRouter.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncRouter.kt#L94-L109) Ruling: Grout does not copy it (owner, 2026-11-24).
 - **A4. Force upload over another device's save.** The game-details sync button runs the pre-snapshot check over `/api/saves`, then pushes the local save on top of whatever is current. Argosy documents this bug in its own `docs/save-sync-flow.md`. [`SaveSyncRepository.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/repository/SaveSyncRepository.kt#L610-L638) Ruling: Grout does not copy it (owner, 2026-11-24).
 
+## Argosy state gaps Grout does not copy
+
+Argosy syncs states with fewer safeguards than the state sync design asks for. Grout does not copy these, and each is reported to Argosy.
+
+- **G1. No state backups.** `commitBank` overwrites live states and deletes the slots the snapshot lacks without a copy. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L941-L953) Ruling: Grout backs up every state it overwrites or removes under the save backup rules and `save_backup_limit` (owner, 2026-12-23).
+- **G2. Only the built-in emulator syncs states.** `liveStates` and `stageBank` return nothing for any other emulator. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L627-L630), [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L894-L897) Ruling: every firmware whose definition has a `[states]` section syncs states, and a host names each game's emulator and core (owner, 2026-12-23).
+- **G3. A download silently replaces locally changed states.** When the save is unchanged and the channel moved on, Argosy downloads the current and `stageBank` replaces every slot that differs, including slots changed on the device since the held snapshot. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L224-L229), [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L894-L939) Ruling: when any state changed since the held snapshot (by the definition's `auto_pushes` rule) and differs from the current, Grout records `conflict-states-both-changed` instead of downloading. A held snapshot Grout cannot read counts as changed when the device has states (controller, 2026-12-24).
+- **G4. Adopting ignores states.** When the local save equals the current's, Argosy records the current as held and leaves the states as they are, so the next push lists the stale local bank and drops slots another device pushed. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L217-L223), [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L798-L802) Ruling: Grout adopts only when the states agree. Otherwise it decides the game's bank with `decideStates`, against no held bank on first sync and the held bank after, and downloads the differing slots or records `conflict-states-first-sync` or `conflict-states-both-changed`. A download commits the states before it places the save, so a failure between the two leaves a device the next run downloads to (controller, 2026-12-24).
+
 ## RomM contract text that does not match RomM's code
 
 Grout follows the code (owner, 2026-11-24). Each is reported to RomM so the contract or the code is corrected.
@@ -151,3 +160,32 @@ Per channel, comparing the snapshot the device holds, the channel's current, and
 - `409` with `current`, `branch` and `reason`: the channel moved on and the push was kept as a branch. This is a conflict for the user.
 - `409 {"hardcore_downgrade": true}`: a softcore save over a hardcore current. It is never approved automatically. Approval sends again with `approve_hardcore_downgrade: true`. [`snapshots.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/endpoints/snapshots.py#L572-L594)
 - `is_hardcore` reports the session's hardcore mode. A save pushed with a different flag from the current is a new snapshot even when the bytes are the same.
+
+### States
+
+- States travel in the same snapshot as the save: the manifest lists `states` beside `save`, and `save` is left out when the device has none, so RomM carries the parent's save. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L731-L765), [`snapshots.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/endpoints/snapshots.py#L147-L168)
+- Slots are named `auto` and `0` to `9`. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L864-L871), [`LibretroStateSlots.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/libretro/LibretroStateSlots.kt#L9-L12)
+- Banks are keyed by the raw libretro core id, such as `mgba` or `fceumm`, the core the push names in `core`. A listed core replaces the parent's bank and a slot left out is deleted. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L627-L648), [`manifest.py`](https://github.com/rommapp/romm/blob/f4faf6aee73f836d048c4b7fb1c7f6e1f3c009ad/backend/handler/snapshots/manifest.py#L33-L41)
+- The auto state alone makes no snapshot. With the save unchanged, Argosy pushes states only when a numbered slot differs from the held bank. The auto state travels with the next save or numbered slot push. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L297-L306) Grout makes this the default of the definition's `auto_pushes` (owner, 2026-12-23).
+- A game with no save on the device and none held is decided on its states with `decideStates`, comparing the held bank, the current's bank and the local bank for the game's core. [`SnapshotDecision.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotDecision.kt#L63-L99), [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L265-L295)
+
+    | Held | Current | Local states | Action |
+    |------|---------|--------------|--------|
+    | any | none | none | nothing |
+    | any | none | some | push, expecting none |
+    | nothing | exists | none | download the current |
+    | nothing | has a save | not all held by the current | conflict |
+    | nothing | has a save | all held by the current | download the current |
+    | nothing | no save | same as current | adopt the current |
+    | nothing | no save, no states | some | push, expecting the current |
+    | nothing | no save | not all held by the current | conflict |
+    | nothing | no save | all held by the current | download the current |
+    | the current | exists | changed | push, expecting the current |
+    | the current | has states | none | download the current |
+    | the current | exists | unchanged | nothing |
+    | an older one | exists | changed, same as current | adopt the current |
+    | an older one | exists | changed, differs from current | conflict |
+    | an older one | exists | unchanged or none | download the current |
+
+- A download stages the bank before anything moves: `stageBank` keeps slots whose hash already matches and fetches the rest into a staging folder, and `commitBank` renames them into place, then deletes every local slot the snapshot lacks. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L894-L953)
+- A hardcore snapshot's bank is empty, so a download of it empties the local slots. [`SnapshotSyncEngine.kt`](https://github.com/rommapp/argosy-launcher/blob/fb75216c894258eff3961c5c0267320cea4d91c8/app/src/main/kotlin/com/nendo/argosy/data/sync/snapshot/SnapshotSyncEngine.kt#L900-L904) Grout makes this the default of the definition's `hardcore_download`, `clear`, with `keep` leaving local states alone (owner, 2026-12-23).
