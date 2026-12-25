@@ -129,6 +129,15 @@ grout firmware validate path/to/firmware.toml --host
 
 The definition format has no version field. The parser rejects unknown keys, so a definition that no longer fits a newer Grout fails loudly at open instead of meaning something else. Every Grout release notes each change to the definition format in its release notes.
 
+An optional `multi_file_games` key under `[rom_folders]` says whether the device takes games made of more than one file. It is a boolean and defaults to `true`. With `false`, multi-file games sent from RomM are refused.
+
+```toml
+[rom_folders]
+multi_file_games = { value = false }
+```
+
+Like other values, it needs `src` when the definition has `maintained = "upstream"` and must not have it otherwise.
+
 ### Save states
 
 An optional `[states]` section says where emulator save states live and how their file names map to RomM's state slots, named `auto` and `0` to `9`. A definition without it describes no states.

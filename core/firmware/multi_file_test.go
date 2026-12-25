@@ -53,3 +53,10 @@ func TestMultiFileGamesRejectsNonBool(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+func TestStringFactRejectsBool(t *testing.T) {
+	_, err := LoadHost([]byte(multiFileDef+`style = { value = true, src = "x" }`), Registry{})
+	if err == nil || !strings.Contains(err.Error(), "rom_folders.style") {
+		t.Fatalf("err=%v", err)
+	}
+}
