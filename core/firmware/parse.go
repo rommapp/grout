@@ -11,7 +11,7 @@ var factKeys = map[string]bool{"value": true, "src": true, "since": true, "until
 
 var factPaths = map[string]bool{
 	"version.file": true, "paths.card": true, "paths.roms": true, "paths.bios": true, "paths.saves": true,
-	"rom_folders.style": true, "saves.layout": true, "saves.naming": true, "bios.default": true,
+	"rom_folders.style": true, "rom_folders.multi_file_games": true, "saves.layout": true, "saves.naming": true, "bios.default": true,
 	"art.cover": true, "art.preview": true, "art.splash": true, "art.video": true, "art.manual": true, "art.bezel": true,
 	"retroarch.config": true, "retroarch.overrides": true, "retroarch.core_options": true, "retroarch.hardcore_keys": true, "gamelist.text": true, "exit_actions.command": true,
 }

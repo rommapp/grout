@@ -215,6 +215,7 @@ func sections() []section {
 		}},
 		{"ROM folders", []row{
 			{"style", factCell(func(d *firmware.Definition) *firmware.Fact { return &d.RomFolders.Style })},
+			{"multi-file games", factCell(func(d *firmware.Definition) *firmware.Fact { return &d.RomFolders.MultiFileGames })},
 			{"multi layout", func(d *firmware.Definition) string {
 				if d.RomFolders.MultiLayout == "" {
 					return ""
@@ -320,7 +321,11 @@ func renderOne(d *firmware.Definition, f firmware.Fact) string {
 	case f.Hook != "":
 		text = "hook: " + cellText(f.Hook)
 	case f.Value != nil:
-		text = cellText(strings.Join(f.Strings(), ", "))
+		if b, ok := f.Value.(bool); ok {
+			text = strconv.FormatBool(b)
+		} else {
+			text = cellText(strings.Join(f.Strings(), ", "))
+		}
 	default:
 		return ""
 	}

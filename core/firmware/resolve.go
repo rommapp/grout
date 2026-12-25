@@ -31,6 +31,15 @@ func (f *Firmware) RomStorageSelectable() bool {
 	return ok && picked.Hook == muosRomRootHook && !muos.HasUnion(f.Host)
 }
 
+func (f *Firmware) MultiFileGames() bool {
+	picked, ok := f.Def.RomFolders.MultiFileGames.Pick(f.Version)
+	if !ok {
+		return true
+	}
+	allowed, ok := picked.Value.(bool)
+	return !ok || allowed
+}
+
 func Resolve(d *Definition, h host.Host, ov Overrides) (*Firmware, error) {
 	return ResolveWith(d, h, ov, Hooks())
 }

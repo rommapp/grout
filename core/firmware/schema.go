@@ -122,6 +122,8 @@ func factValue(v any) (any, error) {
 	switch x := v.(type) {
 	case string:
 		return x, nil
+	case bool:
+		return x, nil
 	case []string:
 		return x, nil
 	case []any:
@@ -135,7 +137,7 @@ func factValue(v any) (any, error) {
 		}
 		return out, nil
 	}
-	return nil, fmt.Errorf("fact value must be a string or an array of strings, got %T", v)
+	return nil, fmt.Errorf("fact value must be a string, a boolean or an array of strings, got %T", v)
 }
 
 type RetroArch struct {
@@ -291,8 +293,9 @@ type Definition struct {
 	} `toml:"paths"`
 
 	RomFolders struct {
-		Style       Fact   `toml:"style"`
-		MultiLayout string `toml:"multi_layout"`
+		Style          Fact   `toml:"style"`
+		MultiLayout    string `toml:"multi_layout"`
+		MultiFileGames Fact   `toml:"multi_file_games"`
 	} `toml:"rom_folders"`
 
 	Saves struct {

@@ -132,6 +132,7 @@ saves = { value = "{card}/Saves" }
 
 [rom_folders]
 multi_layout = "muos_hidden_layout"
+multi_file_games = { value = false, src = "roms/multi" }
 
 [bios]
 default = { value = ["{bios}/{name}", "{bios}/x/{name}"], src = "bios/path" }
@@ -196,6 +197,7 @@ func TestRenderEveryFact(t *testing.T) {
 		"[/opt/retroarch.cfg](https://github.com/example/muos/blob/v2/ra/cfg)",
 		"[/opt/overrides](https://github.com/example/muos/blob/v2/ra/ov)",
 		"[{bios}/{name}, {bios}/x/{name}](https://github.com/example/muos/blob/v2/bios/path)",
+		"| multi-file games | [false](https://github.com/example/muos/blob/v2/roms/multi) |",
 		"| multi layout | hook: muos_hidden_layout |",
 		"| marquee | [{rom_dir}/images](https://github.com/example/muos/blob/v2/art/marquee) |",
 		"| thumbnail | [{rom_dir}/images](https://github.com/example/muos/blob/v2/art/thumb) |",

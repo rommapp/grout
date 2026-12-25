@@ -11,6 +11,7 @@ import (
 type factSpec struct {
 	vars     []string
 	array    bool
+	boolean  bool
 	enum     []string
 	hook     func(string) bool
 	noRange  bool
@@ -233,6 +234,9 @@ func (v *validator) enums() {
 	d := v.d
 	if isSet(d.RomFolders.Style) {
 		v.fact("rom_folders.style", d.RomFolders.Style, factSpec{enum: styleValues})
+	}
+	if isSet(d.RomFolders.MultiFileGames) {
+		v.fact("rom_folders.multi_file_games", d.RomFolders.MultiFileGames, factSpec{boolean: true})
 	}
 	if d.RomFolders.MultiLayout != "" {
 		v.nameHook("rom_folders.multi_layout", d.RomFolders.MultiLayout, func(n string) bool { _, ok := v.reg.Layout[n]; return ok })
@@ -536,6 +540,12 @@ func (v *validator) leaf(path string, f Fact, spec factSpec) {
 }
 
 func (v *validator) value(path string, f Fact, spec factSpec) {
+	if spec.boolean {
+		if _, ok := f.Value.(bool); !ok {
+			v.errorf("%s: value must be a boolean", path)
+		}
+		return
+	}
 	var strs []string
 	switch x := f.Value.(type) {
 	case string:
