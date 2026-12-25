@@ -134,6 +134,14 @@ func TestOnCardByName(t *testing.T) {
 		gba + ".Hidden.gba":    {Data: []byte("x")},
 		gba + "Disc v1.1.gba":  {Data: []byte("x")},
 		gba + "Upper Case.GBA": {Data: []byte("x")},
+		gba + "Side.png":       {Data: []byte("x")},
+		gba + "Side.JPG":       {Data: []byte("x")},
+		gba + "Side.txt":       {Data: []byte("x")},
+		gba + "Side.cfg":       {Data: []byte("x")},
+		gba + "Side.rtc":       {Data: []byte("x")},
+		gba + "Side.ips":       {Data: []byte("x")},
+		gba + "Side.cht":       {Data: []byte("x")},
+		gba + "Side.xml":       {Data: []byte("x")},
 	}, fileGame(1, "Game", "Game.zip"))
 	ctx := context.Background()
 	for _, tc := range []struct {
@@ -157,6 +165,8 @@ func TestOnCardByName(t *testing.T) {
 		{"Art.zip", ""},
 		{"Folder.gba", ""},
 		{".Hidden.zip", ""},
+		{"Side.zip", ""},
+		{"Side.png", "Side.png"},
 		{"Disc v1.zip", ""},
 	} {
 		got, err := l.OnCardByName(ctx, 1, tc.name)

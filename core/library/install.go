@@ -52,6 +52,12 @@ func (l *Library) missingPlatform(ctx context.Context, id int) ([]romm.Platform,
 	return nil, fmt.Errorf("platform %d is not on the server", id)
 }
 
+var sidecarExtensions = map[string]bool{
+	".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".gif": true, ".bmp": true,
+	".txt": true, ".nfo": true, ".md": true, ".xml": true, ".json": true, ".ini": true, ".cfg": true, ".log": true,
+	".rtc": true, ".ips": true, ".bps": true, ".ups": true, ".xdelta": true, ".cht": true,
+}
+
 func (l *Library) OnCardByName(ctx context.Context, gameID int, fileName string) (string, error) {
 	info, err := l.FetchInfo(ctx, gameID)
 	if err != nil {
@@ -64,7 +70,8 @@ func (l *Library) OnCardByName(ctx context.Context, gameID int, fileName string)
 	stem := strings.TrimSuffix(fileName, ext)
 	archive := strings.EqualFold(ext, ".zip") || strings.EqualFold(ext, ".7z")
 	unzipped := func(name string) bool {
-		return archive && !l.Firmware.IsSaveData(name, stem) && strings.EqualFold(strings.TrimSuffix(name, path.Ext(name)), stem)
+		ext := path.Ext(name)
+		return archive && !sidecarExtensions[strings.ToLower(ext)] && !l.Firmware.IsSaveData(name, stem) && strings.EqualFold(strings.TrimSuffix(name, ext), stem)
 	}
 	for _, dir := range info.Platform.RomDirs {
 		entries, err := l.Firmware.Host.ReadDir(dir)
