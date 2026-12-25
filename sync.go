@@ -125,7 +125,7 @@ func (g *Grout) checkSync() (*config.Config, config.Source, host.Writable, error
 }
 
 func (g *Grout) prepareSync(ctx context.Context, cfg *config.Config, src config.Source, w host.Writable) (syncSession, error) {
-	_, client, err := connect(ctx, cfg, src)
+	_, client, err := g.connect(ctx, cfg, src)
 	if err != nil {
 		return syncSession{}, err
 	}

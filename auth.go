@@ -158,7 +158,7 @@ func (g *Grout) PairStart(ctx context.Context, deviceName string) (PairPending, 
 	url := h.URL()
 	anon := cloneConfig(cfg)
 	anon.Hosts[0].Token = ""
-	_, client, err := connect(ctx, anon, src)
+	_, client, err := g.connect(ctx, anon, src)
 	if err != nil {
 		return PairPending{}, err
 	}

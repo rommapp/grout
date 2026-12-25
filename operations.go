@@ -35,9 +35,14 @@ func (g *Grout) beginWrite(ctx context.Context) (context.Context, func(), error)
 		return nil, nil, newError(CodeBusy, errBusy)
 	}
 	return ctx, func() {
-		g.writer.Unlock()
+		g.unlockWriter()
 		end()
 	}, nil
+}
+
+func (g *Grout) unlockWriter() {
+	g.writer.Unlock()
+	g.freeInstalls()
 }
 
 func (g *Grout) beginFetch(ctx context.Context, key string) (context.Context, func(), error) {
@@ -45,25 +50,34 @@ func (g *Grout) beginFetch(ctx context.Context, key string) (context.Context, fu
 	if err != nil {
 		return nil, nil, err
 	}
-	if !g.writer.TryRLock() {
+	release, err := g.holdFetch(key)
+	if err != nil {
 		end()
-		return nil, nil, newError(CodeBusy, errBusy)
+		return nil, nil, err
+	}
+	return ctx, func() {
+		release()
+		end()
+	}, nil
+}
+
+func (g *Grout) holdFetch(key string) (func(), error) {
+	if !g.writer.TryRLock() {
+		return nil, newError(CodeBusy, errBusy)
 	}
 	g.fetchMu.Lock()
 	if g.fetching[key] {
 		g.fetchMu.Unlock()
 		g.writer.RUnlock()
-		end()
-		return nil, nil, newError(CodeBusy, errFetching)
+		return nil, newError(CodeBusy, errFetching)
 	}
 	g.fetching[key] = true
 	g.fetchMu.Unlock()
-	return ctx, func() {
+	return func() {
 		g.fetchMu.Lock()
 		delete(g.fetching, key)
 		g.fetchMu.Unlock()
 		g.writer.RUnlock()
-		end()
 	}, nil
 }
 
@@ -74,7 +88,7 @@ func (g *Grout) Refresh(ctx context.Context, o RefreshOptions, progress func(lib
 	}
 	defer end()
 	cfg, src := g.settings()
-	_, client, err := connect(ctx, cfg, src)
+	_, client, err := g.connect(ctx, cfg, src)
 	if err != nil {
 		return nil, err
 	}

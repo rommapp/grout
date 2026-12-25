@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/rommapp/grout/core/auth"
 	"github.com/rommapp/grout/core/config"
@@ -89,6 +90,9 @@ type Grout struct {
 	pairMu  sync.Mutex
 	pending *pairing
 	waiting bool
+
+	inst        installState
+	installsNow func() time.Time
 }
 
 var errClosed = errors.New("grout is closed")
@@ -383,7 +387,7 @@ func cloneConfig(c *config.Config) *config.Config {
 	return &out
 }
 
-func newClient(cfg *config.Config) *romm.Client {
+func (g *Grout) newClient(cfg *config.Config) *romm.Client {
 	if len(cfg.Hosts) == 0 {
 		return nil
 	}
@@ -393,6 +397,7 @@ func newClient(cfg *config.Config) *romm.Client {
 		AuthHeader:         h.AuthHeader(),
 		InsecureSkipVerify: h.InsecureSkipVerify,
 		Timeout:            cfg.ApiTimeout.Duration(),
+		OnResponse:         g.warmInstalls,
 	})
 }
 
@@ -409,5 +414,5 @@ func (g *Grout) libraryWith(cfg *config.Config, client *romm.Client, fw *firmwar
 
 func (g *Grout) snapshot() *library.Library {
 	cfg, _ := g.settings()
-	return g.library(cfg, newClient(cfg))
+	return g.library(cfg, g.newClient(cfg))
 }

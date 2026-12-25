@@ -1,0 +1,380 @@
+package grout
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"net/url"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/rommapp/grout/core/fetch"
+	"github.com/rommapp/grout/core/firmware"
+	"github.com/rommapp/grout/core/installs"
+	"github.com/rommapp/grout/core/library"
+	"github.com/rommapp/grout/core/romm"
+)
+
+const capabilityRemoteInstall = "remote_install"
+
+var errInstallsRunning = errors.New("an install watch or check is running")
+
+type InstallsOptions struct {
+	Mode           installs.Mode
+	ActiveSeconds  int
+	IdleMaxSeconds int
+}
+
+type installState struct {
+	busy    atomic.Bool
+	marked  atomic.Bool
+	handler *installs.Handler
+	session atomic.Pointer[installSession]
+	watcher atomic.Pointer[installs.Watcher]
+}
+
+type installSession struct {
+	g        *Grout
+	client   *romm.Client
+	lib      *library.Library
+	fw       *firmware.Firmware
+	deviceID string
+	mu       sync.Mutex
+	updates  func(installs.Update)
+	online   func(bool, installs.Via)
+	progress func(library.Progress)
+}
+
+func (g *Grout) WatchInstalls(ctx context.Context, o InstallsOptions, updates func(installs.Update), online func(bool, installs.Via), progress func(library.Progress)) error {
+	ctx, end, err := g.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
+	if err := o.validate(); err != nil {
+		return err
+	}
+	s, stop, err := g.startInstalls(ctx, updates, online, progress)
+	if err != nil {
+		return err
+	}
+	defer stop()
+	now := g.installsNow
+	if now == nil {
+		now = time.Now
+	}
+	cfg := installs.WatchConfig{
+		Mode:    o.Mode,
+		Active:  time.Duration(o.ActiveSeconds) * time.Second,
+		IdleMax: time.Duration(o.IdleMaxSeconds) * time.Second,
+		Claim:   s.claim,
+		Handler: g.installHandler(),
+		Online:  s.onlineFunc(),
+		Now:     now,
+		After:   time.After,
+	}
+	if cfg.Mode == "" {
+		cfg.Mode = installs.ModeAdaptive
+	}
+	if cfg.Mode == installs.ModeLive {
+		cfg.Socket = s.socket
+	}
+	w := installs.NewWatcher(cfg)
+	g.inst.watcher.Store(w)
+	defer g.inst.watcher.Store(nil)
+	return classify(ctx, w.Run(ctx), CodeInternal)
+}
+
+func (g *Grout) CheckInstalls(ctx context.Context, updates func(installs.Update), progress func(library.Progress)) error {
+	ctx, end, err := g.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
+	s, stop, err := g.startInstalls(ctx, updates, nil, progress)
+	if err != nil {
+		return err
+	}
+	defer stop()
+	return classify(ctx, installs.Check(ctx, s.claim, g.installHandler()), CodeInternal)
+}
+
+func (g *Grout) InstallsActivity() {
+	if w := g.inst.watcher.Load(); w != nil {
+		w.Input()
+	}
+}
+
+func (g *Grout) warmInstalls() {
+	if w := g.inst.watcher.Load(); w != nil {
+		w.Warm()
+	}
+}
+
+func (g *Grout) freeInstalls() {
+	if w := g.inst.watcher.Load(); w != nil {
+		w.Free()
+	}
+}
+
+func (o InstallsOptions) validate() error {
+	switch o.Mode {
+	case "", installs.ModeLive, installs.ModeAdaptive:
+	default:
+		return newError(CodeBadRequest, fmt.Errorf("unknown install watch mode %q", o.Mode))
+	}
+	if o.ActiveSeconds < 0 || o.IdleMaxSeconds < 0 {
+		return newError(CodeBadRequest, errors.New("install watch seconds must not be negative"))
+	}
+	return nil
+}
+
+func (g *Grout) startInstalls(ctx context.Context, updates func(installs.Update), online func(bool, installs.Via), progress func(library.Progress)) (*installSession, func(), error) {
+	cfg, _ := g.settings()
+	if err := requireToken(cfg); err != nil {
+		return nil, nil, err
+	}
+	deviceID := cfg.Hosts[0].DeviceID
+	if deviceID == "" {
+		return nil, nil, newError(CodeNotConfigured, errNoDevice)
+	}
+	if !g.inst.busy.CompareAndSwap(false, true) {
+		return nil, nil, newError(CodeBusy, errInstallsRunning)
+	}
+	client := g.newClient(cfg)
+	fw := g.Firmware()
+	s := &installSession{
+		g:        g,
+		client:   client,
+		lib:      g.libraryWith(cfg, client, fw),
+		fw:       fw,
+		deviceID: deviceID,
+		updates:  updates,
+		online:   online,
+		progress: progress,
+	}
+	g.inst.session.Store(s)
+	stop := func() {
+		g.inst.session.Store(nil)
+		g.inst.busy.Store(false)
+	}
+	if err := g.markRemoteInstall(ctx, s); err != nil {
+		stop()
+		return nil, nil, err
+	}
+	return s, stop, nil
+}
+
+func (g *Grout) markRemoteInstall(ctx context.Context, s *installSession) error {
+	if g.inst.marked.Load() {
+		return nil
+	}
+	d, err := s.client.Device(ctx, s.deviceID)
+	if err == nil {
+		if d.Capabilities[capabilityRemoteInstall] {
+			g.inst.marked.Store(true)
+			return nil
+		}
+		caps := maps.Clone(d.Capabilities)
+		if caps == nil {
+			caps = map[string]bool{}
+		}
+		caps[capabilityRemoteInstall] = true
+		err = s.client.UpdateDevice(ctx, s.deviceID, romm.DeviceUpdate{Capabilities: caps})
+		if err == nil {
+			g.inst.marked.Store(true)
+			return nil
+		}
+	}
+	if ctx.Err() != nil || romm.IsUnauthorized(err) {
+		return classify(ctx, err, CodeInternal)
+	}
+	g.log.Warn("could not mark the device for remote installs", "device", s.deviceID, "err", err)
+	return nil
+}
+
+func (g *Grout) installHandler() *installs.Handler {
+	if g.inst.handler == nil {
+		g.inst.handler = installs.NewHandler(installs.Deps{
+			Lookup:         g.lookupInstall,
+			Download:       g.downloadInstall,
+			Report:         g.reportInstall,
+			MultiFileGames: g.Firmware().MultiFileGames(),
+			Classify:       installFailure,
+		}, g.installUpdate)
+	}
+	return g.inst.handler
+}
+
+func (s *installSession) call(fn func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.g.enterCallback()
+	defer s.g.exitCallback()
+	fn()
+}
+
+func (s *installSession) onlineFunc() func(bool, installs.Via) {
+	if s.online == nil {
+		return nil
+	}
+	return func(on bool, via installs.Via) {
+		s.call(func() { s.online(on, via) })
+	}
+}
+
+func (s *installSession) progressFunc() func(library.Progress) {
+	if s.progress == nil {
+		return nil
+	}
+	return func(p library.Progress) {
+		s.call(func() { s.progress(p) })
+	}
+}
+
+func (s *installSession) claim(ctx context.Context) ([]romm.InstallRequest, error) {
+	reqs, err := s.client.ClaimInstalls(ctx, s.deviceID)
+	if romm.IsNotFound(err) {
+		return nil, newError(CodeInstallsDisabled, err)
+	}
+	return reqs, err
+}
+
+func (s *installSession) socket(ctx context.Context, events func(romm.SocketEvent)) error {
+	return s.client.DeviceSocket(ctx, s.client.Token(), events)
+}
+
+func (g *Grout) installUpdate(u installs.Update) {
+	s := g.inst.session.Load()
+	if s == nil || s.updates == nil {
+		return
+	}
+	s.call(func() { s.updates(u) })
+}
+
+func (g *Grout) lookupInstall(ctx context.Context, r romm.InstallRequest) (installs.Game, error) {
+	s := g.inst.session.Load()
+	game := installs.Game{ID: r.RomID}
+	d, err := s.client.RomDetail(ctx, r.RomID)
+	if err != nil {
+		return game, err
+	}
+	game.Name = d.DisplayName()
+	info, err := s.lib.FetchInfo(ctx, r.RomID)
+	if errors.Is(err, library.ErrUnknownGame) {
+		if err = s.lib.EnsureGame(ctx, d.Rom); err == nil {
+			info, err = s.lib.FetchInfo(ctx, r.RomID)
+		}
+	}
+	if err != nil {
+		return game, err
+	}
+	game.Platform = info.Platform.Name
+	game.PlatformSlug = info.Platform.Slug
+	game.Kind = info.Kind
+	game.Supported = len(s.fw.RomDirs(info.Platform.Slug)) > 0
+	game.FileNames = make(map[int]string, len(info.Files))
+	for _, f := range info.Files {
+		game.FileNames[f.ID] = f.FileName
+	}
+	if !game.Supported {
+		return game, nil
+	}
+	game.Installed, err = s.installed(ctx, info, r.FileIDs)
+	return game, err
+}
+
+func (s *installSession) installed(ctx context.Context, info library.FetchInfo, fileIDs []int) (bool, error) {
+	d, ok, err := s.lib.Downloaded(ctx, info.GameID)
+	if err != nil {
+		return false, err
+	}
+	if ok && d.LaunchPath != "" {
+		if _, err := s.fw.Host.Stat(d.LaunchPath); err == nil {
+			return true, nil
+		}
+	}
+	if info.Kind == library.KindMulti {
+		return false, nil
+	}
+	name := chosenFileName(info.Files, fileIDs)
+	if name == "" {
+		return false, nil
+	}
+	return s.lib.OnCardByName(ctx, info.GameID, name)
+}
+
+func chosenFileName(files []library.GameFile, ids []int) string {
+	for _, id := range ids {
+		for _, f := range files {
+			if f.ID == id {
+				return f.FileName
+			}
+		}
+	}
+	if len(files) == 0 {
+		return ""
+	}
+	return files[0].FileName
+}
+
+func (g *Grout) downloadInstall(ctx context.Context, gameID, fileID int, _ func(library.Progress)) error {
+	s := g.inst.session.Load()
+	release, err := g.holdFetch(gameKey(gameID))
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, err = g.fetchGame(ctx, gameID, fileID, s.progressFunc())
+	return err
+}
+
+func (g *Grout) reportInstall(ctx context.Context, requestID string, status romm.InstallStatus, reason string) error {
+	s := g.inst.session.Load()
+	return s.client.ReportInstall(ctx, s.deviceID, requestID, status, reason)
+}
+
+func installFailure(err error) installs.Failure {
+	var e *Error
+	if !errors.As(err, &e) {
+		err = fetchError(context.Background(), err)
+		if !errors.As(err, &e) {
+			return installs.FailFatal
+		}
+	}
+	switch e.Code {
+	case CodeBusy:
+		return installs.FailBusy
+	case CodeCancelled, CodeRateLimited:
+		return installs.FailOffline
+	case CodeServerUnreachable:
+		if brokeOff(err) {
+			return installs.FailTransient
+		}
+		return installs.FailOffline
+	case CodeMissingOnServer:
+		return installs.FailGone
+	case CodeBadRequest:
+		if errors.Is(err, fetch.ErrNoFiles) {
+			return installs.FailGone
+		}
+		return installs.FailStorage
+	case CodeStorage:
+		if errors.Is(err, syscall.ENOSPC) {
+			return installs.FailFull
+		}
+		return installs.FailStorage
+	case CodeBadArchive:
+		return installs.FailDamaged
+	}
+	return installs.FailFatal
+}
+
+func brokeOff(err error) bool {
+	var status *romm.StatusError
+	var urlErr *url.Error
+	return errors.As(err, &status) || !errors.As(err, &urlErr)
+}

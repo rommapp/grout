@@ -34,6 +34,7 @@ const (
 	CodeRateLimited       Code = "rate_limited"
 	CodeBadArchive        Code = "bad_archive"
 	CodeMissingOnServer   Code = "missing_on_server"
+	CodeInstallsDisabled  Code = "installs_disabled"
 )
 
 type Error struct {

@@ -26,13 +26,13 @@ func (g *Grout) Status(ctx context.Context) (Status, error) {
 	defer end()
 	g.log.Debug("checking server status")
 	cfg, src := g.settings()
-	st, _, err := connect(ctx, cfg, src)
+	st, _, err := g.connect(ctx, cfg, src)
 	return st, err
 }
 
-func connect(ctx context.Context, cfg *config.Config, src config.Source) (Status, *romm.Client, error) {
+func (g *Grout) connect(ctx context.Context, cfg *config.Config, src config.Source) (Status, *romm.Client, error) {
 	st := Status{ConfigSource: src.String()}
-	client := newClient(cfg)
+	client := g.newClient(cfg)
 	if client == nil {
 		return st, nil, newError(CodeNotConfigured, errNoHost)
 	}

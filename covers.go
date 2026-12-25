@@ -45,7 +45,7 @@ func fileExists(p string) bool {
 }
 
 func (g *Grout) coverClient(cfg *config.Config) (*romm.Client, error) {
-	client := newClient(cfg)
+	client := g.newClient(cfg)
 	if client == nil {
 		return nil, newError(CodeNotConfigured, errNoHost)
 	}

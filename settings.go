@@ -199,7 +199,7 @@ func (g *Grout) UpdateSettings(p SettingsPatch) (config.Config, error) {
 		if !g.writer.TryLock() {
 			return config.Config{}, newError(CodeBusy, errBusy)
 		}
-		defer g.writer.Unlock()
+		defer g.unlockWriter()
 		locked = true
 	}
 	var saved *config.Config

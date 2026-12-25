@@ -70,7 +70,7 @@ func (g *Grout) prepareFetch(ctx context.Context) (fetchSession, error) {
 	if !ok {
 		return fetchSession{}, newError(CodeInternal, errReadOnly)
 	}
-	_, client, err := connect(ctx, cfg, src)
+	_, client, err := g.connect(ctx, cfg, src)
 	if err != nil {
 		return fetchSession{}, err
 	}
@@ -90,6 +90,10 @@ func (g *Grout) FetchGame(ctx context.Context, gameID, fileID int, progress func
 		return FetchGameResult{}, err
 	}
 	defer end()
+	return g.fetchGame(ctx, gameID, fileID, g.progress(progress))
+}
+
+func (g *Grout) fetchGame(ctx context.Context, gameID, fileID int, report func(library.Progress)) (FetchGameResult, error) {
 	s, err := g.prepareFetch(ctx)
 	if err != nil {
 		return FetchGameResult{}, err
@@ -98,7 +102,6 @@ func (g *Grout) FetchGame(ctx context.Context, gameID, fileID int, progress func
 	if err != nil {
 		return FetchGameResult{}, libraryError(ctx, err)
 	}
-	report := g.progress(progress)
 	res, err := fetch.Game(ctx, fetch.GameInput{
 		Info:     info,
 		FileID:   fileID,
@@ -276,7 +279,7 @@ func (g *Grout) LibraryBios(ctx context.Context, platformID int) ([]fetch.BiosFi
 	if err := requireToken(cfg); err != nil {
 		return nil, err
 	}
-	_, client, err := connect(ctx, cfg, src)
+	_, client, err := g.connect(ctx, cfg, src)
 	if err != nil {
 		return nil, err
 	}

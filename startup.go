@@ -55,7 +55,7 @@ func (g *Grout) Startup(ctx context.Context) (Startup, error) {
 	}
 	defer end()
 	cfg, _ := g.settings()
-	client := newClient(cfg)
+	client := g.newClient(cfg)
 	if client == nil {
 		return Startup{State: StartupNoServer}, nil
 	}

@@ -1,0 +1,414 @@
+package grout
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/url"
+	"path"
+	"reflect"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/rommapp/grout/core/config"
+	"github.com/rommapp/grout/core/fetch"
+	"github.com/rommapp/grout/core/installs"
+	"github.com/rommapp/grout/core/romm"
+)
+
+const testDevice = "dev-1"
+
+const claimPath = "/api/devices/" + testDevice + "/installs/claim"
+
+func newInstallEnv(t *testing.T, refresh bool) *fetchEnv {
+	t.Helper()
+	srv := fetchServer(t)
+	h := rootedHost(t)
+	g := open(t, Options{DataDir: t.TempDir(), FirmwareID: "testfw", Host: h})
+	if err := g.SetHost(config.Host{RootURI: srv.URL(), Token: "t", DeviceID: testDevice}); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.SetDirectoryMapping("gba", &config.DirectoryMapping{RomMSlug: "gba"}); err != nil {
+		t.Fatal(err)
+	}
+	if refresh {
+		if _, err := g.Refresh(context.Background(), RefreshOptions{}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return &fetchEnv{g: g, srv: srv, w: h}
+}
+
+type updateLog struct {
+	mu      sync.Mutex
+	updates []installs.Update
+	changed chan struct{}
+}
+
+func newUpdateLog() *updateLog {
+	return &updateLog{changed: make(chan struct{}, 1)}
+}
+
+func (l *updateLog) add(u installs.Update) {
+	l.mu.Lock()
+	l.updates = append(l.updates, u)
+	l.mu.Unlock()
+	select {
+	case l.changed <- struct{}{}:
+	default:
+	}
+}
+
+func (l *updateLog) has(s installs.State) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, u := range l.updates {
+		if u.State == s {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *updateLog) wait(t *testing.T, s installs.State) {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for !l.has(s) {
+		select {
+		case <-l.changed:
+		case <-deadline:
+			t.Fatalf("no %s update", s)
+		}
+	}
+}
+
+func eventually(t *testing.T, within time.Duration, ok func() bool) bool {
+	t.Helper()
+	deadline := time.Now().Add(within)
+	for time.Now().Before(deadline) {
+		if ok() {
+			return true
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return ok()
+}
+
+type watchRun struct {
+	cancel context.CancelFunc
+	done   chan error
+	online chan bool
+}
+
+func startWatch(t *testing.T, g *Grout, o InstallsOptions, log *updateLog) *watchRun {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	w := &watchRun{cancel: cancel, done: make(chan error, 1), online: make(chan bool, 16)}
+	go func() {
+		w.done <- g.WatchInstalls(ctx, o, log.add, func(on bool, _ installs.Via) {
+			select {
+			case w.online <- on:
+			default:
+			}
+		}, nil)
+	}()
+	t.Cleanup(func() { w.stop(t) })
+	select {
+	case on := <-w.online:
+		if !on {
+			t.Fatal("watch is offline")
+		}
+	case err := <-w.done:
+		t.Fatalf("watch ended: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("watch never claimed")
+	}
+	return w
+}
+
+func (w *watchRun) stop(t *testing.T) {
+	t.Helper()
+	w.cancel()
+	select {
+	case err, ok := <-w.done:
+		if ok {
+			close(w.done)
+			wantCode(t, err, CodeCancelled)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("watch did not stop")
+	}
+}
+
+func wantReports(t *testing.T, e *fetchEnv, want ...installReport) {
+	t.Helper()
+	var got []installReport
+	for _, r := range e.srv.Reports() {
+		got = append(got, installReport{r.RequestID, r.Status, r.Reason})
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("reports = %+v, want %+v", got, want)
+	}
+}
+
+type installReport struct {
+	ID     string
+	Status romm.InstallStatus
+	Reason string
+}
+
+func TestCheckSetsCapabilityMerged(t *testing.T) {
+	e := newInstallEnv(t, true)
+	e.srv.SetDeviceCapabilities(testDevice, map[string]bool{"other": true})
+	ctx := context.Background()
+	if err := e.g.CheckInstalls(ctx, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.g.CheckInstalls(ctx, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"other": true, "remote_install": true}
+	if got := e.srv.DeviceCapabilities(testDevice); !reflect.DeepEqual(got, want) {
+		t.Fatalf("capabilities = %v, want %v", got, want)
+	}
+	puts := 0
+	for _, r := range e.srv.DeviceRequests() {
+		if r.Method == "PUT" {
+			puts++
+		}
+	}
+	if puts != 1 {
+		t.Fatalf("device updates = %d, want 1", puts)
+	}
+}
+
+func TestCheckSkipsUpdateWhenCapabilitySet(t *testing.T) {
+	e := newInstallEnv(t, true)
+	e.srv.SetDeviceCapabilities(testDevice, map[string]bool{"remote_install": true})
+	if err := e.g.CheckInstalls(context.Background(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(e.srv.DeviceRequests()); n != 0 {
+		t.Fatalf("device updates = %d, want 0", n)
+	}
+}
+
+func TestCheckInstallsGameNotInLibrary(t *testing.T) {
+	e := newInstallEnv(t, false)
+	id := e.srv.QueueInstall(testDevice, 1, []int{101})
+	log := newUpdateLog()
+	if err := e.g.CheckInstalls(context.Background(), log.add, nil); err != nil {
+		t.Fatal(err)
+	}
+	wantReports(t, e, installReport{id, romm.InstallDone, ""})
+	if got := string(e.read(t, path.Join(e.romDir(t), "game1.gba"))); got != "rom data 1" {
+		t.Fatalf("rom = %q", got)
+	}
+	if !log.has(installs.StateDone) {
+		t.Fatalf("updates = %+v", log.updates)
+	}
+}
+
+func TestCheckAlreadyInstalled(t *testing.T) {
+	e := newInstallEnv(t, true)
+	if _, err := e.g.FetchGame(context.Background(), 1, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	id := e.srv.QueueInstall(testDevice, 1, []int{101})
+	if err := e.g.CheckInstalls(context.Background(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	wantReports(t, e, installReport{id, romm.InstallAlreadyInstalled, ""})
+}
+
+func TestCheckUnsupportedPlatform(t *testing.T) {
+	e := newInstallEnv(t, false)
+	e.srv.Mutate(func() {
+		e.srv.Platforms = append(e.srv.Platforms, romm.Platform{ID: 2, Slug: "nds", FSSlug: "nds", Name: "Nintendo DS", RomCount: 1, UpdatedAt: e.srv.Platforms[0].UpdatedAt})
+		e.srv.Roms = append(e.srv.Roms, romm.Rom{ID: 3, PlatformID: 2, Name: "game 3", FSName: "game3.nds", FSNameNoExt: "game3", FSExtension: "nds", HasSimpleSingleFile: true,
+			Files: []romm.RomFile{{ID: 103, FileName: "game3.nds", FileSizeBytes: 3}}})
+	})
+	id := e.srv.QueueInstall(testDevice, 3, []int{103})
+	if err := e.g.CheckInstalls(context.Background(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	wantReports(t, e, installReport{id, romm.InstallFailed, "This device does not support Nintendo DS"})
+}
+
+func TestCheckGoneFromServer(t *testing.T) {
+	e := newInstallEnv(t, false)
+	id := e.srv.QueueInstall(testDevice, 99, nil)
+	if err := e.g.CheckInstalls(context.Background(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	wantReports(t, e, installReport{id, romm.InstallFailed, "Game is gone from the server"})
+}
+
+func TestCheckDisabled(t *testing.T) {
+	e := newInstallEnv(t, true)
+	e.srv.SetInstallsEnabled(false)
+	wantCode(t, e.g.CheckInstalls(context.Background(), nil, nil), CodeInstallsDisabled)
+}
+
+func TestCheckUnauthorized(t *testing.T) {
+	e := newInstallEnv(t, true)
+	e.srv.RejectToken("t")
+	wantCode(t, e.g.CheckInstalls(context.Background(), nil, nil), CodeUnauthorized)
+}
+
+func TestCheckForbidden(t *testing.T) {
+	e := newInstallEnv(t, true)
+	e.srv.SetPathStatus(claimPath, 403)
+	wantCode(t, e.g.CheckInstalls(context.Background(), nil, nil), CodeForbidden)
+}
+
+func TestCheckNeedsDevice(t *testing.T) {
+	e := newFetchEnv(t, "testfw")
+	before := len(e.srv.Calls())
+	wantCode(t, e.g.CheckInstalls(context.Background(), nil, nil), CodeNotConfigured)
+	if n := len(e.srv.Calls()); n != before {
+		t.Fatalf("calls = %d, want %d", n, before)
+	}
+}
+
+func TestCheckCapabilityFailureIsRetried(t *testing.T) {
+	e := newInstallEnv(t, true)
+	devicePath := "/api/devices/" + testDevice
+	e.srv.SetPathStatus(devicePath, 500)
+	if err := e.g.CheckInstalls(context.Background(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.srv.SetPathStatus(devicePath, 0)
+	if err := e.g.CheckInstalls(context.Background(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !e.srv.DeviceCapabilities(testDevice)["remote_install"] {
+		t.Fatal("capability not set after retry")
+	}
+}
+
+func TestWatchBusyTwice(t *testing.T) {
+	e := newInstallEnv(t, true)
+	startWatch(t, e.g, InstallsOptions{Mode: installs.ModeAdaptive}, newUpdateLog())
+	wantCode(t, e.g.WatchInstalls(context.Background(), InstallsOptions{}, nil, nil, nil), CodeBusy)
+	wantCode(t, e.g.CheckInstalls(context.Background(), nil, nil), CodeBusy)
+}
+
+func TestWatchBadMode(t *testing.T) {
+	e := newInstallEnv(t, true)
+	wantCode(t, e.g.WatchInstalls(context.Background(), InstallsOptions{Mode: "sometimes"}, nil, nil, nil), CodeBadRequest)
+}
+
+func TestWatchWaitsForSync(t *testing.T) {
+	e := newInstallEnv(t, true)
+	gt := block(t, e.srv)
+	ctx := context.Background()
+	done := refreshAsync(e.g, ctx)
+	<-gt.entered
+	id := e.srv.QueueInstall(testDevice, 1, []int{101})
+	log := newUpdateLog()
+	startWatch(t, e.g, InstallsOptions{Mode: installs.ModeAdaptive}, log)
+	log.wait(t, installs.StateDownloading)
+	time.Sleep(100 * time.Millisecond)
+	wantReports(t, e)
+	gt.unblock()
+	if out := <-done; out.err != nil {
+		t.Fatal(out.err)
+	}
+	log.wait(t, installs.StateDone)
+	wantReports(t, e, installReport{id, romm.InstallDone, ""})
+	if _, err := e.w.Stat(path.Join(e.romDir(t), "game1.gba")); errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("rom not placed")
+	}
+}
+
+func TestWatchInstallsQueuedLater(t *testing.T) {
+	e := newInstallEnv(t, true)
+	log := newUpdateLog()
+	startWatch(t, e.g, InstallsOptions{Mode: installs.ModeAdaptive, ActiveSeconds: 1, IdleMaxSeconds: 1}, log)
+	id := e.srv.QueueInstall(testDevice, 2, []int{102})
+	e.g.InstallsActivity()
+	log.wait(t, installs.StateDone)
+	wantReports(t, e, installReport{id, romm.InstallDone, ""})
+}
+
+func TestRideAlongClaims(t *testing.T) {
+	e := newInstallEnv(t, true)
+	clock := &shiftClock{}
+	e.g.installsNow = clock.now
+	startWatch(t, e.g, InstallsOptions{Mode: installs.ModeAdaptive}, newUpdateLog())
+	clock.shift(31 * time.Second)
+	before := len(e.srv.CallsTo(claimPath))
+	if _, err := e.g.Refresh(context.Background(), RefreshOptions{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !eventually(t, time.Second, func() bool { return len(e.srv.CallsTo(claimPath)) > before }) {
+		t.Fatal("no claim after refresh")
+	}
+}
+
+func TestRideAlongQuietAfterClaim(t *testing.T) {
+	e := newInstallEnv(t, true)
+	startWatch(t, e.g, InstallsOptions{Mode: installs.ModeAdaptive}, newUpdateLog())
+	before := len(e.srv.CallsTo(claimPath))
+	if _, err := e.g.Refresh(context.Background(), RefreshOptions{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if n := len(e.srv.CallsTo(claimPath)); n != before {
+		t.Fatalf("claims = %d, want %d", n, before)
+	}
+}
+
+type shiftClock struct {
+	mu     sync.Mutex
+	offset time.Duration
+}
+
+func (c *shiftClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return time.Now().Add(c.offset)
+}
+
+func (c *shiftClock) shift(d time.Duration) {
+	c.mu.Lock()
+	c.offset += d
+	c.mu.Unlock()
+}
+
+func TestInstallFailureClasses(t *testing.T) {
+	dial := &url.Error{Op: "Get", URL: "http://x", Err: &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}}
+	for name, tc := range map[string]struct {
+		err  error
+		want installs.Failure
+	}{
+		"busy":            {newError(CodeBusy, errBusy), installs.FailBusy},
+		"dial":            {dial, installs.FailOffline},
+		"dial wrapped":    {newError(CodeServerUnreachable, dial), installs.FailOffline},
+		"server error":    {&romm.StatusError{Code: 502}, installs.FailTransient},
+		"fetch 5xx":       {fetchError(context.Background(), &romm.StatusError{Code: 500}), installs.FailTransient},
+		"broken transfer": {fetchError(context.Background(), fmt.Errorf("reading: %w", io.ErrUnexpectedEOF)), installs.FailTransient},
+		"reset mid body":  {&net.OpError{Op: "read", Err: syscall.ECONNRESET}, installs.FailTransient},
+		"detail gone":     {&romm.StatusError{Code: 404}, installs.FailGone},
+		"missing":         {newError(CodeMissingOnServer, errors.New("x")), installs.FailGone},
+		"no files":        {fetchError(context.Background(), fetch.ErrNoFiles), installs.FailGone},
+		"full":            {fetchError(context.Background(), fmt.Errorf("writing: %w", syscall.ENOSPC)), installs.FailFull},
+		"storage":         {fetchError(context.Background(), &fs.PathError{Op: "open", Path: "/x", Err: syscall.EACCES}), installs.FailStorage},
+		"damaged":         {fetchError(context.Background(), fetch.ErrUnsafeArchive), installs.FailDamaged},
+		"unauthorized":    {&romm.StatusError{Code: 401}, installs.FailFatal},
+		"forbidden":       {newError(CodeForbidden, &romm.StatusError{Code: 403}), installs.FailFatal},
+		"not configured":  {newError(CodeNotConfigured, errNoToken), installs.FailFatal},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := installFailure(tc.err); got != tc.want {
+				t.Fatalf("failure = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
