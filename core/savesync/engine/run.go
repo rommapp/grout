@@ -290,7 +290,10 @@ func (e *Engine) act(ctx context.Context, g Game, t target, l local, snap *romm.
 	switch d.Action {
 	case savesync.ActionNothing:
 		line.Outcome = OutcomeSkipped
-		return nil
+		if o.DryRun {
+			return nil
+		}
+		return e.Records.ClearConflict(ctx, e.DeviceID, g.RomFileID)
 	case savesync.ActionConflict:
 		if !o.DryRun {
 			if err := e.Records.PutConflict(ctx, e.DeviceID, e.conflictFor(g, t, l, snap, onPicked, rec, d)); err != nil {

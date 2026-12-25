@@ -519,7 +519,7 @@ Errors: `bad_request` (a missing or unknown `id`, including a run dropped from t
 
 Arguments: none.
 
-Result: `[{ "game_id", "game", "rom_path", "reason", "recorded_at" }]`, every conflict waiting for `sync.resolve` whose game is on the card, newest first. Conflicts for games no longer on the card or in the library are left out but kept, and come back if the game returns. `reason` is a sync reason code, and `recorded_at` is RFC 3339 in UTC. Does not contact RomM.
+Result: `[{ "game_id", "game", "rom_path", "reason", "recorded_at" }]`, every conflict waiting for `sync.resolve` whose game is on the card, newest first. Conflicts for games no longer on the card or in the library are left out but kept, and come back if the game returns. A conflict is removed by `sync.resolve`, or by a later `sync.run` of the game that downloads, pushes or adopts, or that finds both sides back in step (action `nothing`). `reason` is a sync reason code, and `recorded_at` is RFC 3339 in UTC. Does not contact RomM.
 
 Errors: `bad_request` (any argument), `cancelled`, `storage`.
 

@@ -228,6 +228,38 @@ func TestRunDryRunWritesNothing(t *testing.T) {
 	}
 }
 
+func TestRunUpToDateClearsStaleConflict(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		o    RunOptions
+		kept bool
+	}{
+		{"all", RunOptions{Phase: PhaseAll}, false},
+		{"pre", RunOptions{Phase: PhasePre}, false},
+		{"post", RunOptions{Phase: PhasePost}, false},
+		{"dry run", RunOptions{Phase: PhaseAll, DryRun: true}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRunEnv(t)
+			put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "data")
+			r.srv.Pushes = []pushResult{{R: written(11)}}
+			r.run(t, []Game{gbaGame()}, RunOptions{Phase: PhaseAll})
+			chID := r.srv.PushCalls[0].Manifest.ChannelID
+			r.srv.Channel = []romm.Channel{channelFor(chID, "default", 5, r.snapshot(t, 11, "data"))}
+			if err := r.e.Records.PutConflict(context.Background(), "dev-a", Conflict{RomFileID: 5, GameID: 1, ChannelID: chID, Reason: savesync.ReasonConflictBothChanged, LocalShape: romm.ShapeSingle, LocalFormat: romm.FormatNative}); err != nil {
+				t.Fatal(err)
+			}
+			line := oneLine(t, r.run(t, []Game{gbaGame()}, c.o))
+			if line.Action != savesync.ActionNothing {
+				t.Fatalf("line %+v", line)
+			}
+			if _, ok, _ := r.e.Records.Conflict(context.Background(), "dev-a", 5); ok != c.kept {
+				t.Fatalf("conflict kept = %v, want %v", ok, c.kept)
+			}
+		})
+	}
+}
+
 func TestRunDryRunStoresNoConflict(t *testing.T) {
 	r := newRunEnv(t)
 	put(t, r.root, "mnt/SDCARD/Saves/GBA/Game.sav", "mine")
