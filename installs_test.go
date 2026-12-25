@@ -401,6 +401,11 @@ func TestInstallFailureClasses(t *testing.T) {
 		"full":            {fetchError(context.Background(), fmt.Errorf("writing: %w", syscall.ENOSPC)), installs.FailFull},
 		"storage":         {fetchError(context.Background(), &fs.PathError{Op: "open", Path: "/x", Err: syscall.EACCES}), installs.FailStorage},
 		"damaged":         {fetchError(context.Background(), fetch.ErrUnsafeArchive), installs.FailDamaged},
+		"not romm":        {fmt.Errorf("heartbeat: %w", romm.ErrNotRomm), installs.FailOffline},
+		"not romm coded":  {newError(CodeServerUnreachable, romm.ErrNotRomm), installs.FailOffline},
+		"plain":           {errors.New("platform 5 is not on the server"), installs.FailTransient},
+		"internal":        {newError(CodeInternal, errors.New("boom")), installs.FailTransient},
+		"sqlite gone":     {fetchError(context.Background(), &fs.PathError{Op: "write", Path: "/db", Err: syscall.EIO}), installs.FailStorage},
 		"unauthorized":    {&romm.StatusError{Code: 401}, installs.FailFatal},
 		"forbidden":       {newError(CodeForbidden, &romm.StatusError{Code: 403}), installs.FailFatal},
 		"not configured":  {newError(CodeNotConfigured, errNoToken), installs.FailFatal},
@@ -411,4 +416,45 @@ func TestInstallFailureClasses(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCheckMissingPlatformRetriesThenFails(t *testing.T) {
+	e := newInstallEnv(t, false)
+	e.srv.Mutate(func() {
+		e.srv.Roms = append(e.srv.Roms, romm.Rom{ID: 4, PlatformID: 5, Name: "game 4", FSName: "game4.gba", FSNameNoExt: "game4", FSExtension: "gba", HasSimpleSingleFile: true,
+			Files: []romm.RomFile{{ID: 104, FileName: "game4.gba", FileSizeBytes: 3}}})
+	})
+	id := e.srv.QueueInstall(testDevice, 4, []int{104})
+	ctx := context.Background()
+	for range 2 {
+		if err := e.g.CheckInstalls(ctx, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		wantReports(t, e)
+	}
+	if err := e.g.CheckInstalls(ctx, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	wantReports(t, e, installReport{id, romm.InstallFailed, "Download kept failing"})
+}
+
+func TestWatchRetriesAfterSameGameFetch(t *testing.T) {
+	e := newInstallEnv(t, true)
+	gt := e.hold(t, 1)
+	fetched := fetchAsync(e.g, 1)
+	<-gt.entered
+	id := e.srv.QueueInstall(testDevice, 1, []int{101})
+	log := newUpdateLog()
+	startWatch(t, e.g, InstallsOptions{Mode: installs.ModeAdaptive}, log)
+	log.wait(t, installs.StateDownloading)
+	time.Sleep(100 * time.Millisecond)
+	wantReports(t, e)
+	gt.unblock()
+	if out := <-fetched; out.err != nil {
+		t.Fatal(out.err)
+	}
+	if !eventually(t, 2*time.Second, func() bool { return len(e.srv.Reports()) > 0 }) {
+		t.Fatal("no report after the fetch ended")
+	}
+	wantReports(t, e, installReport{id, romm.InstallAlreadyInstalled, ""})
 }

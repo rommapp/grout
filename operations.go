@@ -50,7 +50,7 @@ func (g *Grout) beginFetch(ctx context.Context, key string) (context.Context, fu
 	if err != nil {
 		return nil, nil, err
 	}
-	release, err := g.holdFetch(key)
+	release, err := g.holdFetch(key, true)
 	if err != nil {
 		end()
 		return nil, nil, err
@@ -61,7 +61,7 @@ func (g *Grout) beginFetch(ctx context.Context, key string) (context.Context, fu
 	}, nil
 }
 
-func (g *Grout) holdFetch(key string) (func(), error) {
+func (g *Grout) holdFetch(key string, free bool) (func(), error) {
 	if !g.writer.TryRLock() {
 		return nil, newError(CodeBusy, errBusy)
 	}
@@ -78,6 +78,9 @@ func (g *Grout) holdFetch(key string) (func(), error) {
 		delete(g.fetching, key)
 		g.fetchMu.Unlock()
 		g.writer.RUnlock()
+		if free {
+			g.freeInstalls()
+		}
 	}, nil
 }
 

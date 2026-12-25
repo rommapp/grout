@@ -323,7 +323,7 @@ func chosenFileName(files []library.GameFile, ids []int) string {
 
 func (g *Grout) downloadInstall(ctx context.Context, gameID, fileID int, _ func(library.Progress)) error {
 	s := g.inst.session.Load()
-	release, err := g.holdFetch(gameKey(gameID))
+	release, err := g.holdFetch(gameKey(gameID), false)
 	if err != nil {
 		return err
 	}
@@ -342,10 +342,15 @@ func installFailure(err error) installs.Failure {
 	if !errors.As(err, &e) {
 		err = fetchError(context.Background(), err)
 		if !errors.As(err, &e) {
-			return installs.FailFatal
+			return installs.FailTransient
 		}
 	}
+	if errors.Is(err, romm.ErrNotRomm) {
+		return installs.FailOffline
+	}
 	switch e.Code {
+	case CodeUnauthorized, CodeForbidden, CodeNotConfigured:
+		return installs.FailFatal
 	case CodeBusy:
 		return installs.FailBusy
 	case CodeCancelled, CodeRateLimited:
@@ -370,7 +375,7 @@ func installFailure(err error) installs.Failure {
 	case CodeBadArchive:
 		return installs.FailDamaged
 	}
-	return installs.FailFatal
+	return installs.FailTransient
 }
 
 func brokeOff(err error) bool {
