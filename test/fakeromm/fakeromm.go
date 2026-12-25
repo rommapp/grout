@@ -113,6 +113,7 @@ type Server struct {
 	screenshots     map[int][]byte
 	contentDelay    time.Duration
 	declaredLength  map[int]int
+	stalls          map[int]chan struct{}
 
 	calls      []Call
 	pageCounts map[int]int
@@ -235,6 +236,18 @@ func (f *Server) SetContentLength(romID, n int) {
 		}
 		f.declaredLength[romID] = n
 	})
+}
+
+func (f *Server) StallContent(romID int) func() {
+	ch := make(chan struct{})
+	f.Mutate(func() {
+		if f.stalls == nil {
+			f.stalls = map[int]chan struct{}{}
+		}
+		f.stalls[romID] = ch
+	})
+	var once sync.Once
+	return func() { once.Do(func() { close(ch) }) }
 }
 
 func (f *Server) SetFailAfter(platformID, n int) {
@@ -963,6 +976,7 @@ func (f *Server) serveContent(w http.ResponseWriter, r *http.Request, id int, na
 	data, found := source[id]
 	delay := f.contentDelay
 	declared, overridden := f.declaredLength[id]
+	stall := f.stalls[id]
 	f.mu.Unlock()
 	if firmware || !overridden {
 		declared = len(data)
@@ -981,6 +995,15 @@ func (f *Server) serveContent(w http.ResponseWriter, r *http.Request, id int, na
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Length", strconv.Itoa(declared))
 	_, _ = w.Write(data)
+	if stall != nil && !firmware {
+		if fl, ok := w.(http.Flusher); ok {
+			fl.Flush()
+		}
+		select {
+		case <-stall:
+		case <-r.Context().Done():
+		}
+	}
 }
 
 func (f *Server) serveDetail(w http.ResponseWriter, r *http.Request, id int) {

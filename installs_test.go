@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/fetch"
+	"github.com/rommapp/grout/core/firmware/host"
 	"github.com/rommapp/grout/core/installs"
 	"github.com/rommapp/grout/core/romm"
 )
@@ -342,7 +344,7 @@ func TestWatchBadMode(t *testing.T) {
 	wantCode(t, e.g.WatchInstalls(context.Background(), InstallsOptions{Mode: "sometimes"}, nil, nil, nil), CodeBadRequest)
 }
 
-func TestWatchWaitsForSync(t *testing.T) {
+func TestWatchWaitsForRefresh(t *testing.T) {
 	e := newInstallEnv(t, true)
 	gt := block(t, e.srv)
 	ctx := context.Background()
@@ -592,4 +594,61 @@ func TestCheckEndsOnLogout(t *testing.T) {
 	}
 	gt.unblock()
 	wantReports(t, e)
+}
+
+func stagingUnder(t *testing.T, w host.Writable) bool {
+	t.Helper()
+	root, err := w.Real("/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if strings.HasPrefix(d.Name(), fetch.StagePrefix) {
+			found = true
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
+}
+
+func TestWatchCancelMidDownloadLeavesNothing(t *testing.T) {
+	e := newInstallEnv(t, true)
+	e.srv.SetContentLength(1, 4096)
+	t.Cleanup(e.srv.StallContent(1))
+	e.srv.QueueInstall(testDevice, 1, []int{101})
+	log := newUpdateLog()
+	w := startWatch(t, e.g, InstallsOptions{Mode: installs.ModeAdaptive}, log)
+	log.wait(t, installs.StateDownloading)
+	if !eventually(t, 5*time.Second, func() bool { return stagingUnder(t, e.w) }) {
+		t.Fatal("download never started writing")
+	}
+	w.stop(t)
+	noStagingUnder(t, e.w)
+	wantReports(t, e)
+	for _, s := range []installs.State{installs.StateDone, installs.StateFailed, installs.StateCancelled, installs.StateAlreadyInstalled} {
+		if log.has(s) {
+			t.Fatalf("final %s update after stopping", s)
+		}
+	}
+}
+
+func TestInstallRunsBesideSync(t *testing.T) {
+	e := newInstallEnv(t, true)
+	_, release, err := e.g.lockSync(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	id := e.srv.QueueInstall(testDevice, 1, []int{101})
+	if err := e.g.CheckInstalls(context.Background(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	wantReports(t, e, installReport{id, romm.InstallDone, ""})
 }
