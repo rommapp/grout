@@ -559,7 +559,6 @@ func TestWatchFatalLaterClaimEnds(t *testing.T) {
 	_, end := r.start()
 	r.waitClaim()
 	ev := r.waitSocket()
-	r.clock.Advance(30 * time.Second)
 	ev(romm.SocketEvent{Kind: romm.SocketConnected})
 	if err := end(); !romm.IsUnauthorized(err) {
 		t.Fatalf("Run = %v", err)
@@ -606,7 +605,6 @@ func TestWatchLiveClaimsOnQueued(t *testing.T) {
 	r.waitOnline(online{true, ViaPoll})
 	ev := r.waitSocket()
 	r.queue(claimResult{}, claimResult{reqs: []romm.InstallRequest{req("a", 1, 1)}})
-	r.clock.Advance(30 * time.Second)
 	ev(romm.SocketEvent{Kind: romm.SocketConnected})
 	r.waitOnline(online{true, ViaSocket})
 	r.waitClaim()
@@ -620,7 +618,6 @@ func TestWatchLiveNoScheduleWhileConnected(t *testing.T) {
 	r.start()
 	r.waitClaim()
 	ev := r.waitSocket()
-	r.clock.Advance(30 * time.Second)
 	ev(romm.SocketEvent{Kind: romm.SocketConnected})
 	r.waitClaim()
 	r.clock.Advance(3600 * time.Second)
@@ -719,7 +716,7 @@ func TestWatchLiveFallsBackToPolling(t *testing.T) {
 	ev := r.waitSocket()
 	ev(romm.SocketEvent{Kind: romm.SocketConnected})
 	r.waitOnline(online{true, ViaSocket})
-	r.noClaim()
+	r.waitClaim()
 	r.sockErr <- errors.New("dropped")
 	r.waitOnline(online{true, ViaPoll})
 	r.clock.waitAfter(t, 5*time.Second)
@@ -878,7 +875,6 @@ func TestWatchFailedClaimWithSocketUpStaysOnline(t *testing.T) {
 	r.waitClaim()
 	r.waitOnline(online{true, ViaPoll})
 	ev := r.waitSocket()
-	r.clock.Advance(30 * time.Second)
 	ev(romm.SocketEvent{Kind: romm.SocketConnected})
 	r.waitOnline(online{true, ViaSocket})
 	r.waitClaim()
@@ -923,7 +919,6 @@ func TestWatchLiveRetriesParkedWhileConnected(t *testing.T) {
 	r.waitClaim()
 	r.clock.waitAfter(t, 120*time.Second)
 	ev := r.waitSocket()
-	r.clock.Advance(30 * time.Second)
 	ev(romm.SocketEvent{Kind: romm.SocketConnected})
 	r.waitClaim()
 	r.waitDownload(1)
@@ -940,7 +935,7 @@ func TestWatchLiveRetriesFailedClaimWhileConnected(t *testing.T) {
 	r.start()
 	r.waitClaim()
 	r.clock.waitAfter(t, 120*time.Second)
-	r.clock.Advance(30 * time.Second)
+	r.clock.Advance(10 * time.Second)
 	ev := r.waitSocket()
 	ev(romm.SocketEvent{Kind: romm.SocketConnected})
 	r.waitClaim()
@@ -956,7 +951,7 @@ func TestWatchLiveRetriesFollowBackoff(t *testing.T) {
 	r.start()
 	r.waitClaim()
 	r.clock.waitAfter(t, 120*time.Second)
-	r.clock.Advance(30 * time.Second)
+	r.clock.Advance(10 * time.Second)
 	ev := r.waitSocket()
 	ev(romm.SocketEvent{Kind: romm.SocketConnected})
 	start := r.waitClaim().at
@@ -968,42 +963,4 @@ func TestWatchLiveRetriesFollowBackoff(t *testing.T) {
 		}
 		start = start.Add(d * time.Second)
 	}
-}
-
-func TestWatchLiveFirstConnectSkipsRecentClaim(t *testing.T) {
-	r := newRig(t, ModeLive)
-	r.start()
-	r.waitClaim()
-	r.waitOnline(online{true, ViaPoll})
-	ev := r.waitSocket()
-	ev(romm.SocketEvent{Kind: romm.SocketConnected})
-	r.waitOnline(online{true, ViaSocket})
-	r.noClaim()
-}
-
-func TestWatchLiveFirstConnectClaimsAfterQuiet(t *testing.T) {
-	r := newRig(t, ModeLive)
-	r.start()
-	r.waitClaim()
-	ev := r.waitSocket()
-	r.clock.Advance(30 * time.Second)
-	ev(romm.SocketEvent{Kind: romm.SocketConnected})
-	r.waitClaim()
-}
-
-func TestWatchLiveReconnectClaims(t *testing.T) {
-	r := newRig(t, ModeLive)
-	r.start()
-	r.waitClaim()
-	ev := r.waitSocket()
-	ev(romm.SocketEvent{Kind: romm.SocketConnected})
-	r.waitOnline(online{true, ViaPoll})
-	r.waitOnline(online{true, ViaSocket})
-	r.sockErr <- errors.New("dropped")
-	r.waitOnline(online{true, ViaPoll})
-	r.clock.waitAfter(t, 5*time.Second)
-	r.clock.Advance(5 * time.Second)
-	ev = r.waitSocket()
-	ev(romm.SocketEvent{Kind: romm.SocketConnected})
-	r.waitClaim()
 }

@@ -131,7 +131,6 @@ type loop struct {
 	via       Via
 	reported  bool
 	socketUp  bool
-	connected bool
 	events    chan romm.SocketEvent
 	sockDone  chan error
 	sockets   sync.WaitGroup
@@ -326,13 +325,9 @@ func (l *loop) done(f finished) error {
 func (l *loop) event(ctx context.Context, ev romm.SocketEvent) error {
 	switch ev.Kind {
 	case romm.SocketConnected:
-		first := !l.connected
-		l.socketUp, l.connected = true, true
+		l.socketUp = true
 		l.backoff = reconnectFirst
 		l.setOnline(true, ViaSocket)
-		if first && l.cfg.Now().Sub(l.lastClaim) < warmQuiet {
-			return nil
-		}
 		return l.claim(ctx, false)
 	case romm.SocketInstallQueued:
 		return l.claim(ctx, false)
