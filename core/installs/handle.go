@@ -22,18 +22,28 @@ const (
 	reasonDamaged     = "The download was damaged"
 )
 
+type pendingReport struct {
+	update Update
+	status romm.InstallStatus
+	shown  bool
+}
+
 type Handler struct {
 	deps     Deps
 	updates  func(Update)
 	attempts map[string]int
+	pending  map[string]pendingReport
 }
 
 func NewHandler(d Deps, updates func(Update)) *Handler {
-	return &Handler{deps: d, updates: updates, attempts: map[string]int{}}
+	return &Handler{deps: d, updates: updates, attempts: map[string]int{}, pending: map[string]pendingReport{}}
 }
 
 func (h *Handler) Handle(ctx context.Context, r romm.InstallRequest) (Outcome, error) {
-	game, err := h.deps.Lookup(ctx, r.RomID)
+	if p, ok := h.pending[r.ID]; ok {
+		return h.send(ctx, p)
+	}
+	game, err := h.deps.Lookup(ctx, r)
 	u := Update{RequestID: r.ID, GameID: r.RomID, Name: game.Name, Platform: game.Platform}
 	h.emit(u, StateQueued)
 	switch {
@@ -87,29 +97,51 @@ func (h *Handler) failed(ctx context.Context, u Update, err error) (Outcome, err
 		reason = reasonStorage
 	case FailDamaged:
 		reason = reasonDamaged
-	case FailFatal:
+	default:
 		return 0, fmt.Errorf("install request %s: %w", u.RequestID, err)
 	}
 	return h.report(ctx, u, romm.InstallFailed, reason)
 }
 
 func (h *Handler) report(ctx context.Context, u Update, status romm.InstallStatus, reason string) (Outcome, error) {
-	if err := h.deps.Report(ctx, u.RequestID, status, reason); err != nil {
-		switch {
-		case settled(err):
-			delete(h.attempts, u.RequestID)
-			return OutcomeDropped, nil
-		case ctx.Err() != nil:
-			return h.cancelled(u), nil
-		case h.deps.Classify(err) == FailFatal:
-			return 0, fmt.Errorf("reporting install request %s: %w", u.RequestID, err)
+	u.State, u.Reason = State(status), reason
+	return h.send(ctx, pendingReport{update: u, status: status})
+}
+
+func (h *Handler) send(ctx context.Context, p pendingReport) (Outcome, error) {
+	id := p.update.RequestID
+	err := h.deps.Report(ctx, id, p.status, p.update.Reason)
+	switch {
+	case err == nil:
+		h.settle(p)
+		return OutcomeReported, nil
+	case settled(err):
+		h.settle(p)
+		return OutcomeDropped, nil
+	case ctx.Err() != nil:
+		h.show(&p)
+	default:
+		switch h.deps.Classify(err) {
+		case FailOffline, FailBusy, FailTransient, FailGone, FailFull, FailStorage, FailDamaged:
+		default:
+			return 0, fmt.Errorf("reporting install request %s: %w", id, err)
 		}
-		return OutcomeRetryLater, nil
 	}
-	delete(h.attempts, u.RequestID)
-	u.Reason = reason
-	h.emit(u, State(status))
-	return OutcomeReported, nil
+	h.pending[id] = p
+	return OutcomeRetryLater, nil
+}
+
+func (h *Handler) settle(p pendingReport) {
+	delete(h.attempts, p.update.RequestID)
+	delete(h.pending, p.update.RequestID)
+	h.show(&p)
+}
+
+func (h *Handler) show(p *pendingReport) {
+	if !p.shown {
+		h.updates(p.update)
+		p.shown = true
+	}
 }
 
 func settled(err error) bool {

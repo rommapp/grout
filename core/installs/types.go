@@ -60,7 +60,7 @@ type Game struct {
 }
 
 type Deps struct {
-	Lookup         func(ctx context.Context, romID int) (Game, error)
+	Lookup         func(ctx context.Context, r romm.InstallRequest) (Game, error)
 	Download       func(ctx context.Context, gameID, fileID int, progress func(library.Progress)) error
 	Report         func(ctx context.Context, requestID string, status romm.InstallStatus, reason string) error
 	MultiFileGames bool

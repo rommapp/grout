@@ -25,6 +25,7 @@ type fake struct {
 	onDownload  func()
 	reportErr   []error
 	multi       bool
+	lookups     int
 	downloads   [][2]int
 	reports     []report
 	updates     []Update
@@ -63,7 +64,8 @@ func next(q *[]error) error {
 
 func (f *fake) handler() *Handler {
 	return NewHandler(Deps{
-		Lookup: func(context.Context, int) (Game, error) {
+		Lookup: func(context.Context, romm.InstallRequest) (Game, error) {
+			f.lookups++
 			if f.lookupErr != nil {
 				return Game{}, f.lookupErr
 			}
@@ -187,15 +189,15 @@ func TestHandleNestedWithoutMatchLetsGroutPick(t *testing.T) {
 func TestHandleUnknownGameInstalls(t *testing.T) {
 	f := newFake()
 	h := f.handler()
-	ensured := 0
-	h.deps.Lookup = func(_ context.Context, romID int) (Game, error) {
-		ensured = romID
+	var seen romm.InstallRequest
+	h.deps.Lookup = func(_ context.Context, r romm.InstallRequest) (Game, error) {
+		seen = r
 		return f.game, nil
 	}
 	handle(t, h, OutcomeReported)
 	f.checkDone(t, 12)
-	if ensured != 7 {
-		t.Fatalf("looked up %d", ensured)
+	if !reflect.DeepEqual(seen, request()) {
+		t.Fatalf("looked up %+v", seen)
 	}
 }
 
@@ -306,22 +308,139 @@ func TestHandleCancelLeavesNothing(t *testing.T) {
 
 func TestHandleReportGoneDropped(t *testing.T) {
 	for _, code := range []int{http.StatusNotFound, http.StatusConflict} {
-		t.Run(fmt.Sprint(code), func(t *testing.T) {
+		cases := []struct {
+			name   string
+			set    func(*fake)
+			status romm.InstallStatus
+			states []State
+			reason string
+		}{
+			{"done", func(*fake) {}, romm.InstallDone, []State{StateQueued, StateDownloading, StateDone}, ""},
+			{"already", func(f *fake) { f.game.Installed = true }, romm.InstallAlreadyInstalled, []State{StateQueued, StateAlreadyInstalled}, ""},
+			{"failed", func(f *fake) { f.downloadErr = []error{errFull} }, romm.InstallFailed, []State{StateQueued, StateDownloading, StateFailed}, "Card is full"},
+		}
+		for _, c := range cases {
+			t.Run(fmt.Sprint(code, c.name), func(t *testing.T) {
+				f := newFake()
+				c.set(f)
+				f.reportErr = []error{fmt.Errorf("report: %w", &romm.StatusError{Code: code})}
+				h := f.handler()
+				handle(t, h, OutcomeDropped)
+				var updates []Update
+				for _, state := range c.states {
+					reason := ""
+					if state == StateFailed {
+						reason = c.reason
+					}
+					updates = append(updates, f.update(state, reason))
+				}
+				f.check(t, []report{{"r1", c.status, c.reason}}, updates)
+				if len(h.pending) != 0 {
+					t.Fatalf("pending = %v", h.pending)
+				}
+			})
+		}
+	}
+}
+
+func TestHandleResendsReport(t *testing.T) {
+	for _, failure := range []error{errOffline, errTransient} {
+		t.Run(failure.Error(), func(t *testing.T) {
 			f := newFake()
-			f.reportErr = []error{fmt.Errorf("report: %w", &romm.StatusError{Code: code})}
-			handle(t, f.handler(), OutcomeDropped)
-			f.check(t, []report{{"r1", romm.InstallDone, ""}},
-				[]Update{f.update(StateQueued, ""), f.update(StateDownloading, "")})
+			f.reportErr = []error{failure, failure}
+			h := f.handler()
+			handle(t, h, OutcomeRetryLater)
+			handle(t, h, OutcomeRetryLater)
+			done := report{"r1", romm.InstallDone, ""}
+			f.check(t, []report{done, done}, []Update{f.update(StateQueued, ""), f.update(StateDownloading, "")})
+			handle(t, h, OutcomeReported)
+			f.check(t, []report{done, done, done},
+				[]Update{f.update(StateQueued, ""), f.update(StateDownloading, ""), f.update(StateDone, "")})
+			if f.lookups != 1 || len(f.downloads) != 1 {
+				t.Fatalf("lookups = %d, downloads = %v", f.lookups, f.downloads)
+			}
+			if len(h.pending) != 0 || len(h.attempts) != 0 {
+				t.Fatalf("pending = %v, attempts = %v", h.pending, h.attempts)
+			}
 		})
 	}
 }
 
-func TestHandleReportOffline(t *testing.T) {
+func TestHandleResendsFailedReason(t *testing.T) {
 	f := newFake()
+	f.downloadErr = []error{errDamaged}
 	f.reportErr = []error{errOffline}
-	handle(t, f.handler(), OutcomeRetryLater)
-	f.check(t, []report{{"r1", romm.InstallDone, ""}},
-		[]Update{f.update(StateQueued, ""), f.update(StateDownloading, "")})
+	h := f.handler()
+	handle(t, h, OutcomeRetryLater)
+	handle(t, h, OutcomeReported)
+	failed := report{"r1", romm.InstallFailed, "The download was damaged"}
+	f.check(t, []report{failed, failed},
+		[]Update{f.update(StateQueued, ""), f.update(StateDownloading, ""), f.update(StateFailed, failed.Reason)})
+}
+
+func TestHandleCancelAfterDownloadKeepsReport(t *testing.T) {
+	f := newFake()
+	ctx, cancel := context.WithCancel(context.Background())
+	f.onDownload = cancel
+	f.reportErr = []error{context.Canceled}
+	h := f.handler()
+	got, err := h.Handle(ctx, request())
+	if err != nil || got != OutcomeRetryLater {
+		t.Fatalf("Handle = %v, %v", got, err)
+	}
+	done := report{"r1", romm.InstallDone, ""}
+	updates := []Update{f.update(StateQueued, ""), f.update(StateDownloading, ""), f.update(StateDone, "")}
+	f.check(t, []report{done}, updates)
+	handle(t, h, OutcomeReported)
+	f.check(t, []report{done, done}, updates)
+	if f.lookups != 1 || len(f.downloads) != 1 {
+		t.Fatalf("lookups = %d, downloads = %v", f.lookups, f.downloads)
+	}
+}
+
+func TestHandleUnknownFailure(t *testing.T) {
+	unknown := errors.New("unknown")
+	for _, class := range []Failure{0, FailFatal + 1} {
+		for name, set := range map[string]func(*fake){
+			"download": func(f *fake) { f.downloadErr = []error{unknown} },
+			"report":   func(f *fake) { f.reportErr = []error{unknown} },
+		} {
+			t.Run(fmt.Sprint(class, name), func(t *testing.T) {
+				f := newFake()
+				f.classes[unknown] = class
+				set(f)
+				_, err := f.handler().Handle(context.Background(), request())
+				if !errors.Is(err, unknown) {
+					t.Fatalf("err = %v", err)
+				}
+				for _, r := range f.reports {
+					if r.Status == romm.InstallFailed {
+						t.Fatalf("reports = %+v", f.reports)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestHandleCountsAttemptsPerRequest(t *testing.T) {
+	f := newFake()
+	f.downloadErr = []error{errTransient, errTransient, errTransient, errTransient, errTransient}
+	h := f.handler()
+	other := request()
+	other.ID = "r2"
+	for _, r := range []romm.InstallRequest{request(), other, request(), other} {
+		if got, err := h.Handle(context.Background(), r); err != nil || got != OutcomeRetryLater {
+			t.Fatalf("Handle %s = %v, %v", r.ID, got, err)
+		}
+	}
+	handle(t, h, OutcomeReported)
+	if !reflect.DeepEqual(f.reports, []report{{"r1", romm.InstallFailed, "Download kept failing"}}) {
+		t.Fatalf("reports = %+v", f.reports)
+	}
+	if h.attempts["r2"] != 2 {
+		t.Fatalf("attempts = %v", h.attempts)
+	}
 }
 
 func TestHandleFatal(t *testing.T) {
