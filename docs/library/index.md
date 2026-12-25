@@ -138,6 +138,14 @@ multi_file_games = { value = false }
 
 Like other values, it needs `src` when the definition has `maintained = "upstream"` and must not have it otherwise.
 
+An optional `save_ext` key under `[saves]` sets the extension of save files Grout names, without the dot. It must be one of `brm`, `dsv`, `eep`, `fla`, `mcd`, `mcr`, `mpk`, `nv`, `sav`, `sra` or `srm`. It defaults to `srm` with `naming` `retroarch` and to `sav` with `keep-rom-ext`. A folder that already holds saves still decides the name, as before. For saves named like `Game.sav` beside `Game.gb`:
+
+```toml
+[saves]
+naming = { value = "retroarch" }
+save_ext = { value = "sav" }
+```
+
 ### Save states
 
 An optional `[states]` section says where emulator save states live and how their file names map to RomM's state slots, named `auto` and `0` to `9`. A definition without it describes no states.

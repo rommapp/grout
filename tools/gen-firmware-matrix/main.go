@@ -211,6 +211,7 @@ func sections() []section {
 		{"Saves", []row{
 			{"layout", factCell(func(d *firmware.Definition) *firmware.Fact { return &d.Saves.Layout })},
 			{"naming", factCell(func(d *firmware.Definition) *firmware.Fact { return &d.Saves.Naming })},
+			{"save ext", factCell(func(d *firmware.Definition) *firmware.Fact { return &d.Saves.SaveExt })},
 			{"hooks", savesHooksCell},
 		}},
 		{"ROM folders", []row{

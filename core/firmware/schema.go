@@ -301,6 +301,7 @@ type Definition struct {
 	Saves struct {
 		Layout           Fact   `toml:"layout"`
 		Naming           Fact   `toml:"naming"`
+		SaveExt          Fact   `toml:"save_ext"`
 		NamingHook       string `toml:"naming_hook"`
 		ExtraFoldersHook string `toml:"extra_folders_hook"`
 		LabelHook        string `toml:"label_hook"`

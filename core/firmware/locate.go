@@ -3,6 +3,7 @@ package firmware
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -252,10 +253,23 @@ func (f *Firmware) SaveName(romFile, dir string) string {
 		return saveFileName(romFile, ext, keep)
 	}
 	naming, _ := f.Def.Saves.Naming.Pick(f.Version)
-	if naming.String() == "keep-rom-ext" {
-		return saveFileName(romFile, "sav", true)
+	keep, ext := naming.String() == "keep-rom-ext", "srm"
+	if keep {
+		ext = "sav"
 	}
-	return saveFileName(romFile, "srm", false)
+	if picked, ok := f.Def.Saves.SaveExt.Pick(f.Version); ok && picked.String() != "" {
+		ext = picked.String()
+	}
+	return saveFileName(romFile, ext, keep)
+}
+
+func saveExtValues() []string {
+	out := make([]string, 0, len(validSaveExtensions))
+	for ext := range validSaveExtensions {
+		out = append(out, strings.TrimPrefix(ext, "."))
+	}
+	slices.Sort(out)
+	return out
 }
 
 func saveFileName(romFile, ext string, keepRomExt bool) string {

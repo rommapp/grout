@@ -247,6 +247,9 @@ func (v *validator) enums() {
 	if isSet(d.Saves.Naming) {
 		v.fact("saves.naming", d.Saves.Naming, factSpec{enum: namingValues})
 	}
+	if isSet(d.Saves.SaveExt) {
+		v.fact("saves.save_ext", d.Saves.SaveExt, factSpec{enum: saveExtValues()})
+	}
 	if d.Art.Naming != "" && !slices.Contains(artValues, d.Art.Naming) {
 		v.errorf("art.naming: %q is not one of %s", d.Art.Naming, strings.Join(artValues, ", "))
 	}
