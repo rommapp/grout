@@ -266,12 +266,10 @@ func (g *Grout) lookupInstall(ctx context.Context, r romm.InstallRequest) (insta
 		return game, err
 	}
 	game.Name = d.DisplayName()
-	info, err := s.lib.FetchInfo(ctx, r.RomID)
-	if errors.Is(err, library.ErrUnknownGame) {
-		if err = s.lib.EnsureGame(ctx, d.Rom); err == nil {
-			info, err = s.lib.FetchInfo(ctx, r.RomID)
-		}
+	if err := s.lib.EnsureGame(ctx, d.Rom); err != nil {
+		return game, err
 	}
+	info, err := s.lib.FetchInfo(ctx, r.RomID)
 	if err != nil {
 		return game, err
 	}

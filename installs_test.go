@@ -216,6 +216,23 @@ func TestCheckInstallsGameNotInLibrary(t *testing.T) {
 	}
 }
 
+func TestCheckInstallsNewFileOfStaleGame(t *testing.T) {
+	e := newInstallEnv(t, true)
+	e.srv.Mutate(func() {
+		r := &e.srv.Roms[0]
+		r.FSName, r.FSNameNoExt = "game1-v2.gba", "game1-v2"
+		r.Files = []romm.RomFile{{ID: 201, FileName: "game1-v2.gba", FileSizeBytes: int64(len(e.srv.Content[1]))}}
+	})
+	id := e.srv.QueueInstall(testDevice, 1, []int{201})
+	if err := e.g.CheckInstalls(context.Background(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	wantReports(t, e, installReport{id, romm.InstallDone, ""})
+	if got := string(e.read(t, path.Join(e.romDir(t), "game1-v2.gba"))); got != "rom data 1" {
+		t.Fatalf("rom = %q", got)
+	}
+}
+
 func TestCheckAlreadyInstalled(t *testing.T) {
 	e := newInstallEnv(t, true)
 	if _, err := e.g.FetchGame(context.Background(), 1, 0, nil); err != nil {
