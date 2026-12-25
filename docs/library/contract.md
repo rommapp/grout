@@ -56,7 +56,7 @@ Every `download` event carries `bytes_done` and `bytes_total`. `bios` events car
 { "call_id": 11, "type": "install", "request_id": "9b2e...", "game_id": 12, "name": "Pokemon Emerald", "platform": "Game Boy Advance", "state": "failed", "reason": "Card is full" }
 ```
 
-`state` is `queued` when Grout starts handling the request. `downloading` is sent only when a download starts. The final states are `done`, `already_installed`, `failed` and `cancelled`. A request that cannot finish now, because RomM cannot be reached, Grout is busy or a download failed in a way worth retrying, gets no final event and is retried at a later claim or check, repeating `queued`. `cancelled` means RomM cancelled the request. Stopping the watch or check mid-download sends nothing final; the request stays waiting for the next claim. `reason` comes only with `failed`, in English, and is what RomM shows. `name` and `platform` are absent when the game could not be looked up. While a game downloads, `progress` events with the stages `download`, `extract` and `art` carry the same `call_id`.
+`state` is `queued` when Grout starts handling the request. `downloading` is sent when Grout is about to download, before it knows the card is free, so a request that finds a refresh, scan or download of the same game holding the card shows `downloading` and then, with no final event, `queued` again when it is retried. The final states are `done`, `already_installed`, `failed` and `cancelled`. A request that cannot finish now, because RomM cannot be reached, Grout is busy or a download failed in a way worth retrying, gets no final event and is retried at a later claim or check, repeating `queued`. `cancelled` means RomM cancelled the request while Grout was handling it. A request RomM cancels while it waits its turn or waits to be retried gets no final event at all, so a host must not expect a final event for every request it has seen. Stopping the watch or check mid-download sends nothing final; the request stays waiting for the next claim. `reason` comes only with `failed`, in English, and is what RomM shows. `name` and `platform` are absent when the game could not be looked up. While a game downloads, `progress` events with the stages `download`, `extract` and `art` carry the same `call_id`.
 
 ## Error codes
 
@@ -70,7 +70,7 @@ Every `download` event carries `bytes_done` and `bytes_total`. `bios` events car
 | `busy` | A refresh, scan or download is running and the call cannot run alongside it, the same game or platform BIOS is already downloading, an `installs.watch` or `installs.check` is already running, or an `auth.pair_wait` is already running on this handle. |
 | `data_dir_locked` | Another handle or process has this data directory open. |
 | `bad_request` | Unknown method, bad arguments, an unknown or closed handle, or a duplicate in-flight `call_id`. |
-| `cancelled` | The call was cancelled with `grout_cancel` or by `grout_close`. |
+| `cancelled` | The call was cancelled with `grout_cancel` or by `grout_close`, or an `installs.watch` or `installs.check` ended because the RomM host or sign-in changed. |
 | `storage` | The local database or a local file failed. |
 | `internal` | A bug in Grout. The handle stays usable. |
 | `invalid_code` | The pairing code is unknown, already used or expired. |
