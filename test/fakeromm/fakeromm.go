@@ -20,6 +20,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rommapp/grout/core/romm"
 	"github.com/rommapp/grout/core/savesync"
@@ -41,6 +42,17 @@ type DeviceRequest struct {
 	Method   string
 	DeviceID string
 	Body     map[string]any
+}
+
+type InstallReport struct {
+	RequestID string
+	Status    romm.InstallStatus
+	Reason    string
+}
+
+type installEntry struct {
+	deviceID string
+	request  romm.InstallRequest
 }
 
 type Collection struct {
@@ -123,6 +135,11 @@ type Server struct {
 	rejected       map[string]bool
 	deviceRequests []DeviceRequest
 	nextDevice     int
+
+	installs         []installEntry
+	installReports   []InstallReport
+	installsDisabled bool
+	capabilities     map[string]map[string]bool
 }
 
 func New(t *testing.T) *Server {
@@ -165,6 +182,7 @@ func start(t *testing.T, listen func(http.Handler) *httptest.Server) *Server {
 		},
 		exchangeCodes: map[string]romm.ClientToken{},
 		rejected:      map[string]bool{},
+		capabilities:  map[string]map[string]bool{},
 	}
 	f.srv = listen(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
@@ -361,9 +379,19 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forced failure", http.StatusInternalServerError)
 		return
 	}
-	if strings.HasPrefix(r.URL.Path, "/api/devices/") && r.Method == http.MethodPut {
-		f.serveDeviceUpdate(w, r, strings.TrimPrefix(r.URL.Path, "/api/devices/"))
-		return
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/api/devices/"); ok {
+		if id, leaf, ok := strings.Cut(rest, "/installs/"); ok {
+			f.serveInstalls(w, r, id, leaf)
+			return
+		}
+		switch r.Method {
+		case http.MethodPut:
+			f.serveDeviceUpdate(w, r, rest)
+			return
+		case http.MethodGet:
+			f.serveDevice(w, rest)
+			return
+		}
 	}
 	f.mu.Lock()
 	asset, isAsset := f.Assets[r.URL.Path]
@@ -717,8 +745,156 @@ func (f *Server) serveDeviceUpdate(w http.ResponseWriter, r *http.Request, id st
 	}
 	f.mu.Lock()
 	f.deviceRequests = append(f.deviceRequests, DeviceRequest{Method: http.MethodPut, DeviceID: id, Body: body})
+	if caps, ok := body["capabilities"].(map[string]any); ok {
+		stored := map[string]bool{}
+		for name, v := range caps {
+			stored[name], _ = v.(bool)
+		}
+		f.capabilities[id] = stored
+	}
 	f.mu.Unlock()
 	writeJSON(w, map[string]any{"device_id": id})
+}
+
+func (f *Server) QueueInstall(deviceID string, romID int, fileIDs []int) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	at := f.Clock
+	if at.IsZero() {
+		at = time.Now().UTC()
+	}
+	id := fmt.Sprintf("install-%d", len(f.installs)+1)
+	f.installs = append(f.installs, installEntry{deviceID: deviceID, request: romm.InstallRequest{
+		ID:        id,
+		RomID:     romID,
+		FileIDs:   slices.Clone(fileIDs),
+		Status:    romm.InstallPending,
+		CreatedAt: at,
+	}})
+	return id
+}
+
+func (f *Server) CancelInstall(id string) {
+	f.Mutate(func() {
+		if e := f.installByID(id); e != nil && liveInstall(e.request.Status) {
+			e.request.Status = romm.InstallCancelled
+		}
+	})
+}
+
+func (f *Server) Installs(deviceID string) []romm.InstallRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []romm.InstallRequest
+	for _, e := range f.installs {
+		if e.deviceID == deviceID {
+			out = append(out, e.request)
+		}
+	}
+	return out
+}
+
+func (f *Server) Reports() []InstallReport {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]InstallReport(nil), f.installReports...)
+}
+
+func (f *Server) SetInstallsEnabled(enabled bool) {
+	f.Mutate(func() { f.installsDisabled = !enabled })
+}
+
+func (f *Server) SetDeviceCapabilities(id string, caps map[string]bool) {
+	f.Mutate(func() { f.capabilities[id] = maps.Clone(caps) })
+}
+
+func (f *Server) DeviceCapabilities(id string) map[string]bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return maps.Clone(f.capabilities[id])
+}
+
+func (f *Server) serveDevice(w http.ResponseWriter, id string) {
+	writeJSON(w, romm.Device{ID: id, Capabilities: f.DeviceCapabilities(id)})
+}
+
+func liveInstall(s romm.InstallStatus) bool {
+	return s == romm.InstallPending || s == romm.InstallTaken
+}
+
+func (f *Server) installByID(id string) *installEntry {
+	for i := range f.installs {
+		if f.installs[i].request.ID == id {
+			return &f.installs[i]
+		}
+	}
+	return nil
+}
+
+func (f *Server) serveInstalls(w http.ResponseWriter, r *http.Request, deviceID, leaf string) {
+	f.mu.Lock()
+	disabled := f.installsDisabled
+	f.mu.Unlock()
+	switch {
+	case disabled:
+		http.NotFound(w, r)
+	case leaf == "claim" && r.Method == http.MethodPost:
+		f.serveClaim(w, deviceID)
+	case r.Method == http.MethodPut:
+		f.serveReport(w, r, deviceID, leaf)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (f *Server) serveClaim(w http.ResponseWriter, deviceID string) {
+	f.mu.Lock()
+	out := []romm.InstallRequest{}
+	for i := range f.installs {
+		e := &f.installs[i]
+		if e.deviceID != deviceID || !liveInstall(e.request.Status) {
+			continue
+		}
+		e.request.Status = romm.InstallTaken
+		out = append(out, e.request)
+	}
+	f.mu.Unlock()
+	writeJSON(w, out)
+}
+
+func (f *Server) serveReport(w http.ResponseWriter, r *http.Request, deviceID, id string) {
+	var body struct {
+		Status romm.InstallStatus `json:"status"`
+		Reason string             `json:"reason"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "bad body", http.StatusUnprocessableEntity)
+		return
+	}
+	switch body.Status {
+	case romm.InstallDone, romm.InstallAlreadyInstalled, romm.InstallFailed:
+	default:
+		http.Error(w, "bad status", http.StatusUnprocessableEntity)
+		return
+	}
+	if utf8.RuneCountInString(body.Reason) > 500 {
+		http.Error(w, "reason too long", http.StatusUnprocessableEntity)
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	e := f.installByID(id)
+	if e == nil || e.deviceID != deviceID || !liveInstall(e.request.Status) {
+		http.NotFound(w, r)
+		return
+	}
+	if e.request.Status != romm.InstallTaken {
+		http.Error(w, "not claimed", http.StatusConflict)
+		return
+	}
+	e.request.Status = body.Status
+	f.installReports = append(f.installReports, InstallReport{RequestID: id, Status: body.Status, Reason: body.Reason})
+	writeJSON(w, e.request)
 }
 
 func splitContentPath(path, prefix string) (int, string, bool) {

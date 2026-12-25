@@ -923,3 +923,35 @@ func TestFakePushUnknownParentIsNotFound(t *testing.T) {
 		t.Fatalf("res = %+v", res)
 	}
 }
+
+func TestFakeReportRefusesUnclaimedForeignAndFinishedInstalls(t *testing.T) {
+	f := New(t)
+	ctx := context.Background()
+	id := f.QueueInstall("d", 7, []int{70})
+	status := func(err error) int {
+		var se *romm.StatusError
+		if !errors.As(err, &se) {
+			return 0
+		}
+		return se.Code
+	}
+
+	if err := f.Client.ReportInstall(ctx, "d", id, romm.InstallDone, ""); status(err) != http.StatusConflict {
+		t.Fatalf("unclaimed err = %v", err)
+	}
+	if _, err := f.Client.ClaimInstalls(ctx, "d"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Client.ReportInstall(ctx, "other", id, romm.InstallDone, ""); !romm.IsNotFound(err) {
+		t.Fatalf("foreign err = %v", err)
+	}
+	if err := f.Client.ReportInstall(ctx, "d", id, romm.InstallDone, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Client.ReportInstall(ctx, "d", id, romm.InstallDone, ""); !romm.IsNotFound(err) {
+		t.Fatalf("finished err = %v", err)
+	}
+	if got := f.Installs("d"); len(got) != 1 || got[0].Status != romm.InstallDone || len(f.Reports()) != 1 {
+		t.Fatalf("installs = %+v reports = %+v", got, f.Reports())
+	}
+}

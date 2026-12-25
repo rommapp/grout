@@ -21,12 +21,14 @@ type Options struct {
 	AuthHeader         string
 	InsecureSkipVerify bool
 	Timeout            time.Duration
+	OnResponse         func()
 }
 
 type Client struct {
 	baseURL    string
 	authHeader string
 	http       *http.Client
+	onResponse func()
 
 	contentTimeout    time.Duration
 	hasContentTimeout bool
@@ -41,6 +43,7 @@ func New(o Options) *Client {
 		baseURL:    strings.TrimSuffix(o.BaseURL, "/"),
 		authHeader: o.AuthHeader,
 		http:       &http.Client{Transport: transport, Timeout: o.Timeout},
+		onResponse: o.OnResponse,
 	}
 }
 
@@ -73,6 +76,9 @@ func (c *Client) doURL(ctx context.Context, method, target string, body io.Reade
 		defer resp.Body.Close()
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 		return nil, &StatusError{Code: resp.StatusCode, Body: string(msg)}
+	}
+	if c.onResponse != nil {
+		c.onResponse()
 	}
 	return resp, nil
 }
