@@ -151,16 +151,16 @@ func (l *loop) run(ctx context.Context) error {
 	}
 	for {
 		l.startNext(ctx)
-		if at, ok := l.nextClaim(); !ok {
+		now := l.cfg.Now()
+		if at, ok := l.nextClaim(now); !ok {
 			l.timer, l.timerAt = nil, time.Time{}
-		} else if now := l.cfg.Now(); !at.After(now) {
-			scheduled := !l.socketUp && !l.sched.Next().After(now)
-			if err := l.claim(ctx, scheduled); err != nil {
+		} else if !at.After(now) {
+			if err := l.claim(ctx, !l.socketUp && l.sched.Due(now)); err != nil {
 				return err
 			}
 			continue
 		} else if !at.Equal(l.timerAt) {
-			l.timer, l.timerAt = l.cfg.After(at.Sub(l.cfg.Now())), at
+			l.timer, l.timerAt = l.cfg.After(at.Sub(now)), at
 		}
 		if err := l.step(ctx); err != nil {
 			return err
@@ -188,6 +188,15 @@ func (l *loop) step(ctx context.Context) error {
 	case ev := <-l.events:
 		return l.event(ctx, ev)
 	case <-l.sockDone:
+		select {
+		case ev := <-l.events:
+			if ev.Kind == romm.SocketConnected {
+				l.backoff = reconnectFirst
+			} else if err := l.event(ctx, ev); err != nil {
+				return err
+			}
+		default:
+		}
 		l.dropped(ctx)
 	case <-l.reconnect:
 		l.reconnect = nil
@@ -198,11 +207,11 @@ func (l *loop) step(ctx context.Context) error {
 	return nil
 }
 
-func (l *loop) nextClaim() (time.Time, bool) {
+func (l *loop) nextClaim(now time.Time) (time.Time, bool) {
 	var at time.Time
 	ok := false
 	if !l.socketUp {
-		at, ok = l.sched.Next(), true
+		at, ok = l.sched.nextAt(now), true
 	}
 	if l.running != nil {
 		if r := l.lastClaim.Add(downloadReclaim); !ok || r.Before(at) {
@@ -298,7 +307,7 @@ func (l *loop) done(f finished) error {
 	}
 	freed := l.freed
 	l.freed = false
-	if f.outcome == OutcomeRetryLater {
+	if f.outcome == OutcomeRetryLater && !l.settled[d.req.ID] {
 		l.queue = append(l.queue, queued{req: d.req, parked: !freed})
 		sortQueue(l.queue)
 		return nil
@@ -317,11 +326,11 @@ func (l *loop) event(ctx context.Context, ev romm.SocketEvent) error {
 	case romm.SocketInstallQueued:
 		return l.claim(ctx, false)
 	case romm.SocketInstallCancelled:
+		l.settled[ev.Request.ID] = true
 		if l.running != nil && l.running.req.ID == ev.Request.ID {
 			l.running.cancel()
 			return nil
 		}
-		l.settled[ev.Request.ID] = true
 		l.queue = slices.DeleteFunc(l.queue, func(q queued) bool { return q.req.ID == ev.Request.ID })
 	}
 	return nil

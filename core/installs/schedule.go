@@ -39,7 +39,14 @@ func (s *Schedule) ClaimedOffSchedule() {
 }
 
 func (s *Schedule) Next() time.Time {
-	now := s.now()
+	return s.nextAt(s.now())
+}
+
+func (s *Schedule) Due(now time.Time) bool {
+	return !s.nextAt(now).After(now)
+}
+
+func (s *Schedule) nextAt(now time.Time) time.Time {
 	if !s.claimed {
 		return now
 	}

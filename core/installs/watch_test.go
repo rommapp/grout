@@ -25,6 +25,7 @@ type fakeClock struct {
 	t       time.Time
 	waiters []waiter
 	afters  chan time.Duration
+	tick    time.Duration
 }
 
 func newFakeClock() *fakeClock {
@@ -34,6 +35,7 @@ func newFakeClock() *fakeClock {
 func (c *fakeClock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.t = c.t.Add(c.tick)
 	return c.t
 }
 
@@ -758,4 +760,99 @@ func TestCheckFatal(t *testing.T) {
 		t.Fatalf("Check = %v", err)
 	}
 	r.noReport()
+}
+
+func TestWatchScheduleWithTickingClock(t *testing.T) {
+	r := newRig(t, ModeAdaptive)
+	r.clock.tick = time.Nanosecond
+	r.start()
+	r.waitClaim()
+	for _, want := range []time.Duration{120, 240, 480, 480} {
+		var got time.Duration
+		select {
+		case got = <-r.clock.afters:
+		case <-time.After(wait):
+			t.Fatalf("no wait, want %v", want*time.Second)
+		}
+		if got.Round(time.Second) != want*time.Second {
+			t.Fatalf("wait %v, want %v", got, want*time.Second)
+		}
+		r.clock.Advance(got)
+		r.waitClaim()
+	}
+}
+
+func TestWatchConnectThenDropStaysDown(t *testing.T) {
+	r := newRig(t, ModeLive)
+	proceed := make(chan struct{})
+	returning := make(chan struct{})
+	gate := make(chan struct{})
+	var mu sync.Mutex
+	calls, claims := 0, 0
+	r.cfg.Socket = func(ctx context.Context, events func(romm.SocketEvent)) error {
+		mu.Lock()
+		calls++
+		first := calls == 1
+		mu.Unlock()
+		if !first {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		<-proceed
+		events(romm.SocketEvent{Kind: romm.SocketConnected})
+		close(returning)
+		return errors.New("dropped")
+	}
+	r.cfg.Claim = func(ctx context.Context) ([]romm.InstallRequest, error) {
+		reqs, err := r.claim(ctx)
+		mu.Lock()
+		claims++
+		hold := claims == 2
+		mu.Unlock()
+		if hold {
+			<-gate
+		}
+		return reqs, err
+	}
+	w, _ := r.start()
+	start := r.waitClaim().at
+	r.clock.waitAfter(t, 120*time.Second)
+	r.clock.Advance(31 * time.Second)
+	w.Warm()
+	r.waitClaim()
+	close(proceed)
+	<-returning
+	close(gate)
+	r.clock.waitAfter(t, 5*time.Second)
+	r.clock.Advance(5 * time.Second)
+	r.clock.Advance(115 * time.Second)
+	timeout := time.After(wait)
+	for {
+		select {
+		case c := <-r.claims:
+			if c.at.Sub(start) == 151*time.Second {
+				return
+			}
+		case <-timeout:
+			t.Fatal("no scheduled claim with the socket down")
+		}
+	}
+}
+
+func TestWatchCancelAfterRetryLaterSettles(t *testing.T) {
+	cancelled := false
+	l := &loop{
+		settled: map[string]bool{},
+		running: &download{req: req("a", 1, 1), cancel: func() { cancelled = true }},
+		freed:   true,
+	}
+	if err := l.event(context.Background(), romm.SocketEvent{Kind: romm.SocketInstallCancelled, Request: romm.InstallRequest{ID: "a"}}); err != nil {
+		t.Fatalf("event: %v", err)
+	}
+	if err := l.done(finished{outcome: OutcomeRetryLater}); err != nil {
+		t.Fatalf("done: %v", err)
+	}
+	if !cancelled || len(l.queue) != 0 || !l.settled["a"] {
+		t.Fatalf("cancelled %v, queue %+v, settled %v", cancelled, l.queue, l.settled)
+	}
 }
