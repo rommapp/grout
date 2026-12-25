@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -77,6 +78,19 @@ func (l *updateLog) has(s installs.State) bool {
 		}
 	}
 	return false
+}
+
+func (l *updateLog) last(t *testing.T, s installs.State) installs.Update {
+	t.Helper()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i := len(l.updates) - 1; i >= 0; i-- {
+		if l.updates[i].State == s {
+			return l.updates[i]
+		}
+	}
+	t.Fatalf("no %s update in %+v", s, l.updates)
+	return installs.Update{}
 }
 
 func (l *updateLog) wait(t *testing.T, s installs.State) {
@@ -213,8 +227,9 @@ func TestCheckInstallsGameNotInLibrary(t *testing.T) {
 	if got := string(e.read(t, path.Join(e.romDir(t), "game1.gba"))); got != "rom data 1" {
 		t.Fatalf("rom = %q", got)
 	}
-	if !log.has(installs.StateDone) {
-		t.Fatalf("updates = %+v", log.updates)
+	rom := path.Join(e.romDir(t), "game1.gba")
+	if u := log.last(t, installs.StateDone); u.LaunchPath != rom || !slices.Contains(u.Placed, rom) {
+		t.Fatalf("done update = %+v, want launch and placed %s", u, rom)
 	}
 }
 
@@ -237,14 +252,34 @@ func TestCheckInstallsNewFileOfStaleGame(t *testing.T) {
 
 func TestCheckAlreadyInstalled(t *testing.T) {
 	e := newInstallEnv(t, true)
-	if _, err := e.g.FetchGame(context.Background(), 1, 0, nil); err != nil {
+	res, err := e.g.FetchGame(context.Background(), 1, 0, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
 	id := e.srv.QueueInstall(testDevice, 1, []int{101})
-	if err := e.g.CheckInstalls(context.Background(), nil, nil); err != nil {
+	log := newUpdateLog()
+	if err := e.g.CheckInstalls(context.Background(), log.add, nil); err != nil {
 		t.Fatal(err)
 	}
 	wantReports(t, e, installReport{id, romm.InstallAlreadyInstalled, ""})
+	if u := log.last(t, installs.StateAlreadyInstalled); u.LaunchPath != res.LaunchPath || u.Placed != nil {
+		t.Fatalf("already installed update = %+v, want launch %s", u, res.LaunchPath)
+	}
+}
+
+func TestCheckAlreadyInstalledByName(t *testing.T) {
+	e := newInstallEnv(t, false)
+	rom := path.Join(e.romDir(t), "game1.gba")
+	e.write(t, rom, []byte("placed by hand"))
+	id := e.srv.QueueInstall(testDevice, 1, []int{101})
+	log := newUpdateLog()
+	if err := e.g.CheckInstalls(context.Background(), log.add, nil); err != nil {
+		t.Fatal(err)
+	}
+	wantReports(t, e, installReport{id, romm.InstallAlreadyInstalled, ""})
+	if u := log.last(t, installs.StateAlreadyInstalled); u.LaunchPath != rom {
+		t.Fatalf("already installed update = %+v, want launch %s", u, rom)
+	}
 }
 
 func TestCheckUnsupportedPlatform(t *testing.T) {

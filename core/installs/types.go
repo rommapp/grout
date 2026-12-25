@@ -19,12 +19,14 @@ const (
 )
 
 type Update struct {
-	RequestID string
-	GameID    int
-	Name      string
-	Platform  string
-	State     State
-	Reason    string
+	RequestID  string
+	GameID     int
+	Name       string
+	Platform   string
+	State      State
+	Reason     string
+	LaunchPath string
+	Placed     []string
 }
 
 type Outcome int
@@ -57,11 +59,17 @@ type Game struct {
 	Supported    bool
 	Installed    bool
 	FileNames    map[int]string
+	LaunchPath   string
+}
+
+type Placement struct {
+	LaunchPath string
+	Placed     []string
 }
 
 type Deps struct {
 	Lookup         func(ctx context.Context, r romm.InstallRequest) (Game, error)
-	Download       func(ctx context.Context, gameID, fileID int, progress func(library.Progress)) error
+	Download       func(ctx context.Context, gameID, fileID int, progress func(library.Progress)) (Placement, error)
 	Report         func(ctx context.Context, requestID string, status romm.InstallStatus, reason string) error
 	MultiFileGames bool
 	Classify       func(err error) Failure

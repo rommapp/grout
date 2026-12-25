@@ -165,7 +165,12 @@ func onlineEvent(online bool, via installs.Via) Event {
 }
 
 func installEvent(u installs.Update) Event {
-	return Event{Type: EventInstall, RequestID: u.RequestID, GameID: u.GameID, Name: u.Name, Platform: u.Platform, State: u.State, Reason: u.Reason}
+	e := Event{Type: EventInstall, RequestID: u.RequestID, GameID: u.GameID, Name: u.Name, Platform: u.Platform, State: u.State, Reason: u.Reason}
+	if u.State == installs.StateDone || u.State == installs.StateAlreadyInstalled {
+		placed := nonNil(u.Placed)
+		e.LaunchPath, e.Placed = u.LaunchPath, &placed
+	}
+	return e
 }
 
 func installUpdates(emit func(Event)) func(installs.Update) {

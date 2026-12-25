@@ -138,33 +138,37 @@ func TestOnCardByName(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name string
-		want bool
+		want string
 	}{
-		{"Game.gba", true},
-		{"game.GBA", true},
-		{"Game.zip", true},
-		{"Game.7z", true},
-		{"Disc v1.1.zip", true},
-		{"upper case.gba", true},
-		{"Other.gba", false},
-		{"Other.zip", false},
-		{"Loose.gba", false},
-		{"Loose.zip", false},
-		{"Loose.sav", true},
-		{"Battery.zip", false},
-		{"Auto.7z", false},
-		{"Slot.zip", false},
-		{"Art.zip", false},
-		{"Folder.gba", false},
-		{".Hidden.zip", false},
-		{"Disc v1.zip", false},
+		{"Game.gba", "Game.gba"},
+		{"game.GBA", "Game.gba"},
+		{"Game.zip", "Game.gba"},
+		{"Game.7z", "Game.gba"},
+		{"Disc v1.1.zip", "Disc v1.1.gba"},
+		{"upper case.gba", "Upper Case.GBA"},
+		{"Other.gba", ""},
+		{"Other.zip", ""},
+		{"Loose.gba", ""},
+		{"Loose.zip", ""},
+		{"Loose.sav", "Loose.sav"},
+		{"Battery.zip", ""},
+		{"Auto.7z", ""},
+		{"Slot.zip", ""},
+		{"Art.zip", ""},
+		{"Folder.gba", ""},
+		{".Hidden.zip", ""},
+		{"Disc v1.zip", ""},
 	} {
 		got, err := l.OnCardByName(ctx, 1, tc.name)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
-		if got != tc.want {
-			t.Errorf("%s = %v, want %v", tc.name, got, tc.want)
+		want := tc.want
+		if want != "" {
+			want = "/" + gba + want
+		}
+		if got != want {
+			t.Errorf("%s = %q, want %q", tc.name, got, want)
 		}
 	}
 	if _, err := l.OnCardByName(ctx, 99, "Game.gba"); !errors.Is(err, ErrUnknownGame) {

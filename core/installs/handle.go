@@ -56,12 +56,15 @@ func (h *Handler) Handle(ctx context.Context, r romm.InstallRequest) (Outcome, e
 	case game.Kind == library.KindMulti && !h.deps.MultiFileGames:
 		return h.report(ctx, u, romm.InstallFailed, reasonMulti)
 	case game.Installed:
+		u.LaunchPath = game.LaunchPath
 		return h.report(ctx, u, romm.InstallAlreadyInstalled, "")
 	}
 	h.emit(u, StateDownloading)
-	if err := h.deps.Download(ctx, game.ID, chooseFile(game, r.FileIDs), func(library.Progress) {}); err != nil {
+	p, err := h.deps.Download(ctx, game.ID, chooseFile(game, r.FileIDs), func(library.Progress) {})
+	if err != nil {
 		return h.failed(ctx, u, err)
 	}
+	u.LaunchPath, u.Placed = p.LaunchPath, p.Placed
 	return h.report(ctx, u, romm.InstallDone, "")
 }
 

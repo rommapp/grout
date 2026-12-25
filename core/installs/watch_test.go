@@ -146,7 +146,7 @@ func (r *rig) deps() Deps {
 		Lookup: func(_ context.Context, req romm.InstallRequest) (Game, error) {
 			return Game{ID: req.RomID, Name: req.ID, Platform: "Game Boy", Kind: library.KindSingle, Supported: true}, nil
 		},
-		Download: func(ctx context.Context, gameID, _ int, _ func(library.Progress)) error {
+		Download: func(ctx context.Context, gameID, _ int, _ func(library.Progress)) (Placement, error) {
 			r.downloads <- gameID
 			r.mu.Lock()
 			block := r.block[gameID]
@@ -156,13 +156,13 @@ func (r *rig) deps() Deps {
 			}
 			r.mu.Unlock()
 			if block == nil {
-				return err
+				return Placement{}, err
 			}
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return Placement{}, ctx.Err()
 			case err := <-block:
-				return err
+				return Placement{}, err
 			}
 		},
 		Report: func(_ context.Context, id string, status romm.InstallStatus, reason string) error {

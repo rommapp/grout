@@ -38,6 +38,9 @@ func TestInstallsCheckMethod(t *testing.T) {
 			if e.RequestID != id || e.GameID != 1 || e.Name == "" || e.Platform != "Game Boy Advance" || e.Reason != "" || e.Done != nil || e.Total != nil {
 				t.Fatalf("install event = %+v", e)
 			}
+			if done := e.State == installs.StateDone; done != (e.LaunchPath != "") || done != (e.Placed != nil && slices.Contains(*e.Placed, e.LaunchPath)) {
+				t.Fatalf("install event paths = %+v", e)
+			}
 			states = append(states, e.State)
 		case EventProgress:
 			progressed = true
@@ -77,8 +80,10 @@ func TestInstallsWatchEmitsOnline(t *testing.T) {
 
 func TestInstallEventShapes(t *testing.T) {
 	for want, e := range map[string]Event{
-		`{"type":"installs_online","online":false,"via":"socket"}`:                                                  onlineEvent(false, installs.ViaSocket),
-		`{"type":"install","request_id":"r","game_id":1,"name":"n","platform":"p","state":"failed","reason":"why"}`: installEvent(installs.Update{RequestID: "r", GameID: 1, Name: "n", Platform: "p", State: installs.StateFailed, Reason: "why"}),
+		`{"type":"installs_online","online":false,"via":"socket"}`:                                                         onlineEvent(false, installs.ViaSocket),
+		`{"type":"install","request_id":"r","game_id":1,"name":"n","platform":"p","state":"failed","reason":"why"}`:        installEvent(installs.Update{RequestID: "r", GameID: 1, Name: "n", Platform: "p", State: installs.StateFailed, Reason: "why", LaunchPath: "/x", Placed: []string{"/x"}}),
+		`{"type":"install","request_id":"r","game_id":1,"state":"done","launch_path":"/r/G.gba","placed":["/r/G.gba"]}`:    installEvent(installs.Update{RequestID: "r", GameID: 1, State: installs.StateDone, LaunchPath: "/r/G.gba", Placed: []string{"/r/G.gba"}}),
+		`{"type":"install","request_id":"r","game_id":1,"state":"already_installed","launch_path":"/r/G.gba","placed":[]}`: installEvent(installs.Update{RequestID: "r", GameID: 1, State: installs.StateAlreadyInstalled, LaunchPath: "/r/G.gba"}),
 	} {
 		b, err := json.Marshal(e)
 		if err != nil {

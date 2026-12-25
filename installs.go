@@ -325,26 +325,27 @@ func (g *Grout) lookupInstall(ctx context.Context, r romm.InstallRequest) (insta
 	if !game.Supported {
 		return game, nil
 	}
-	game.Installed, err = installed(ctx, lib, info, r.FileIDs)
+	game.LaunchPath, err = installed(ctx, lib, info, r.FileIDs)
+	game.Installed = game.LaunchPath != ""
 	return game, err
 }
 
-func installed(ctx context.Context, lib *library.Library, info library.FetchInfo, fileIDs []int) (bool, error) {
+func installed(ctx context.Context, lib *library.Library, info library.FetchInfo, fileIDs []int) (string, error) {
 	d, ok, err := lib.Downloaded(ctx, info.GameID)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if ok && d.LaunchPath != "" {
 		if _, err := lib.Firmware.Host.Stat(d.LaunchPath); err == nil {
-			return true, nil
+			return d.LaunchPath, nil
 		}
 	}
 	if info.Kind == library.KindMulti {
-		return false, nil
+		return "", nil
 	}
 	name := chosenFileName(info.Files, fileIDs)
 	if name == "" {
-		return false, nil
+		return "", nil
 	}
 	return lib.OnCardByName(ctx, info.GameID, name)
 }
@@ -363,15 +364,18 @@ func chosenFileName(files []library.GameFile, ids []int) string {
 	return files[0].FileName
 }
 
-func (g *Grout) downloadInstall(ctx context.Context, gameID, fileID int, _ func(library.Progress)) error {
+func (g *Grout) downloadInstall(ctx context.Context, gameID, fileID int, _ func(library.Progress)) (installs.Placement, error) {
 	s := g.inst.session.Load()
 	release, err := g.holdFetch(gameKey(gameID), false)
 	if err != nil {
-		return err
+		return installs.Placement{}, err
 	}
 	defer release()
-	_, err = g.fetchGame(ctx, gameID, fileID, s.progressFunc())
-	return err
+	res, err := g.fetchGame(ctx, gameID, fileID, s.progressFunc())
+	if err != nil {
+		return installs.Placement{}, err
+	}
+	return installs.Placement{LaunchPath: res.LaunchPath, Placed: res.Placed}, nil
 }
 
 func (g *Grout) reportInstall(ctx context.Context, requestID string, status romm.InstallStatus, reason string) error {

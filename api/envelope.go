@@ -32,6 +32,8 @@ type Event struct {
 	Platform   string         `json:"platform,omitempty"`
 	State      installs.State `json:"state,omitempty"`
 	Reason     string         `json:"reason,omitempty"`
+	LaunchPath string         `json:"launch_path,omitempty"`
+	Placed     *[]string      `json:"placed,omitempty"`
 }
 
 type Code = grout.Code

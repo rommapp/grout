@@ -20,6 +20,7 @@ type report struct {
 
 type fake struct {
 	game        Game
+	placement   Placement
 	lookupErr   error
 	downloadErr []error
 	onDownload  func()
@@ -45,7 +46,8 @@ var (
 
 func newFake() *fake {
 	return &fake{
-		game: Game{ID: 7, Name: "Tetris", Platform: "Nintendo DS", PlatformSlug: "nds", Kind: library.KindSingle, Supported: true, FileNames: map[int]string{11: "a.nds", 12: "b.nds"}},
+		game:      Game{ID: 7, Name: "Tetris", Platform: "Nintendo DS", PlatformSlug: "nds", Kind: library.KindSingle, Supported: true, FileNames: map[int]string{11: "a.nds", 12: "b.nds"}, LaunchPath: "/roms/nds/Tetris.nds"},
+		placement: Placement{LaunchPath: "/roms/nds/b.nds", Placed: []string{"/roms/nds/b.nds", "/roms/nds/b.sav"}},
 		classes: map[error]Failure{
 			errOffline: FailOffline, errBusy: FailBusy, errTransient: FailTransient, errGone: FailGone,
 			errFull: FailFull, errStorage: FailStorage, errDamaged: FailDamaged, errFatal: FailFatal,
@@ -71,13 +73,16 @@ func (f *fake) handler() *Handler {
 			}
 			return f.game, nil
 		},
-		Download: func(_ context.Context, gameID, fileID int, progress func(library.Progress)) error {
+		Download: func(_ context.Context, gameID, fileID int, progress func(library.Progress)) (Placement, error) {
 			progress(library.Progress{})
 			f.downloads = append(f.downloads, [2]int{gameID, fileID})
 			if f.onDownload != nil {
 				f.onDownload()
 			}
-			return next(&f.downloadErr)
+			if err := next(&f.downloadErr); err != nil {
+				return Placement{}, err
+			}
+			return f.placement, nil
 		},
 		Report: func(_ context.Context, id string, status romm.InstallStatus, reason string) error {
 			f.reports = append(f.reports, report{id, status, reason})
@@ -93,7 +98,14 @@ func request() romm.InstallRequest {
 }
 
 func (f *fake) update(state State, reason string) Update {
-	return Update{RequestID: "r1", GameID: 7, Name: f.game.Name, Platform: f.game.Platform, State: state, Reason: reason}
+	u := Update{RequestID: "r1", GameID: 7, Name: f.game.Name, Platform: f.game.Platform, State: state, Reason: reason}
+	switch state {
+	case StateDone:
+		u.LaunchPath, u.Placed = f.placement.LaunchPath, f.placement.Placed
+	case StateAlreadyInstalled:
+		u.LaunchPath = f.game.LaunchPath
+	}
+	return u
 }
 
 func handle(t *testing.T, h *Handler, want Outcome) {

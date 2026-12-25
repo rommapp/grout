@@ -52,13 +52,13 @@ func (l *Library) missingPlatform(ctx context.Context, id int) ([]romm.Platform,
 	return nil, fmt.Errorf("platform %d is not on the server", id)
 }
 
-func (l *Library) OnCardByName(ctx context.Context, gameID int, fileName string) (bool, error) {
+func (l *Library) OnCardByName(ctx context.Context, gameID int, fileName string) (string, error) {
 	info, err := l.FetchInfo(ctx, gameID)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if l.Firmware == nil || l.Firmware.Host == nil {
-		return false, nil
+		return "", nil
 	}
 	ext := path.Ext(fileName)
 	stem := strings.TrimSuffix(fileName, ext)
@@ -72,13 +72,13 @@ func (l *Library) OnCardByName(ctx context.Context, gameID int, fileName string)
 			continue
 		}
 		if err != nil {
-			return false, fmt.Errorf("reading %s: %w", dir, err)
+			return "", fmt.Errorf("reading %s: %w", dir, err)
 		}
 		for _, e := range entries {
 			if e.Type().IsRegular() && !strings.HasPrefix(e.Name(), ".") && (strings.EqualFold(e.Name(), fileName) || unzipped(e.Name())) {
-				return true, nil
+				return path.Join(dir, e.Name()), nil
 			}
 		}
 	}
-	return false, nil
+	return "", nil
 }
