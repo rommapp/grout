@@ -395,7 +395,7 @@ func TestUnknownHandleIsBadRequest(t *testing.T) {
 }
 
 func TestEventJSONCarriesCallID(t *testing.T) {
-	got := string(eventJSON(7, api.Event{Type: api.EventProgress, Stage: "games", Done: 1, Total: 2}))
+	got := string(eventJSON(7, api.Event{Type: api.EventProgress, Stage: "games", Done: new(1), Total: new(2)}))
 	want := `{"call_id":7,"type":"progress","stage":"games","done":1,"total":2}`
 	if got != want {
 		t.Fatalf("event = %s, want %s", got, want)
@@ -413,7 +413,7 @@ func (s *scripted) Call(ctx context.Context, method string, args []byte, emit fu
 			raw, _ := json.Marshal(api.Envelope{Error: &api.ErrorBody{Code: api.CodeCancelled, Message: "cancelled"}})
 			return raw
 		}
-		emit(api.Event{Type: api.EventProgress, Done: i, Total: s.events})
+		emit(api.Event{Type: api.EventProgress, Done: new(i), Total: new(s.events)})
 	}
 	return []byte(`{"ok":true}`)
 }

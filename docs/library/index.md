@@ -281,5 +281,6 @@ Every failure is an envelope with one of these codes:
 | `internal` | A bug in Grout. The handle stays usable. |
 | `invalid_code` | The pairing code is unknown, already used or expired. |
 | `rate_limited` | RomM is limiting requests from this device; wait a minute. |
+| `installs_disabled` | Remote installs are off on the RomM server, or RomM no longer knows this device. |
 
 The [contract reference](contract.md) lists which codes each method returns. A host should handle `busy` (try later), `rate_limited` (wait a minute), `invalid_code` (ask for a new code), `cancelled`, `unauthorized` (ask the user to log in again), `server_too_old`, `not_configured` (set a host first) and `data_dir_locked`. Everything else can be shown to the user as-is, using `message`.

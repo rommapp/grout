@@ -66,6 +66,9 @@ var tableMethods = []string{
 	"sync.history_run",
 	"sync.conflicts",
 	"sync.timeline",
+	"installs.watch",
+	"installs.check",
+	"installs.activity",
 }
 
 var pairWaitKeys = []string{"outcome", "username", "device_id", "token_expires_at"}
@@ -438,6 +441,20 @@ func TestEveryMethodRoundTrip(t *testing.T) {
 		args  string
 		check func(t *testing.T, raw json.RawMessage)
 	}{`{"game_id":1,"rom_path":"/x.gba"}`, nil}
+	cases["installs.watch"] = struct {
+		args  string
+		check func(t *testing.T, raw json.RawMessage)
+	}{`{"mode":"push"}`, nil}
+	cases["installs.check"] = struct {
+		args  string
+		check func(t *testing.T, raw json.RawMessage)
+	}{`{"mode":"live"}`, nil}
+	cases["installs.activity"] = struct {
+		args  string
+		check func(t *testing.T, raw json.RawMessage)
+	}{`{"kind":"input"}`, func(t *testing.T, raw json.RawMessage) {
+		wantKeys(t, "activity", raw)
+	}}
 	cases["auth.logout"] = struct {
 		args  string
 		check func(t *testing.T, raw json.RawMessage)
@@ -580,7 +597,7 @@ func TestRefreshEmitsProgressEvents(t *testing.T) {
 		t.Fatalf("stages = %v", stages)
 	}
 
-	b, err := json.Marshal(Event{Type: EventProgress, Stage: library.StageGames, Done: 1, Total: 3})
+	b, err := json.Marshal(Event{Type: EventProgress, Stage: library.StageGames, Done: new(1), Total: new(3)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -900,7 +917,7 @@ func TestFetchGameEvents(t *testing.T) {
 }
 
 func TestEventBytesOmittedForCounts(t *testing.T) {
-	b, _ := json.Marshal(Event{Type: EventProgress, Stage: library.StageGames, Done: 3, Total: 9})
+	b, _ := json.Marshal(Event{Type: EventProgress, Stage: library.StageGames, Done: new(3), Total: new(9)})
 	if string(b) != `{"type":"progress","stage":"games","done":3,"total":9}` {
 		t.Fatalf("event = %s", b)
 	}

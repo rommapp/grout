@@ -1,6 +1,6 @@
 # Contract reference
 
-Every method takes a JSON object of arguments and returns a JSON envelope. Hosts call methods through `grout_call` in `libgrout.so`. The `grout` CLI calls the same methods. This page is the protocol `1` contract.
+Every method takes a JSON object of arguments and returns a JSON envelope. Hosts call methods through `grout_call` in `libgrout.so`. The `grout` CLI calls the same methods. This page is the protocol `2` contract. Protocol `2` added remote send: the `installs.watch`, `installs.check` and `installs.activity` methods, and the `installs_online` and `install` event types, so an event is no longer always `progress`. A host that does not call the new methods sees no difference.
 
 ## Envelope
 
@@ -22,13 +22,15 @@ Arguments are a JSON object. An empty string, `null`, or no arguments at all mea
 
 ## Events
 
-Long calls report progress through the event callback while they run. Each event carries the `call_id` the host passed to `grout_call`:
+Long calls report through the event callback while they run. Each event carries the `call_id` the host passed to `grout_call`:
 
 ```json
 { "call_id": 7, "type": "progress", "stage": "games", "done": 120, "total": 450 }
 ```
 
-`type` is always `progress` in protocol `1`. For `library.refresh` and `library.scan`, `stage` is one of `platforms`, `games`, `purge`, `collections` and `scan`, in that order. A refresh without a scan stops after `collections`.
+`type` is `progress`, `installs_online` or `install`. The last two come only from `installs.watch` and `installs.check`.
+
+For `library.refresh` and `library.scan`, `stage` is one of `platforms`, `games`, `purge`, `collections` and `scan`, in that order. A refresh without a scan stops after `collections`.
 
 The fetch methods use the stages `download`, `extract`, `art` and `bios`. Events that report a transfer also carry byte counts:
 
@@ -40,6 +42,22 @@ Every `download` event carries `bytes_done` and `bytes_total`. `bios` events car
 
 `sync.run` uses the stage `sync`. `done` counts the games synced so far and `total` the games in scope, without byte counts.
 
+`installs_online` comes from `installs.watch`, when the first claim finishes and then whenever `online` or `via` changes:
+
+```json
+{ "call_id": 11, "type": "installs_online", "online": true, "via": "socket" }
+```
+
+`online` is false when RomM cannot be reached. `via` is `socket` while the live socket is connected, and `poll` in adaptive mode or in live mode with the socket down.
+
+`install` follows one request sent from RomM:
+
+```json
+{ "call_id": 11, "type": "install", "request_id": "9b2e...", "game_id": 12, "name": "Pokemon Emerald", "platform": "Game Boy Advance", "state": "failed", "reason": "Card is full" }
+```
+
+`state` is `queued` when Grout starts handling the request, then `downloading`, and ends as `done`, `already_installed`, `failed` or `cancelled`. A request that is tried again repeats `queued` and `downloading`. `reason` comes only with `failed`, in English, and is what RomM shows. `name` and `platform` are absent when the game could not be looked up. While a game downloads, `progress` events with the stages `download`, `extract` and `art` carry the same `call_id`.
+
 ## Error codes
 
 | Code | Meaning |
@@ -49,7 +67,7 @@ Every `download` event carries `bytes_done` and `bytes_total`. `bios` events car
 | `server_unreachable` | RomM could not be reached, or it answered with something that is not RomM. |
 | `unauthorized` | RomM rejected the credentials (HTTP 401). |
 | `server_too_old` | The RomM server does not support save channel snapshots. |
-| `busy` | A refresh, scan or download is running and the call cannot run alongside it, the same game or platform BIOS is already downloading, or an `auth.pair_wait` is already running on this handle. |
+| `busy` | A refresh, scan or download is running and the call cannot run alongside it, the same game or platform BIOS is already downloading, an `installs.watch` or `installs.check` is already running, or an `auth.pair_wait` is already running on this handle. |
 | `data_dir_locked` | Another handle or process has this data directory open. |
 | `bad_request` | Unknown method, bad arguments, an unknown or closed handle, or a duplicate in-flight `call_id`. |
 | `cancelled` | The call was cancelled with `grout_cancel` or by `grout_close`. |
@@ -60,8 +78,9 @@ Every `download` event carries `bytes_done` and `bytes_total`. `bios` events car
 | `bad_archive` | A downloaded archive is corrupt or unsafe (an entry pointing outside its folder, duplicate names, or more than 64 GiB or 100000 entries). Nothing was placed. |
 | `missing_on_server` | RomM has the game in its database but not on its disk. Nothing was placed. `fetch.bios` skips a BIOS file in that state and reports it `unchecked`. |
 | `forbidden` | RomM accepted the credentials, but they lack a permission this call needs. |
+| `installs_disabled` | Remote installs are off on the RomM server, or RomM no longer knows this device. |
 
-Any call that can return `unauthorized` can return `forbidden`.
+Any call that can return `unauthorized` can return `forbidden`. Remote send needs a token from `auth.pair_start` and `auth.pair_wait`. A token from `auth.exchange_code` is not bound to the device, so RomM answers 403, which is `forbidden`.
 
 ## Value sets
 
@@ -83,6 +102,10 @@ Any call that can return `unauthorized` can return `forbidden`.
 | Sync `choice` | `keep_local`, `keep_server` |
 | Sync `source` | `ui`, `cli`, `launch` |
 | Sync run `scope` | `all`, `game` |
+| Installs `mode` | `live`, `adaptive` |
+| Activity `kind` | `input` |
+| Event `via` | `socket`, `poll` |
+| Install `state` | `queued`, `downloading`, `done`, `already_installed`, `failed`, `cancelled` |
 | `save_backup_limit` | `5`, `10`, `15`, `-1` (keep every backup) |
 | Sync `action` | `nothing`, `push`, `adopt`, `download`, `conflict`, `skip` |
 | Sync `outcome` | `done`, `planned`, `deferred`, `recorded`, `skipped`, `failed` |
@@ -509,3 +532,35 @@ Result:
 `channels` lists every channel of the game, with `current_id` 0 for a channel with no snapshot and `count` its number of snapshots. `snapshots` holds one page of every channel's snapshots merged newest first. `kind` is `channel`, `archival` or `branch`; `parent_id` is 0 for a channel's first snapshot; `held_by` lists the devices whose save is that snapshot; `screenshot` is `null` when the snapshot has none. `next` is empty on the last page, which may itself hold no snapshots. Does not change anything.
 
 Errors: `not_configured`, `bad_request` (no game named, both `game_id` and `rom_path`, a `rom_path` Grout has no game at, or a malformed `cursor`), `server_unreachable`, `unauthorized`, `server_too_old`, `rate_limited`, `missing_on_server`, `busy`, `cancelled`, `storage`.
+
+### `installs.watch`
+
+Arguments: `{ "mode", "active_seconds", "idle_max_seconds" }`, all optional. Receives the games the user sends to this device from RomM and installs them, one at a time, oldest first. It runs until the host cancels it with `grout_cancel`, closes the handle, or a fatal error ends it. On start it marks the device as accepting remote installs and claims what is waiting. This device must be registered and signed in by pairing, see Error codes.
+
+`mode` is `adaptive` (the default) or `live`. `live` keeps a socket open to RomM and claims when RomM says something was queued or cancelled, falling back to the adaptive schedule while the socket is down. `adaptive` has no socket and claims on a schedule driven by `installs.activity`: every `active_seconds` (default 30) while input keeps arriving, then backing off to every `idle_max_seconds` (default 480). `0` means the default. In both modes, other calls that talk to RomM on this handle also prompt a claim.
+
+A game is downloaded as `fetch.game` downloads it. A `multi` game is refused when the firmware definition turns off [`multi_file_games`](index.md#writing-a-firmware-definition).
+
+Result: `{}`, though a cancelled watch ends with the `cancelled` error like other long calls.
+
+Events: `installs_online`, `install` and `progress` with stages `download`, `extract` and `art`.
+
+Errors: `not_configured` (no host, no token or no registered device), `bad_request` (unknown `mode`, or a negative or too large number of seconds), `busy` (another `installs.watch` or `installs.check` is running), `unauthorized`, `forbidden`, `installs_disabled`, `cancelled`, `storage`, `internal`. A RomM that cannot be reached does not end the watch; it reports `online` false and keeps trying.
+
+### `installs.check`
+
+Arguments: none. Marks the device as accepting remote installs, claims once, handles every claimed request in order, then returns. For a host that would rather choose its own moments, such as app start, wake and return from a game.
+
+Result: `{}`. How each request went is reported by `install` events; a request that fails does not fail the call.
+
+Events: `install` and `progress` with stages `download`, `extract` and `art`.
+
+Errors: `not_configured`, `bad_request` (any argument), `busy` (an `installs.watch` or another `installs.check` is running), `unauthorized`, `forbidden`, `installs_disabled`, `server_unreachable`, `rate_limited`, `cancelled`, `storage`, `internal`.
+
+### `installs.activity`
+
+Arguments: `{ "kind" }`, required. `kind` is `input`. Tells a running adaptive watch that the user is at the menu. It does no I/O, returns at once and does nothing when no watch is running, so a host can call it on every button press. For sleep, wake and gameplay, cancel the watch and start it again after.
+
+Result: `{}`.
+
+Errors: `bad_request` (a missing or unknown `kind`).

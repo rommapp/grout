@@ -14,6 +14,7 @@ import (
 	"github.com/rommapp/grout"
 	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/fetch"
+	"github.com/rommapp/grout/core/installs"
 	"github.com/rommapp/grout/core/library"
 	"github.com/rommapp/grout/core/savesync/engine"
 	"github.com/rommapp/grout/core/savesync/history"
@@ -63,6 +64,9 @@ var methods = []method{
 	{"sync.history_run", syncHistoryRun},
 	{"sync.conflicts", syncConflicts},
 	{"sync.timeline", syncTimeline},
+	{"installs.watch", installsWatch},
+	{"installs.check", installsCheck},
+	{"installs.activity", installsActivity},
 }
 
 func Methods() []string {
@@ -137,7 +141,7 @@ func progress(emit func(Event)) func(library.Progress) {
 		return nil
 	}
 	return func(p library.Progress) {
-		e := Event{Type: EventProgress, Stage: p.Stage, Done: p.Done, Total: p.Total}
+		e := Event{Type: EventProgress, Stage: p.Stage, Done: new(p.Done), Total: new(p.Total)}
 		if carriesBytes(p) {
 			done, total := p.BytesDone, p.BytesTotal
 			e.BytesDone, e.BytesTotal = &done, &total
@@ -154,6 +158,28 @@ func carriesBytes(p library.Progress) bool {
 		return p.BytesDone != 0 || p.BytesTotal != 0
 	}
 	return false
+}
+
+func onlineEvent(online bool, via installs.Via) Event {
+	return Event{Type: EventInstallsOnline, Online: &online, Via: via}
+}
+
+func installEvent(u installs.Update) Event {
+	return Event{Type: EventInstall, RequestID: u.RequestID, GameID: u.GameID, Name: u.Name, Platform: u.Platform, State: u.State, Reason: u.Reason}
+}
+
+func installUpdates(emit func(Event)) func(installs.Update) {
+	if emit == nil {
+		return nil
+	}
+	return func(u installs.Update) { emit(installEvent(u)) }
+}
+
+func installsOnline(emit func(Event)) func(bool, installs.Via) {
+	if emit == nil {
+		return nil
+	}
+	return func(online bool, via installs.Via) { emit(onlineEvent(online, via)) }
 }
 
 func positiveID(name string, id int) error {
@@ -824,4 +850,41 @@ func syncTimeline(ctx context.Context, s *Server, args []byte, _ func(Event)) (a
 		return nil, err
 	}
 	return toTimeline(tl), nil
+}
+
+func installsWatch(ctx context.Context, s *Server, args []byte, emit func(Event)) (any, error) {
+	a, err := decodeArgs[InstallsWatchArgs](args)
+	if err != nil {
+		return nil, err
+	}
+	if int64(a.ActiveSeconds) > maxWireSeconds || int64(a.IdleMaxSeconds) > maxWireSeconds {
+		return nil, badRequest(errors.New("active_seconds or idle_max_seconds is out of range"))
+	}
+	o := grout.InstallsOptions{Mode: a.Mode, ActiveSeconds: a.ActiveSeconds, IdleMaxSeconds: a.IdleMaxSeconds}
+	if err := s.g.WatchInstalls(ctx, o, installUpdates(emit), installsOnline(emit), progress(emit)); err != nil {
+		return nil, err
+	}
+	return struct{}{}, nil
+}
+
+func installsCheck(ctx context.Context, s *Server, args []byte, emit func(Event)) (any, error) {
+	if err := noArgs(args); err != nil {
+		return nil, err
+	}
+	if err := s.g.CheckInstalls(ctx, installUpdates(emit), progress(emit)); err != nil {
+		return nil, err
+	}
+	return struct{}{}, nil
+}
+
+func installsActivity(_ context.Context, s *Server, args []byte, _ func(Event)) (any, error) {
+	a, err := decodeArgs[InstallsActivityArgs](args)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(ActivityKinds(), a.Kind) {
+		return nil, badRequest(fmt.Errorf("unknown activity kind %q", a.Kind))
+	}
+	s.g.InstallsActivity()
+	return struct{}{}, nil
 }

@@ -33,7 +33,7 @@ func exitFor(c api.Code) ExitCode {
 		return ExitServer
 	case api.CodeServerTooOld:
 		return ExitTooOld
-	case api.CodeNotConfigured, api.CodeBadDefinition:
+	case api.CodeNotConfigured, api.CodeBadDefinition, api.CodeInstallsDisabled:
 		return ExitNotConfigured
 	case api.CodeUnauthorized, api.CodeForbidden, api.CodeInvalidCode:
 		return ExitUnauthorized

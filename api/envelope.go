@@ -5,20 +5,33 @@ import (
 	"errors"
 
 	"github.com/rommapp/grout"
+	"github.com/rommapp/grout/core/installs"
 	"github.com/rommapp/grout/core/library"
 )
 
 type EventType string
 
-const EventProgress EventType = "progress"
+const (
+	EventProgress       EventType = "progress"
+	EventInstallsOnline EventType = "installs_online"
+	EventInstall        EventType = "install"
+)
 
 type Event struct {
-	Type       EventType     `json:"type"`
-	Stage      library.Stage `json:"stage,omitempty"`
-	Done       int           `json:"done"`
-	Total      int           `json:"total"`
-	BytesDone  *int64        `json:"bytes_done,omitempty"`
-	BytesTotal *int64        `json:"bytes_total,omitempty"`
+	Type       EventType      `json:"type"`
+	Stage      library.Stage  `json:"stage,omitempty"`
+	Done       *int           `json:"done,omitempty"`
+	Total      *int           `json:"total,omitempty"`
+	BytesDone  *int64         `json:"bytes_done,omitempty"`
+	BytesTotal *int64         `json:"bytes_total,omitempty"`
+	Online     *bool          `json:"online,omitempty"`
+	Via        installs.Via   `json:"via,omitempty"`
+	RequestID  string         `json:"request_id,omitempty"`
+	GameID     int            `json:"game_id,omitempty"`
+	Name       string         `json:"name,omitempty"`
+	Platform   string         `json:"platform,omitempty"`
+	State      installs.State `json:"state,omitempty"`
+	Reason     string         `json:"reason,omitempty"`
 }
 
 type Code = grout.Code
@@ -40,6 +53,7 @@ const (
 	CodeRateLimited       = grout.CodeRateLimited
 	CodeBadArchive        = grout.CodeBadArchive
 	CodeMissingOnServer   = grout.CodeMissingOnServer
+	CodeInstallsDisabled  = grout.CodeInstallsDisabled
 )
 
 func Codes() []Code {
@@ -60,6 +74,7 @@ func Codes() []Code {
 		CodeBadArchive,
 		CodeMissingOnServer,
 		CodeForbidden,
+		CodeInstallsDisabled,
 	}
 }
 

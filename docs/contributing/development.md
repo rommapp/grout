@@ -92,7 +92,7 @@ Exit codes:
 | 2 | `server_unreachable`, `storage` or `internal` |
 | 3 | Reserved for save sync |
 | 4 | `server_too_old`: the server lacks save channel snapshots |
-| 5 | `not_configured` or `bad_definition` |
+| 5 | `not_configured`, `bad_definition` or `installs_disabled` |
 | 6 | `unauthorized` or `invalid_code`, or a pairing that was denied or expired |
 | 7 | `busy` (another refresh, scan or pairing wait is running) or `rate_limited` |
 | 8 | `data_dir_locked`: another process has this data directory open |

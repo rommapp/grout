@@ -90,7 +90,7 @@ func wantError(t *testing.T, r reply, code Code) {
 
 func TestVersion(t *testing.T) {
 	v := Version()
-	if v.Protocol != 1 {
+	if v.Protocol != 2 {
 		t.Fatalf("protocol = %d", v.Protocol)
 	}
 	if v.Release != version.Version {
@@ -100,7 +100,7 @@ func TestVersion(t *testing.T) {
 
 func TestCodesIncludesNewCodesLast(t *testing.T) {
 	got := Codes()
-	if len(got) != 16 || got[11] != "invalid_code" || got[12] != "rate_limited" || got[13] != "bad_archive" || got[14] != "missing_on_server" || got[15] != "forbidden" {
+	if len(got) != 17 || got[11] != "invalid_code" || got[12] != "rate_limited" || got[13] != "bad_archive" || got[14] != "missing_on_server" || got[15] != "forbidden" || got[16] != "installs_disabled" {
 		t.Fatalf("codes = %v", got)
 	}
 }
@@ -117,9 +117,15 @@ func TestCodesListsEveryCode(t *testing.T) {
 		"not_configured", "bad_definition", "server_unreachable", "unauthorized", "server_too_old",
 		"busy", "data_dir_locked", "bad_request", "cancelled", "storage", "internal",
 	}
-	want = append(want, "invalid_code", "rate_limited", "bad_archive", "missing_on_server", "forbidden")
+	want = append(want, "invalid_code", "rate_limited", "bad_archive", "missing_on_server", "forbidden", "installs_disabled")
 	if got := Codes(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("codes = %v", got)
+	}
+}
+
+func TestActivityKindsListed(t *testing.T) {
+	if got := ActivityKinds(); !reflect.DeepEqual(got, []ActivityKind{"input"}) {
+		t.Fatalf("kinds = %v", got)
 	}
 }
 

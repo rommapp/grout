@@ -9,6 +9,7 @@ import (
 	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/fetch"
 	"github.com/rommapp/grout/core/firmware"
+	"github.com/rommapp/grout/core/installs"
 	"github.com/rommapp/grout/core/library"
 	"github.com/rommapp/grout/core/romm"
 	"github.com/rommapp/grout/core/savesync"
@@ -1133,4 +1134,22 @@ func toTimeline(tl grout.Timeline) TimelineResult {
 		out.Snapshots = append(out.Snapshots, ts)
 	}
 	return out
+}
+
+type ActivityKind string
+
+const ActivityInput ActivityKind = "input"
+
+func ActivityKinds() []ActivityKind {
+	return []ActivityKind{ActivityInput}
+}
+
+type InstallsWatchArgs struct {
+	Mode           installs.Mode `json:"mode"`
+	ActiveSeconds  int           `json:"active_seconds"`
+	IdleMaxSeconds int           `json:"idle_max_seconds"`
+}
+
+type InstallsActivityArgs struct {
+	Kind ActivityKind `json:"kind"`
 }

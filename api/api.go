@@ -12,7 +12,7 @@ import (
 	"github.com/rommapp/grout/version"
 )
 
-const Protocol = 1
+const Protocol = 2
 
 type FirmwareSpec struct {
 	ID         string `json:"id,omitempty"`

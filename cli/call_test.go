@@ -55,6 +55,7 @@ func TestExitForEveryCode(t *testing.T) {
 		api.CodeRateLimited:       ExitBusy,
 		api.CodeBadArchive:        ExitServer,
 		api.CodeMissingOnServer:   ExitServer,
+		api.CodeInstallsDisabled:  ExitNotConfigured,
 	}
 	for _, c := range api.Codes() {
 		w, ok := want[c]

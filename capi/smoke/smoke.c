@@ -31,7 +31,7 @@ int main(int argc, char** argv) {
 	}
 	const char* dir = argv[1];
 
-	expect(1, grout_version(), "\"protocol\":1");
+	expect(1, grout_version(), "\"protocol\":2");
 
 	size_t size = strlen(dir) * 2 + 128;
 	char* options = malloc(size);
