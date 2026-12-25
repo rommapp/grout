@@ -64,6 +64,7 @@ func newRoot(env Env) *cobra.Command {
 	root.AddCommand(newFetchCmd(env))
 	root.AddCommand(newGamelistCmd(env))
 	root.AddCommand(newSyncCmd(env))
+	root.AddCommand(newInstallsCmd(env))
 	root.AddCommand(newAuthCmds(env)...)
 	root.AddCommand(newCallCmd(env))
 	return root
