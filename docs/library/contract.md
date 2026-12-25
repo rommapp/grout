@@ -547,6 +547,8 @@ Events: `installs_online`, `install` and `progress` with stages `download`, `ext
 
 Errors: `not_configured` (no host, no token or no registered device), `bad_request` (unknown `mode`, or a negative or too large number of seconds), `busy` (another `installs.watch` or `installs.check` is running), `unauthorized`, `forbidden`, `installs_disabled`, `cancelled`, `storage`, `internal`. A RomM that cannot be reached does not end the watch; it keeps trying, and reports `online` false unless the socket is still connected.
 
+A change to the RomM host, token or device while a watch or check runs ends it, since it would otherwise go on with the old sign-in. After `auth.logout`, or any change that leaves no host, token or registered device, it ends with `not_configured`. After another change, such as `settings.set_host` with a new address or token, or a new pairing, it ends with `cancelled`, and the host can start it again. Other settings changes do not end it.
+
 ### `installs.check`
 
 Arguments: none. Marks the device as accepting remote installs, claims once, handles every claimed request in order, then returns. For a host that would rather choose its own moments, such as app start, wake and return from a game.

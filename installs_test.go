@@ -530,3 +530,66 @@ func TestWatchRetriesAfterSameGameFetch(t *testing.T) {
 	}
 	wantReports(t, e, installReport{id, romm.InstallAlreadyInstalled, ""})
 }
+
+func (w *watchRun) ended(t *testing.T) error {
+	t.Helper()
+	select {
+	case err := <-w.done:
+		close(w.done)
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatal("watch did not end")
+		return nil
+	}
+}
+
+func TestWatchEndsOnLogout(t *testing.T) {
+	e := newInstallEnv(t, true)
+	w := startWatch(t, e.g, InstallsOptions{Mode: installs.ModeAdaptive}, newUpdateLog())
+	if err := e.g.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, w.ended(t), CodeNotConfigured)
+}
+
+func TestWatchEndsOnSignInChange(t *testing.T) {
+	e := newInstallEnv(t, true)
+	w := startWatch(t, e.g, InstallsOptions{Mode: installs.ModeAdaptive}, newUpdateLog())
+	if err := e.g.SetHost(config.Host{RootURI: e.srv.URL(), Token: "t2", DeviceID: "dev-2"}); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, w.ended(t), CodeCancelled)
+}
+
+func TestWatchKeepsRunningOnOtherSettings(t *testing.T) {
+	e := newInstallEnv(t, true)
+	w := startWatch(t, e.g, InstallsOptions{Mode: installs.ModeAdaptive}, newUpdateLog())
+	if err := e.g.SetDirectoryMapping("gba", &config.DirectoryMapping{RomMSlug: "gba"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-w.done:
+		t.Fatalf("watch ended: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestCheckEndsOnLogout(t *testing.T) {
+	e := newInstallEnv(t, true)
+	gt := e.hold(t, 1)
+	e.srv.QueueInstall(testDevice, 1, []int{101})
+	done := make(chan error, 1)
+	go func() { done <- e.g.CheckInstalls(context.Background(), nil, nil) }()
+	<-gt.entered
+	if err := e.g.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		wantCode(t, err, CodeNotConfigured)
+	case <-time.After(5 * time.Second):
+		t.Fatal("check did not end")
+	}
+	gt.unblock()
+	wantReports(t, e)
+}

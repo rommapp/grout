@@ -370,6 +370,7 @@ func (g *Grout) updateThen(change func(c *config.Config) error, saved func(c *co
 	g.cfgMu.Lock()
 	g.cfg, g.src = next, config.SourceSettings
 	g.cfgMu.Unlock()
+	g.installsSettingsChanged(next)
 	if saved != nil {
 		saved(next)
 	}

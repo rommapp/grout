@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rommapp/grout/core/config"
 	"github.com/rommapp/grout/core/fetch"
-	"github.com/rommapp/grout/core/firmware"
 	"github.com/rommapp/grout/core/installs"
 	"github.com/rommapp/grout/core/library"
 	"github.com/rommapp/grout/core/romm"
@@ -20,7 +20,11 @@ import (
 
 const capabilityRemoteInstall = "remote_install"
 
-var errInstallsRunning = errors.New("an install watch or check is running")
+var (
+	errInstallsRunning = errors.New("an install watch or check is running")
+	errSignedOut       = errors.New("signed out while installs were running")
+	errSignInChanged   = errors.New("the RomM host or sign-in changed while installs were running")
+)
 
 type InstallsOptions struct {
 	Mode           installs.Mode
@@ -36,12 +40,26 @@ type installState struct {
 	watcher atomic.Pointer[installs.Watcher]
 }
 
+type signIn struct {
+	url      string
+	token    string
+	deviceID string
+	insecure bool
+}
+
+func signInOf(cfg *config.Config) signIn {
+	if len(cfg.Hosts) == 0 {
+		return signIn{}
+	}
+	h := cfg.Hosts[0]
+	return signIn{url: h.URL(), token: h.Token, deviceID: h.DeviceID, insecure: h.InsecureSkipVerify}
+}
+
 type installSession struct {
 	g        *Grout
 	client   *romm.Client
-	lib      *library.Library
-	fw       *firmware.Firmware
-	url      string
+	signIn   signIn
+	cancel   context.CancelCauseFunc
 	deviceID string
 	mu       sync.Mutex
 	updates  func(installs.Update)
@@ -58,7 +76,7 @@ func (g *Grout) WatchInstalls(ctx context.Context, o InstallsOptions, updates fu
 	if err := o.validate(); err != nil {
 		return err
 	}
-	s, stop, err := g.startInstalls(ctx, updates, online, progress)
+	ctx, s, stop, err := g.startInstalls(ctx, updates, online, progress)
 	if err != nil {
 		return err
 	}
@@ -86,7 +104,7 @@ func (g *Grout) WatchInstalls(ctx context.Context, o InstallsOptions, updates fu
 	w := installs.NewWatcher(cfg)
 	g.inst.watcher.Store(w)
 	defer g.inst.watcher.Store(nil)
-	return classify(ctx, w.Run(ctx), CodeInternal)
+	return installsEnded(ctx, w.Run(ctx))
 }
 
 func (g *Grout) CheckInstalls(ctx context.Context, updates func(installs.Update), progress func(library.Progress)) error {
@@ -95,12 +113,32 @@ func (g *Grout) CheckInstalls(ctx context.Context, updates func(installs.Update)
 		return err
 	}
 	defer end()
-	s, stop, err := g.startInstalls(ctx, updates, nil, progress)
+	ctx, s, stop, err := g.startInstalls(ctx, updates, nil, progress)
 	if err != nil {
 		return err
 	}
 	defer stop()
-	return classify(ctx, installs.Check(ctx, s.claim, g.installHandler()), CodeInternal)
+	return installsEnded(ctx, installs.Check(ctx, s.claim, g.installHandler()))
+}
+
+func installsEnded(ctx context.Context, err error) error {
+	var e *Error
+	if cause := context.Cause(ctx); ctx.Err() != nil && errors.As(cause, &e) {
+		return cause
+	}
+	return classify(ctx, err, CodeInternal)
+}
+
+func (g *Grout) installsSettingsChanged(cfg *config.Config) {
+	s := g.inst.session.Load()
+	if s == nil || signInOf(cfg) == s.signIn {
+		return
+	}
+	if requireToken(cfg) != nil || cfg.Hosts[0].DeviceID == "" {
+		s.cancel(newError(CodeNotConfigured, errSignedOut))
+		return
+	}
+	s.cancel(newError(CodeCancelled, errSignInChanged))
 }
 
 func (g *Grout) InstallsActivity() {
@@ -133,26 +171,24 @@ func (o InstallsOptions) validate() error {
 	return nil
 }
 
-func (g *Grout) startInstalls(ctx context.Context, updates func(installs.Update), online func(bool, installs.Via), progress func(library.Progress)) (*installSession, func(), error) {
+func (g *Grout) startInstalls(ctx context.Context, updates func(installs.Update), online func(bool, installs.Via), progress func(library.Progress)) (context.Context, *installSession, func(), error) {
 	cfg, _ := g.settings()
 	if err := requireToken(cfg); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	deviceID := cfg.Hosts[0].DeviceID
 	if deviceID == "" {
-		return nil, nil, newError(CodeNotConfigured, errNoDevice)
+		return nil, nil, nil, newError(CodeNotConfigured, errNoDevice)
 	}
 	if !g.inst.busy.CompareAndSwap(false, true) {
-		return nil, nil, newError(CodeBusy, errInstallsRunning)
+		return nil, nil, nil, newError(CodeBusy, errInstallsRunning)
 	}
-	client := g.newClient(cfg)
-	fw := g.Firmware()
+	ctx, cancel := context.WithCancelCause(ctx)
 	s := &installSession{
 		g:        g,
-		client:   client,
-		lib:      g.libraryWith(cfg, client, fw),
-		fw:       fw,
-		url:      cfg.Hosts[0].URL(),
+		client:   g.newClient(cfg),
+		signIn:   signInOf(cfg),
+		cancel:   cancel,
 		deviceID: deviceID,
 		updates:  updates,
 		online:   online,
@@ -161,17 +197,20 @@ func (g *Grout) startInstalls(ctx context.Context, updates func(installs.Update)
 	g.inst.session.Store(s)
 	stop := func() {
 		g.inst.session.Store(nil)
+		cancel(nil)
 		g.inst.busy.Store(false)
 	}
+	cur, _ := g.settings()
+	g.installsSettingsChanged(cur)
 	if err := g.markRemoteInstall(ctx, s); err != nil {
 		stop()
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return s, stop, nil
+	return ctx, s, stop, nil
 }
 
 func (g *Grout) markRemoteInstall(ctx context.Context, s *installSession) error {
-	key := s.url + " " + s.deviceID
+	key := s.signIn.url + " " + s.deviceID
 	if m := g.inst.marked.Load(); m != nil && *m == key {
 		return nil
 	}
@@ -266,17 +305,19 @@ func (g *Grout) lookupInstall(ctx context.Context, r romm.InstallRequest) (insta
 		return game, err
 	}
 	game.Name = d.DisplayName()
-	if err := s.lib.EnsureGame(ctx, d.Rom); err != nil {
+	cfg, _ := g.settings()
+	lib := g.libraryWith(cfg, s.client, g.Firmware())
+	if err := lib.EnsureGame(ctx, d.Rom); err != nil {
 		return game, err
 	}
-	info, err := s.lib.FetchInfo(ctx, r.RomID)
+	info, err := lib.FetchInfo(ctx, r.RomID)
 	if err != nil {
 		return game, err
 	}
 	game.Platform = info.Platform.Name
 	game.PlatformSlug = info.Platform.Slug
 	game.Kind = info.Kind
-	game.Supported = len(s.fw.RomDirs(info.Platform.Slug)) > 0
+	game.Supported = len(lib.Firmware.RomDirs(info.Platform.Slug)) > 0
 	game.FileNames = make(map[int]string, len(info.Files))
 	for _, f := range info.Files {
 		game.FileNames[f.ID] = f.FileName
@@ -284,17 +325,17 @@ func (g *Grout) lookupInstall(ctx context.Context, r romm.InstallRequest) (insta
 	if !game.Supported {
 		return game, nil
 	}
-	game.Installed, err = s.installed(ctx, info, r.FileIDs)
+	game.Installed, err = installed(ctx, lib, info, r.FileIDs)
 	return game, err
 }
 
-func (s *installSession) installed(ctx context.Context, info library.FetchInfo, fileIDs []int) (bool, error) {
-	d, ok, err := s.lib.Downloaded(ctx, info.GameID)
+func installed(ctx context.Context, lib *library.Library, info library.FetchInfo, fileIDs []int) (bool, error) {
+	d, ok, err := lib.Downloaded(ctx, info.GameID)
 	if err != nil {
 		return false, err
 	}
 	if ok && d.LaunchPath != "" {
-		if _, err := s.fw.Host.Stat(d.LaunchPath); err == nil {
+		if _, err := lib.Firmware.Host.Stat(d.LaunchPath); err == nil {
 			return true, nil
 		}
 	}
@@ -305,7 +346,7 @@ func (s *installSession) installed(ctx context.Context, info library.FetchInfo, 
 	if name == "" {
 		return false, nil
 	}
-	return s.lib.OnCardByName(ctx, info.GameID, name)
+	return lib.OnCardByName(ctx, info.GameID, name)
 }
 
 func chosenFileName(files []library.GameFile, ids []int) string {
