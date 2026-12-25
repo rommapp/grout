@@ -276,6 +276,25 @@ func TestCheckNeedsDevice(t *testing.T) {
 	}
 }
 
+func TestCheckMarksEachDevice(t *testing.T) {
+	e := newInstallEnv(t, true)
+	ctx := context.Background()
+	if err := e.g.CheckInstalls(ctx, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.g.SetHost(config.Host{RootURI: e.srv.URL(), Token: "t2", DeviceID: "dev-2"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.g.CheckInstalls(ctx, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{testDevice, "dev-2"} {
+		if !e.srv.DeviceCapabilities(id)["remote_install"] {
+			t.Fatalf("device %s not marked", id)
+		}
+	}
+}
+
 func TestCheckCapabilityFailureIsRetried(t *testing.T) {
 	e := newInstallEnv(t, true)
 	devicePath := "/api/devices/" + testDevice

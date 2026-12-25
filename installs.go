@@ -30,7 +30,7 @@ type InstallsOptions struct {
 
 type installState struct {
 	busy    atomic.Bool
-	marked  atomic.Bool
+	marked  atomic.Pointer[string]
 	handler *installs.Handler
 	session atomic.Pointer[installSession]
 	watcher atomic.Pointer[installs.Watcher]
@@ -41,6 +41,7 @@ type installSession struct {
 	client   *romm.Client
 	lib      *library.Library
 	fw       *firmware.Firmware
+	url      string
 	deviceID string
 	mu       sync.Mutex
 	updates  func(installs.Update)
@@ -151,6 +152,7 @@ func (g *Grout) startInstalls(ctx context.Context, updates func(installs.Update)
 		client:   client,
 		lib:      g.libraryWith(cfg, client, fw),
 		fw:       fw,
+		url:      cfg.Hosts[0].URL(),
 		deviceID: deviceID,
 		updates:  updates,
 		online:   online,
@@ -169,13 +171,14 @@ func (g *Grout) startInstalls(ctx context.Context, updates func(installs.Update)
 }
 
 func (g *Grout) markRemoteInstall(ctx context.Context, s *installSession) error {
-	if g.inst.marked.Load() {
+	key := s.url + " " + s.deviceID
+	if m := g.inst.marked.Load(); m != nil && *m == key {
 		return nil
 	}
 	d, err := s.client.Device(ctx, s.deviceID)
 	if err == nil {
 		if d.Capabilities[capabilityRemoteInstall] {
-			g.inst.marked.Store(true)
+			g.inst.marked.Store(&key)
 			return nil
 		}
 		caps := maps.Clone(d.Capabilities)
@@ -185,7 +188,7 @@ func (g *Grout) markRemoteInstall(ctx context.Context, s *installSession) error 
 		caps[capabilityRemoteInstall] = true
 		err = s.client.UpdateDevice(ctx, s.deviceID, romm.DeviceUpdate{Capabilities: caps})
 		if err == nil {
-			g.inst.marked.Store(true)
+			g.inst.marked.Store(&key)
 			return nil
 		}
 	}
