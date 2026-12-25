@@ -2,6 +2,7 @@ package grout
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"path"
+	"path/filepath"
 	"reflect"
 	"sync"
 	"syscall"
@@ -401,33 +403,67 @@ func (c *shiftClock) shift(d time.Duration) {
 	c.mu.Unlock()
 }
 
+func sqliteBusy(t *testing.T) error {
+	t.Helper()
+	dsn := "file:" + filepath.Join(t.TempDir(), "busy.db") + "?_pragma=busy_timeout(0)"
+	open := func() *sql.DB {
+		db, err := sql.Open("sqlite", dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		db.SetMaxOpenConns(1)
+		t.Cleanup(func() { db.Close() })
+		return db
+	}
+	a, b := open(), open()
+	if _, err := a.Exec(`CREATE TABLE t (x INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := a.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tx.Rollback() })
+	if _, err := tx.Exec(`INSERT INTO t VALUES (1)`); err != nil {
+		t.Fatal(err)
+	}
+	_, err = b.Exec(`INSERT INTO t VALUES (2)`)
+	if !dbLocked(err) {
+		t.Fatalf("err = %v, want SQLITE_BUSY", err)
+	}
+	return err
+}
+
 func TestInstallFailureClasses(t *testing.T) {
+	busy := sqliteBusy(t)
 	dial := &url.Error{Op: "Get", URL: "http://x", Err: &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}}
 	for name, tc := range map[string]struct {
 		err  error
 		want installs.Failure
 	}{
-		"busy":            {newError(CodeBusy, errBusy), installs.FailBusy},
-		"dial":            {dial, installs.FailOffline},
-		"dial wrapped":    {newError(CodeServerUnreachable, dial), installs.FailOffline},
-		"server error":    {&romm.StatusError{Code: 502}, installs.FailTransient},
-		"fetch 5xx":       {fetchError(context.Background(), &romm.StatusError{Code: 500}), installs.FailTransient},
-		"broken transfer": {fetchError(context.Background(), fmt.Errorf("reading: %w", io.ErrUnexpectedEOF)), installs.FailTransient},
-		"reset mid body":  {&net.OpError{Op: "read", Err: syscall.ECONNRESET}, installs.FailTransient},
-		"detail gone":     {&romm.StatusError{Code: 404}, installs.FailGone},
-		"missing":         {newError(CodeMissingOnServer, errors.New("x")), installs.FailGone},
-		"no files":        {fetchError(context.Background(), fetch.ErrNoFiles), installs.FailGone},
-		"full":            {fetchError(context.Background(), fmt.Errorf("writing: %w", syscall.ENOSPC)), installs.FailFull},
-		"storage":         {fetchError(context.Background(), &fs.PathError{Op: "open", Path: "/x", Err: syscall.EACCES}), installs.FailStorage},
-		"damaged":         {fetchError(context.Background(), fetch.ErrUnsafeArchive), installs.FailDamaged},
-		"not romm":        {fmt.Errorf("heartbeat: %w", romm.ErrNotRomm), installs.FailOffline},
-		"not romm coded":  {newError(CodeServerUnreachable, romm.ErrNotRomm), installs.FailOffline},
-		"plain":           {errors.New("platform 5 is not on the server"), installs.FailTransient},
-		"internal":        {newError(CodeInternal, errors.New("boom")), installs.FailTransient},
-		"sqlite gone":     {fetchError(context.Background(), &fs.PathError{Op: "write", Path: "/db", Err: syscall.EIO}), installs.FailStorage},
-		"unauthorized":    {&romm.StatusError{Code: 401}, installs.FailFatal},
-		"forbidden":       {newError(CodeForbidden, &romm.StatusError{Code: 403}), installs.FailFatal},
-		"not configured":  {newError(CodeNotConfigured, errNoToken), installs.FailFatal},
+		"busy":             {newError(CodeBusy, errBusy), installs.FailBusy},
+		"sqlite busy":      {fmt.Errorf("storing game 1: %w", busy), installs.FailBusy},
+		"sqlite busy code": {newError(CodeStorage, busy), installs.FailBusy},
+		"dial":             {dial, installs.FailOffline},
+		"dial wrapped":     {newError(CodeServerUnreachable, dial), installs.FailOffline},
+		"server error":     {&romm.StatusError{Code: 502}, installs.FailTransient},
+		"fetch 5xx":        {fetchError(context.Background(), &romm.StatusError{Code: 500}), installs.FailTransient},
+		"broken transfer":  {fetchError(context.Background(), fmt.Errorf("reading: %w", io.ErrUnexpectedEOF)), installs.FailTransient},
+		"reset mid body":   {&net.OpError{Op: "read", Err: syscall.ECONNRESET}, installs.FailTransient},
+		"detail gone":      {&romm.StatusError{Code: 404}, installs.FailGone},
+		"missing":          {newError(CodeMissingOnServer, errors.New("x")), installs.FailGone},
+		"no files":         {fetchError(context.Background(), fetch.ErrNoFiles), installs.FailGone},
+		"full":             {fetchError(context.Background(), fmt.Errorf("writing: %w", syscall.ENOSPC)), installs.FailFull},
+		"storage":          {fetchError(context.Background(), &fs.PathError{Op: "open", Path: "/x", Err: syscall.EACCES}), installs.FailStorage},
+		"damaged":          {fetchError(context.Background(), fetch.ErrUnsafeArchive), installs.FailDamaged},
+		"not romm":         {fmt.Errorf("heartbeat: %w", romm.ErrNotRomm), installs.FailOffline},
+		"not romm coded":   {newError(CodeServerUnreachable, romm.ErrNotRomm), installs.FailOffline},
+		"plain":            {errors.New("platform 5 is not on the server"), installs.FailTransient},
+		"internal":         {newError(CodeInternal, errors.New("boom")), installs.FailTransient},
+		"sqlite gone":      {fetchError(context.Background(), &fs.PathError{Op: "write", Path: "/db", Err: syscall.EIO}), installs.FailStorage},
+		"unauthorized":     {&romm.StatusError{Code: 401}, installs.FailFatal},
+		"forbidden":        {newError(CodeForbidden, &romm.StatusError{Code: 403}), installs.FailFatal},
+		"not configured":   {newError(CodeNotConfigured, errNoToken), installs.FailFatal},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := installFailure(tc.err); got != tc.want {

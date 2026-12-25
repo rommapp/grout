@@ -351,6 +351,9 @@ func installFailure(err error) installs.Failure {
 	if errors.Is(err, romm.ErrNotRomm) {
 		return installs.FailOffline
 	}
+	if dbLocked(err) {
+		return installs.FailBusy
+	}
 	switch e.Code {
 	case CodeUnauthorized, CodeForbidden, CodeNotConfigured:
 		return installs.FailFatal

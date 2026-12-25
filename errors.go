@@ -13,6 +13,7 @@ import (
 
 	"github.com/rommapp/grout/core/romm"
 	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 type Code string
@@ -129,6 +130,15 @@ func isWriteFailure(err error) bool {
 	var pathErr *fs.PathError
 	var linkErr *os.LinkError
 	return errors.As(err, &pathErr) || errors.As(err, &linkErr) || errors.Is(err, syscall.ENOSPC)
+}
+
+func dbLocked(err error) bool {
+	var dbErr *sqlite.Error
+	if !errors.As(err, &dbErr) {
+		return false
+	}
+	code := dbErr.Code() & 0xff
+	return code == sqlite3.SQLITE_BUSY || code == sqlite3.SQLITE_LOCKED
 }
 
 func isStorage(err error) bool {
