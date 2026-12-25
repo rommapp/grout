@@ -16,6 +16,7 @@ import (
 type SocketEventKind string
 
 const (
+	SocketConnected        SocketEventKind = "connected"
 	SocketInstallQueued    SocketEventKind = "install:queued"
 	SocketInstallCancelled SocketEventKind = "install:cancelled"
 )
@@ -32,7 +33,12 @@ const (
 	defaultPingTimeout  = 60 * time.Second
 )
 
-var errSocketClosed = errors.New("romm: device socket closed by server")
+const connectRefusedDisabled = "disabled"
+
+var (
+	errSocketClosed = errors.New("romm: device socket closed by server")
+	errSocketNoAck  = errors.New("romm: device socket connect not acknowledged")
+)
 
 func (c *Client) Token() string {
 	scheme, token, ok := strings.Cut(c.authHeader, " ")
@@ -80,17 +86,36 @@ type deviceSocket struct {
 	token     string
 	events    func(SocketEvent)
 	silence   time.Duration
+	ackBy     time.Time
 	connected bool
+}
+
+func (s *deviceSocket) readTimeout() (time.Duration, error) {
+	if s.connected || s.ackBy.IsZero() {
+		return s.silence, nil
+	}
+	left := time.Until(s.ackBy)
+	if left <= 0 {
+		return 0, errSocketNoAck
+	}
+	return min(left, s.silence), nil
 }
 
 func (s *deviceSocket) run(ctx context.Context) error {
 	for {
-		readCtx, cancel := context.WithTimeout(ctx, s.silence)
+		timeout, err := s.readTimeout()
+		if err != nil {
+			return err
+		}
+		readCtx, cancel := context.WithTimeout(ctx, timeout)
 		kind, data, err := s.conn.Read(readCtx)
 		cancel()
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
+			}
+			if _, noAck := s.readTimeout(); noAck != nil {
+				return noAck
 			}
 			return fmt.Errorf("romm: device socket: %w", err)
 		}
@@ -123,10 +148,12 @@ func (s *deviceSocket) open(body string) {
 		PingInterval int64 `json:"pingInterval"`
 		PingTimeout  int64 `json:"pingTimeout"`
 	}
-	if json.Unmarshal([]byte(body), &open) != nil || open.PingInterval <= 0 || open.PingTimeout <= 0 {
-		return
+	timeout := defaultPingTimeout
+	if json.Unmarshal([]byte(body), &open) == nil && open.PingInterval > 0 && open.PingTimeout > 0 {
+		timeout = time.Duration(open.PingTimeout) * time.Millisecond
+		s.silence = time.Duration(open.PingInterval)*time.Millisecond + timeout
 	}
-	s.silence = time.Duration(open.PingInterval+open.PingTimeout) * time.Millisecond
+	s.ackBy = time.Now().Add(timeout)
 }
 
 func (s *deviceSocket) connectAuth() string {
@@ -158,7 +185,10 @@ func (s *deviceSocket) packet(text string) error {
 	}
 	switch text[0] {
 	case '0':
-		s.connected = true
+		if !s.connected {
+			s.connected = true
+			s.events(SocketEvent{Kind: SocketConnected})
+		}
 	case '1':
 		return errSocketClosed
 	case '2':
@@ -166,7 +196,7 @@ func (s *deviceSocket) packet(text string) error {
 			s.event(body)
 		}
 	case '4':
-		return &StatusError{Code: http.StatusUnauthorized, Body: connectErrorMessage(body)}
+		return connectRefused(connectErrorMessage(body))
 	}
 	return nil
 }
@@ -190,6 +220,13 @@ func (s *deviceSocket) event(body string) {
 		return
 	}
 	s.events(SocketEvent{Kind: name, Request: req})
+}
+
+func connectRefused(message string) error {
+	if message == connectRefusedDisabled {
+		return &StatusError{Code: http.StatusNotFound, Body: message}
+	}
+	return &StatusError{Code: http.StatusForbidden, Body: message}
 }
 
 func connectErrorMessage(body string) string {

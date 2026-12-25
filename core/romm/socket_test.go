@@ -2,6 +2,7 @@ package romm_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -37,12 +38,8 @@ func connectedSocket(t *testing.T, f *fakeromm.Server, token, deviceID string) *
 	t.Helper()
 	f.BindToken(token, deviceID)
 	run := startSocket(t, f, token)
-	deadline := time.Now().Add(2 * time.Second)
-	for f.SocketCount() == 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("socket never connected")
-		}
-		time.Sleep(5 * time.Millisecond)
+	if e := nextEvent(t, run); e.Kind != romm.SocketConnected {
+		t.Fatalf("first event = %+v", e)
 	}
 	return run
 }
@@ -125,13 +122,72 @@ func TestDeviceSocketUsesWSSForHTTPS(t *testing.T) {
 	}
 }
 
-func TestDeviceSocketRejectedTokenIsUnauthorized(t *testing.T) {
+func refusedSocket(t *testing.T, f *fakeromm.Server, token string) ([]romm.SocketEvent, error) {
+	t.Helper()
+	var got []romm.SocketEvent
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	err := f.Client.DeviceSocket(ctx, token, func(e romm.SocketEvent) { got = append(got, e) })
+	return got, err
+}
+
+func TestDeviceSocketRejectedTokenIsForbidden(t *testing.T) {
 	f := fakeromm.New(t)
+	f.BindToken("tok", "d")
 	f.RejectToken("tok")
 
-	err := f.Client.DeviceSocket(context.Background(), "tok", func(romm.SocketEvent) {})
-	if !romm.IsUnauthorized(err) {
-		t.Fatalf("err = %v", err)
+	got, err := refusedSocket(t, f, "tok")
+	if !romm.IsForbidden(err) || romm.IsUnauthorized(err) || len(got) != 0 {
+		t.Fatalf("err = %v, events = %+v", err, got)
+	}
+}
+
+func TestDeviceSocketUnboundTokenIsForbidden(t *testing.T) {
+	f := fakeromm.New(t)
+
+	got, err := refusedSocket(t, f, "tok")
+	if !romm.IsForbidden(err) || len(got) != 0 {
+		t.Fatalf("err = %v, events = %+v", err, got)
+	}
+}
+
+func TestDeviceSocketInstallsDisabledIsNotFound(t *testing.T) {
+	f := fakeromm.New(t)
+	f.BindToken("tok", "d")
+	f.SetInstallsEnabled(false)
+
+	got, err := refusedSocket(t, f, "tok")
+	if !romm.IsNotFound(err) || len(got) != 0 {
+		t.Fatalf("err = %v, events = %+v", err, got)
+	}
+}
+
+func TestDeviceSocketFailsWithoutAckWithinPingTimeout(t *testing.T) {
+	f := fakeromm.New(t)
+	f.BindToken("tok", "d")
+	f.SetPingInterval(20 * time.Millisecond)
+	f.SetPingTimeout(200 * time.Millisecond)
+	f.SetSocketAck(false)
+
+	start := time.Now()
+	got, err := refusedSocket(t, f, "tok")
+	if err == nil || errors.Is(err, context.DeadlineExceeded) || len(got) != 0 {
+		t.Fatalf("err = %v, events = %+v", err, got)
+	}
+	if took := time.Since(start); took < 150*time.Millisecond || took > time.Second {
+		t.Fatalf("took %v", took)
+	}
+}
+
+func TestDeviceSocketReportsConnectedOnce(t *testing.T) {
+	f := fakeromm.New(t)
+	f.SetPingInterval(20 * time.Millisecond)
+	run := connectedSocket(t, f, "tok", "d")
+	time.Sleep(100 * time.Millisecond)
+	id := f.QueueInstall("d", 7, []int{70})
+
+	if e := nextEvent(t, run); e.Kind != romm.SocketInstallQueued || e.Request.ID != id {
+		t.Fatalf("event = %+v", e)
 	}
 }
 

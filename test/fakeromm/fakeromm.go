@@ -147,6 +147,8 @@ type Server struct {
 	tokenDevices map[string]string
 	sockets      map[*fakeSocket]struct{}
 	pingInterval time.Duration
+	pingTimeout  time.Duration
+	noSocketAck  bool
 	pongs        int
 }
 
@@ -199,6 +201,7 @@ func start(t *testing.T, listen func(http.Handler) *httptest.Server) *Server {
 		tokenDevices:  map[string]string{},
 		sockets:       map[*fakeSocket]struct{}{},
 		pingInterval:  25 * time.Second,
+		pingTimeout:   60 * time.Second,
 	}
 	f.srv = listen(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
@@ -1707,16 +1710,18 @@ func (f *Server) SetPingInterval(d time.Duration) {
 	f.Mutate(func() { f.pingInterval = d })
 }
 
+func (f *Server) SetPingTimeout(d time.Duration) {
+	f.Mutate(func() { f.pingTimeout = d })
+}
+
+func (f *Server) SetSocketAck(ack bool) {
+	f.Mutate(func() { f.noSocketAck = !ack })
+}
+
 func (f *Server) SocketPongs() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.pongs
-}
-
-func (f *Server) SocketCount() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return len(f.sockets)
 }
 
 func (f *Server) DropSockets() {
@@ -1751,6 +1756,7 @@ func (f *Server) serveSocket(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	unauthorized := f.unauthorized
 	interval := f.pingInterval
+	timeout := f.pingTimeout
 	f.mu.Unlock()
 	if unauthorized {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -1765,7 +1771,7 @@ func (f *Server) serveSocket(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	sock := &fakeSocket{conn: conn}
 	defer f.Mutate(func() { delete(f.sockets, sock) })
-	open := fmt.Sprintf(`0{"sid":"x","pingInterval":%d,"pingTimeout":60000}`, interval.Milliseconds())
+	open := fmt.Sprintf(`0{"sid":"x","pingInterval":%d,"pingTimeout":%d}`, interval.Milliseconds(), timeout.Milliseconds())
 	if conn.Write(ctx, websocket.MessageText, []byte(open)) != nil {
 		return
 	}
@@ -1802,16 +1808,29 @@ func (f *Server) serveSocket(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.Unmarshal([]byte(body), &auth)
 		f.mu.Lock()
-		rejected := f.rejected["Bearer "+auth.Token]
-		sock.deviceID = f.tokenDevices[auth.Token]
+		deviceID, bound := f.tokenDevices[auth.Token]
+		refusal := ""
+		switch {
+		case f.installsDisabled:
+			refusal = "disabled"
+		case !bound || f.rejected["Bearer "+auth.Token]:
+			refusal = "unauthorized"
+		}
+		noAck := f.noSocketAck
+		if refusal == "" && !noAck {
+			sock.deviceID = deviceID
+			f.sockets[sock] = struct{}{}
+		}
 		f.mu.Unlock()
-		if rejected {
-			_ = conn.Write(ctx, websocket.MessageText, []byte(`44/devices,{"message":"unauthorized"}`))
+		if refusal != "" {
+			_ = conn.Write(ctx, websocket.MessageText, []byte(`44/devices,{"message":"`+refusal+`"}`))
 			return
+		}
+		if noAck {
+			continue
 		}
 		if conn.Write(ctx, websocket.MessageText, []byte(`40/devices,{"sid":"y"}`)) != nil {
 			return
 		}
-		f.Mutate(func() { f.sockets[sock] = struct{}{} })
 	}
 }
