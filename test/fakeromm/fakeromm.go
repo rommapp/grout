@@ -2,6 +2,7 @@ package fakeromm
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -21,6 +22,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/coder/websocket"
 
 	"github.com/rommapp/grout/core/romm"
 	"github.com/rommapp/grout/core/savesync"
@@ -140,6 +143,16 @@ type Server struct {
 	installReports   []InstallReport
 	installsDisabled bool
 	capabilities     map[string]map[string]bool
+
+	tokenDevices map[string]string
+	sockets      map[*fakeSocket]struct{}
+	pingInterval time.Duration
+	pongs        int
+}
+
+type fakeSocket struct {
+	conn     *websocket.Conn
+	deviceID string
 }
 
 func New(t *testing.T) *Server {
@@ -183,9 +196,13 @@ func start(t *testing.T, listen func(http.Handler) *httptest.Server) *Server {
 		exchangeCodes: map[string]romm.ClientToken{},
 		rejected:      map[string]bool{},
 		capabilities:  map[string]map[string]bool{},
+		tokenDevices:  map[string]string{},
+		sockets:       map[*fakeSocket]struct{}{},
+		pingInterval:  25 * time.Second,
 	}
 	f.srv = listen(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
+	t.Cleanup(f.DropSockets)
 	f.Client = romm.New(romm.Options{BaseURL: f.srv.URL, InsecureSkipVerify: f.srv.TLS != nil})
 	return f
 }
@@ -348,6 +365,10 @@ func parseAfter(q string) (time.Time, bool) {
 }
 
 func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/ws/socket.io/" {
+		f.serveSocket(w, r)
+		return
+	}
 	f.mu.Lock()
 	auth := r.Header.Get("Authorization")
 	f.calls = append(f.calls, Call{Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, Auth: auth})
@@ -686,6 +707,9 @@ func (f *Server) serveDeviceToken(w http.ResponseWriter) {
 			f.tokenReplies = f.tokenReplies[1:]
 		}
 	}
+	if reply.State == "" && reply.Token.AccessToken != "" && reply.Token.DeviceID != "" {
+		f.tokenDevices[reply.Token.AccessToken] = reply.Token.DeviceID
+	}
 	f.mu.Unlock()
 	if hook != nil {
 		hook()
@@ -710,6 +734,9 @@ func (f *Server) serveExchange(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	status := f.exchangeStatus
 	tok, ok := f.exchangeCodes[req.Code]
+	if ok && status == 0 && tok.RawToken != "" && tok.DeviceID != "" {
+		f.tokenDevices[tok.RawToken] = tok.DeviceID
+	}
 	f.mu.Unlock()
 	if status != 0 {
 		http.Error(w, http.StatusText(status), status)
@@ -757,6 +784,12 @@ func (f *Server) serveDeviceUpdate(w http.ResponseWriter, r *http.Request, id st
 }
 
 func (f *Server) QueueInstall(deviceID string, romID int, fileIDs []int) string {
+	id := f.queueInstall(deviceID, romID, fileIDs)
+	f.emitInstall(romm.SocketInstallQueued, deviceID, id, romID)
+	return id
+}
+
+func (f *Server) queueInstall(deviceID string, romID int, fileIDs []int) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	at := f.Clock
@@ -775,11 +808,16 @@ func (f *Server) QueueInstall(deviceID string, romID int, fileIDs []int) string 
 }
 
 func (f *Server) CancelInstall(id string) {
+	var cancelled *installEntry
 	f.Mutate(func() {
 		if e := f.installByID(id); e != nil && liveInstall(e.request.Status) {
 			e.request.Status = romm.InstallCancelled
+			cancelled = &installEntry{deviceID: e.deviceID, request: e.request}
 		}
 	})
+	if cancelled != nil {
+		f.emitInstall(romm.SocketInstallCancelled, cancelled.deviceID, id, cancelled.request.RomID)
+	}
 }
 
 func (f *Server) Installs(deviceID string) []romm.InstallRequest {
@@ -1659,4 +1697,121 @@ func (f *Server) maxStateID() int {
 
 func sameID(expected *int, current int) bool {
 	return expected != nil && *expected == current
+}
+
+func (f *Server) BindToken(token, deviceID string) {
+	f.Mutate(func() { f.tokenDevices[token] = deviceID })
+}
+
+func (f *Server) SetPingInterval(d time.Duration) {
+	f.Mutate(func() { f.pingInterval = d })
+}
+
+func (f *Server) SocketPongs() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.pongs
+}
+
+func (f *Server) SocketCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.sockets)
+}
+
+func (f *Server) DropSockets() {
+	f.mu.Lock()
+	socks := slices.Collect(maps.Keys(f.sockets))
+	clear(f.sockets)
+	f.mu.Unlock()
+	for _, s := range socks {
+		_ = s.conn.CloseNow()
+	}
+}
+
+func (f *Server) emitInstall(kind romm.SocketEventKind, deviceID, id string, romID int) {
+	payload, _ := json.Marshal([]any{kind, map[string]any{"id": id, "rom_id": romID}})
+	frame := []byte("42/devices," + string(payload))
+	f.mu.Lock()
+	var targets []*fakeSocket
+	for s := range f.sockets {
+		if s.deviceID == deviceID {
+			targets = append(targets, s)
+		}
+	}
+	f.mu.Unlock()
+	for _, s := range targets {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		_ = s.conn.Write(ctx, websocket.MessageText, frame)
+		cancel()
+	}
+}
+
+func (f *Server) serveSocket(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	unauthorized := f.unauthorized
+	interval := f.pingInterval
+	f.mu.Unlock()
+	if unauthorized {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	conn, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.CloseNow()
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	sock := &fakeSocket{conn: conn}
+	defer f.Mutate(func() { delete(f.sockets, sock) })
+	open := fmt.Sprintf(`0{"sid":"x","pingInterval":%d,"pingTimeout":60000}`, interval.Milliseconds())
+	if conn.Write(ctx, websocket.MessageText, []byte(open)) != nil {
+		return
+	}
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if conn.Write(ctx, websocket.MessageText, []byte("2")) != nil {
+					return
+				}
+			}
+		}
+	}()
+	for {
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			return
+		}
+		text := string(data)
+		if text == "3" {
+			f.Mutate(func() { f.pongs++ })
+			continue
+		}
+		body, ok := strings.CutPrefix(text, "40/devices,")
+		if !ok {
+			continue
+		}
+		var auth struct {
+			Token string `json:"token"`
+		}
+		_ = json.Unmarshal([]byte(body), &auth)
+		f.mu.Lock()
+		rejected := f.rejected["Bearer "+auth.Token]
+		sock.deviceID = f.tokenDevices[auth.Token]
+		f.mu.Unlock()
+		if rejected {
+			_ = conn.Write(ctx, websocket.MessageText, []byte(`44/devices,{"message":"unauthorized"}`))
+			return
+		}
+		if conn.Write(ctx, websocket.MessageText, []byte(`40/devices,{"sid":"y"}`)) != nil {
+			return
+		}
+		f.Mutate(func() { f.sockets[sock] = struct{}{} })
+	}
 }

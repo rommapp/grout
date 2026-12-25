@@ -8,6 +8,7 @@ require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/beevik/etree v1.8.1
 	github.com/bodgit/sevenzip v1.6.5
+	github.com/coder/websocket v1.8.17
 	github.com/holoplot/go-evdev v0.0.0-20260909133534-d873ed210bda
 	github.com/nicksnyder/go-i18n/v2 v2.6.1
 	github.com/piglig/go-qr v1.1.0
