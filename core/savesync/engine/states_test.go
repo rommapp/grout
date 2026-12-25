@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -638,13 +639,54 @@ func TestDownloadFailurePartWayLeavesRecordUnmoved(t *testing.T) {
 func TestStateTimeFromTag(t *testing.T) {
 	zone := time.FixedZone("UTC-5", -5*3600)
 	created := time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC)
-	got := stateTime(romm.SnapshotState{FileName: "3_x [2026-12-02_08-30-00-123].state"}, created, zone)
+	got := stateTime(romm.SnapshotState{FileName: "3_x [2026-12-02_08-30-00-123].state"}, created, 0, zone)
 	if want := time.Date(2026, 12, 2, 3, 30, 0, 123e6, zone); !got.Equal(want) || got.Location() != zone {
 		t.Fatalf("tag time %v", got)
 	}
-	got = stateTime(romm.SnapshotState{FileName: "3_x.state"}, created, zone)
+	got = stateTime(romm.SnapshotState{FileName: "3_x.state"}, created, 0, zone)
 	if !got.Equal(created) || got.Location() != zone || got.Hour() != 20 {
 		t.Fatalf("created time %v", got)
+	}
+}
+
+func TestStateTimeCorrectsServerZone(t *testing.T) {
+	zone := time.FixedZone("UTC-5", -5*3600)
+	got := stateTime(romm.SnapshotState{FileName: "3_x [2026-12-02_03-30-00].state"}, time.Time{}, 5*time.Hour, zone)
+	if want := time.Date(2026, 12, 2, 3, 30, 0, 0, zone); !got.Equal(want) {
+		t.Fatalf("tag time %v, want %v", got, want)
+	}
+}
+
+func TestServerSkew(t *testing.T) {
+	created := time.Date(2026, 12, 2, 13, 0, 4, 0, time.UTC)
+	snap := func(save string, states ...string) romm.Snapshot {
+		s := romm.Snapshot{CreatedAt: created, States: map[string]map[string]romm.SnapshotState{"mgba": {}}}
+		if save != "" {
+			s.Save = &romm.SnapshotSave{FileName: save}
+		}
+		for i, name := range states {
+			s.States["mgba"][strconv.Itoa(i)] = romm.SnapshotState{FileName: name}
+		}
+		return s
+	}
+	for _, c := range []struct {
+		name string
+		snap romm.Snapshot
+		want time.Duration
+	}{
+		{"utc server", snap("g [2026-12-02_13-00-02-500].srm", "0_a [2026-11-30_09-00-00].state"), 0},
+		{"new york server", snap("", "0_a [2026-12-02_08-00-01-200].state", "1_b [2026-11-30_09-00-00].state"), 5 * time.Hour},
+		{"east of utc", snap("g [2026-12-02_18-30-03].srm"), -5*time.Hour - 30*time.Minute},
+		{"newest file is old", snap("g [2026-12-02_09-14-00].srm", "0_a [2026-12-01_10-00-00].state"), 0},
+		{"newest file just under an hour", snap("g [2026-12-02_12-00-40].srm"), 0},
+		{"beyond any zone", snap("g [2026-12-01_20-00-03].srm"), 0},
+		{"no tags", snap("g.srm", "0_a.state"), 0},
+		{"no files", snap(""), 0},
+		{"no created time", romm.Snapshot{Save: &romm.SnapshotSave{FileName: "g [2026-12-02_08-00-03].srm"}}, 0},
+	} {
+		if got := serverSkew(c.snap); got != c.want {
+			t.Errorf("%s: skew %v, want %v", c.name, got, c.want)
+		}
 	}
 }
 

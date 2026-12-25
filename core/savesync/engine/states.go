@@ -342,19 +342,65 @@ var stateTagPattern = regexp.MustCompile(` \[(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2
 
 const stateTagLayout = "2006-01-02_15-04-05"
 
-func stateTime(st romm.SnapshotState, created time.Time, zone *time.Location) time.Time {
-	stem := strings.TrimSuffix(st.FileName, path.Ext(st.FileName))
-	if m := stateTagPattern.FindAllStringSubmatch(stem, -1); len(m) > 0 {
-		last := m[len(m)-1]
-		if t, err := time.ParseInLocation(stateTagLayout, last[1], time.UTC); err == nil {
-			if last[2] != "" {
-				ms, _ := time.ParseDuration(last[2] + "ms")
-				t = t.Add(ms)
-			}
-			return t.In(zone)
-		}
+func stateTime(st romm.SnapshotState, created time.Time, skew time.Duration, zone *time.Location) time.Time {
+	if t, ok := tagTime(st.FileName); ok {
+		return t.Add(skew).In(zone)
 	}
 	return created.In(zone)
+}
+
+func tagTime(name string) (time.Time, bool) {
+	stem := strings.TrimSuffix(name, path.Ext(name))
+	m := stateTagPattern.FindAllStringSubmatch(stem, -1)
+	if len(m) == 0 {
+		return time.Time{}, false
+	}
+	last := m[len(m)-1]
+	t, err := time.ParseInLocation(stateTagLayout, last[1], time.UTC)
+	if err != nil {
+		return time.Time{}, false
+	}
+	if last[2] != "" {
+		ms, _ := time.ParseDuration(last[2] + "ms")
+		t = t.Add(ms)
+	}
+	return t, true
+}
+
+const (
+	zoneStep    = 15 * time.Minute
+	maxZoneSkew = 14 * time.Hour
+	tagSlack    = 15 * time.Second
+)
+
+func serverSkew(s romm.Snapshot) time.Duration {
+	if s.CreatedAt.IsZero() {
+		return 0
+	}
+	var names []string
+	if s.Save != nil {
+		names = append(names, s.Save.FileName)
+	}
+	for _, slots := range s.States {
+		for _, st := range slots {
+			names = append(names, st.FileName)
+		}
+	}
+	var newest time.Time
+	for _, n := range names {
+		if t, ok := tagTime(n); ok && t.After(newest) {
+			newest = t
+		}
+	}
+	if newest.IsZero() {
+		return 0
+	}
+	d := s.CreatedAt.Sub(newest)
+	q := d.Round(zoneStep)
+	if q.Abs() > maxZoneSkew || (d-q).Abs() > tagSlack {
+		return 0
+	}
+	return q
 }
 
 func (e *Engine) warn(msg string, args ...any) {

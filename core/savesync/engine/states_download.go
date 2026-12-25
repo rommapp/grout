@@ -76,6 +76,7 @@ func (e *Engine) planStates(g Game, l local, current romm.Snapshot) ([]statePlan
 		}
 	}
 	zone := e.zone()
+	skew := serverSkew(current)
 	var plans []statePlan
 	for _, b := range banks {
 		target := map[savesync.StateSlot]romm.SnapshotState{}
@@ -92,7 +93,7 @@ func (e *Engine) planStates(g Game, l local, current romm.Snapshot) ([]statePlan
 			if have, ok := b.Bank[slot]; ok && have == st.ContentHash {
 				continue
 			}
-			name, ok := l.rules.FileName(string(slot), stateTime(st, current.CreatedAt, zone))
+			name, ok := l.rules.FileName(string(slot), stateTime(st, current.CreatedAt, skew, zone))
 			if !ok {
 				return nil, fmt.Errorf("states for %s: no file name for slot %s", g.Name, slot)
 			}
