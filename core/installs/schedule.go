@@ -30,6 +30,14 @@ func (s *Schedule) Claimed() {
 	}
 }
 
+func (s *Schedule) ClaimedOffSchedule() {
+	if !s.claimed {
+		s.Claimed()
+		return
+	}
+	s.lastClaim = s.now()
+}
+
 func (s *Schedule) Next() time.Time {
 	now := s.now()
 	if !s.claimed {

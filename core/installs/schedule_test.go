@@ -93,3 +93,17 @@ func TestScheduleOverrides(t *testing.T) {
 	s.Claimed()
 	wantNext(t, s, c, 10*time.Second)
 }
+
+func TestScheduleOffScheduleClaimKeepsStep(t *testing.T) {
+	c := newManualClock()
+	s := NewSchedule(30*time.Second, 480*time.Second, c.now)
+	s.Claimed()
+	for range 10 {
+		c.advance(30 * time.Second)
+		s.ClaimedOffSchedule()
+		wantNext(t, s, c, 120*time.Second)
+	}
+	c.advance(120 * time.Second)
+	s.Claimed()
+	wantNext(t, s, c, 240*time.Second)
+}

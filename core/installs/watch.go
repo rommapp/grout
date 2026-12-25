@@ -90,7 +90,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 		cfg:      w.cfg,
 		sched:    NewSchedule(w.cfg.Active, w.cfg.IdleMax, w.cfg.Now),
 		settled:  map[string]bool{},
-		events:   make(chan romm.SocketEvent),
+		events:   make(chan romm.SocketEvent, 1),
 		sockDone: make(chan error, 1),
 		backoff:  reconnectFirst,
 		finished: make(chan finished, 1),
@@ -122,6 +122,7 @@ type loop struct {
 	sched     *Schedule
 	queue     []queued
 	settled   map[string]bool
+	freed     bool
 	running   *download
 	finished  chan finished
 	lastClaim time.Time
@@ -142,7 +143,7 @@ type loop struct {
 func (l *loop) live() bool { return l.cfg.Mode == ModeLive && l.cfg.Socket != nil }
 
 func (l *loop) run(ctx context.Context) error {
-	if err := l.claim(ctx); err != nil {
+	if err := l.claim(ctx, true); err != nil {
 		return err
 	}
 	if l.live() {
@@ -152,8 +153,9 @@ func (l *loop) run(ctx context.Context) error {
 		l.startNext(ctx)
 		if at, ok := l.nextClaim(); !ok {
 			l.timer, l.timerAt = nil, time.Time{}
-		} else if !at.After(l.cfg.Now()) {
-			if err := l.claim(ctx); err != nil {
+		} else if now := l.cfg.Now(); !at.After(now) {
+			scheduled := !l.socketUp && !l.sched.Next().After(now)
+			if err := l.claim(ctx, scheduled); err != nil {
 				return err
 			}
 			continue
@@ -176,9 +178,10 @@ func (l *loop) step(ctx context.Context) error {
 		l.sched.Input()
 	case <-l.w.warm:
 		if l.cfg.Now().Sub(l.lastClaim) >= warmQuiet {
-			return l.claim(ctx)
+			return l.claim(ctx, false)
 		}
 	case <-l.w.free:
+		l.freed = l.running != nil
 		for i := range l.queue {
 			l.queue[i].parked = false
 		}
@@ -209,9 +212,13 @@ func (l *loop) nextClaim() (time.Time, bool) {
 	return at, ok
 }
 
-func (l *loop) claim(ctx context.Context) error {
+func (l *loop) claim(ctx context.Context, scheduled bool) error {
 	l.lastClaim = l.cfg.Now()
-	l.sched.Claimed()
+	if scheduled {
+		l.sched.Claimed()
+	} else {
+		l.sched.ClaimedOffSchedule()
+	}
 	reqs, err := l.cfg.Claim(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -289,8 +296,10 @@ func (l *loop) done(f finished) error {
 	if f.err != nil {
 		return f.err
 	}
+	freed := l.freed
+	l.freed = false
 	if f.outcome == OutcomeRetryLater {
-		l.queue = append(l.queue, queued{req: d.req, parked: true})
+		l.queue = append(l.queue, queued{req: d.req, parked: !freed})
 		sortQueue(l.queue)
 		return nil
 	}
@@ -304,14 +313,15 @@ func (l *loop) event(ctx context.Context, ev romm.SocketEvent) error {
 		l.socketUp = true
 		l.backoff = reconnectFirst
 		l.setOnline(true, ViaSocket)
-		return l.claim(ctx)
+		return l.claim(ctx, false)
 	case romm.SocketInstallQueued:
-		return l.claim(ctx)
+		return l.claim(ctx, false)
 	case romm.SocketInstallCancelled:
 		if l.running != nil && l.running.req.ID == ev.Request.ID {
 			l.running.cancel()
 			return nil
 		}
+		l.settled[ev.Request.ID] = true
 		l.queue = slices.DeleteFunc(l.queue, func(q queued) bool { return q.req.ID == ev.Request.ID })
 	}
 	return nil

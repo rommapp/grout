@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -439,9 +440,36 @@ func TestWatchFreeRetries(t *testing.T) {
 	w, _ := r.start()
 	r.waitClaim()
 	r.waitDownload(1)
-	r.noDownload()
+	r.clock.waitAfter(t, 120*time.Second)
 	w.Free()
 	r.waitDownload(1)
+	r.waitReport(done("a"))
+	r.noClaim()
+}
+
+func drained(t *testing.T, ch chan struct{}) {
+	t.Helper()
+	deadline := time.Now().Add(wait)
+	for len(ch) > 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("signal not taken")
+		}
+		runtime.Gosched()
+	}
+}
+
+func TestWatchFreeDuringDownloadRetries(t *testing.T) {
+	r := newRig(t, ModeAdaptive)
+	release := r.blockGame(1)
+	r.queue(claimResult{reqs: []romm.InstallRequest{req("a", 1, 1)}})
+	w, _ := r.start()
+	r.waitClaim()
+	r.waitDownload(1)
+	w.Free()
+	drained(t, w.free)
+	release <- errBusy
+	r.waitDownload(1)
+	release <- nil
 	r.waitReport(done("a"))
 	r.noClaim()
 }
@@ -606,10 +634,55 @@ func TestWatchLiveCancelDropsQueued(t *testing.T) {
 	ev := r.waitSocket()
 	r.waitDownload(1)
 	ev(romm.SocketEvent{Kind: romm.SocketInstallCancelled, Request: romm.InstallRequest{ID: "b"}})
+	ev(romm.SocketEvent{Kind: romm.SocketInstallQueued})
+	r.waitClaim()
 	release <- nil
 	r.waitReport(done("a"))
 	r.waitDownload(3)
 	r.waitReport(done("c"))
+	r.noDownload()
+}
+
+func TestWatchReconnectBackoffCapsAndResets(t *testing.T) {
+	r := newRig(t, ModeLive)
+	waits := []time.Duration{5, 10, 20, 40, 80, 160, 300, 300}
+	for range waits {
+		r.sockErr <- errors.New("refused")
+	}
+	r.start()
+	r.waitClaim()
+	for _, d := range waits {
+		r.clock.waitAfter(t, d*time.Second)
+		r.clock.Advance(d * time.Second)
+	}
+	ev := r.waitSocket()
+	ev(romm.SocketEvent{Kind: romm.SocketConnected})
+	r.waitOnline(online{true, ViaPoll})
+	r.waitOnline(online{true, ViaSocket})
+	r.sockErr <- errors.New("dropped")
+	r.waitOnline(online{true, ViaPoll})
+	r.clock.waitAfter(t, 5*time.Second)
+}
+
+func TestWatchReclaimKeepsBackoffStep(t *testing.T) {
+	r := newRig(t, ModeAdaptive)
+	release := r.blockGame(1)
+	r.queue(claimResult{reqs: []romm.InstallRequest{req("a", 1, 1)}})
+	r.start()
+	start := r.waitClaim().at
+	r.waitDownload(1)
+	for range 10 {
+		r.clock.waitAfter(t, 30*time.Second)
+		r.clock.Advance(30 * time.Second)
+		r.waitClaim()
+	}
+	release <- nil
+	r.waitReport(done("a"))
+	r.clock.waitAfter(t, 120*time.Second)
+	r.clock.Advance(120 * time.Second)
+	if c := r.waitClaim(); c.at.Sub(start) != 420*time.Second {
+		t.Fatalf("claim %v after start, want 7m0s", c.at.Sub(start))
+	}
 }
 
 func TestWatchLiveFallsBackToPolling(t *testing.T) {
