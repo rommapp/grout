@@ -60,6 +60,12 @@ func (l *Library) OnCardByName(ctx context.Context, gameID int, fileName string)
 	if l.Firmware == nil || l.Firmware.Host == nil {
 		return false, nil
 	}
+	ext := path.Ext(fileName)
+	stem := strings.TrimSuffix(fileName, ext)
+	archive := strings.EqualFold(ext, ".zip") || strings.EqualFold(ext, ".7z")
+	unzipped := func(name string) bool {
+		return archive && !l.Firmware.IsSaveData(name, stem) && strings.EqualFold(strings.TrimSuffix(name, path.Ext(name)), stem)
+	}
 	for _, dir := range info.Platform.RomDirs {
 		entries, err := l.Firmware.Host.ReadDir(dir)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -69,21 +75,10 @@ func (l *Library) OnCardByName(ctx context.Context, gameID int, fileName string)
 			return false, fmt.Errorf("reading %s: %w", dir, err)
 		}
 		for _, e := range entries {
-			if e.Type().IsRegular() && !strings.HasPrefix(e.Name(), ".") && sameGameFile(e.Name(), fileName) {
+			if e.Type().IsRegular() && !strings.HasPrefix(e.Name(), ".") && (strings.EqualFold(e.Name(), fileName) || unzipped(e.Name())) {
 				return true, nil
 			}
 		}
 	}
 	return false, nil
-}
-
-func sameGameFile(onCard, fileName string) bool {
-	if strings.EqualFold(onCard, fileName) {
-		return true
-	}
-	ext := path.Ext(fileName)
-	if !strings.EqualFold(ext, ".zip") && !strings.EqualFold(ext, ".7z") {
-		return false
-	}
-	return strings.EqualFold(strings.TrimSuffix(onCard, path.Ext(onCard)), strings.TrimSuffix(fileName, ext))
 }

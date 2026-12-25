@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"reflect"
 	"testing"
@@ -96,11 +97,38 @@ func TestEnsureGameKeepsCursors(t *testing.T) {
 	}
 }
 
+func TestEnsureGameAddsPlatformToPopulatedLibrary(t *testing.T) {
+	f := fakeromm.New(t)
+	f.Platforms = []romm.Platform{gbaPlatform()}
+	l := newPlatformsLibrary(t, newRefreshLibrary(t, f).Config, nil,
+		romm.Platform{ID: 2, Slug: "n64", FSSlug: "n64", Name: "N64", RomCount: 1},
+		romm.Platform{ID: 3, Slug: "gb", FSSlug: "gb", Name: "Game Boy", RomCount: 1},
+	)
+	l.Client = f.Client
+	inTx(t, l.Store, func(tx *sql.Tx) error {
+		return saveGames(tx, []romm.Rom{gameRom(5, 2, "Mario", "", nil, nil), gameRom(6, 3, "Tetris", "", nil, nil)})
+	})
+
+	if err := l.EnsureGame(context.Background(), fileGame(1, "Emerald", "Emerald.gba")); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := count(t, l.Store, `SELECT COUNT(*) FROM platforms WHERE id IN (1, 2, 3)`); n != 3 {
+		t.Fatalf("platforms = %d", n)
+	}
+	if n := count(t, l.Store, `SELECT COUNT(*) FROM games WHERE id IN (1, 5, 6)`); n != 3 {
+		t.Fatalf("games = %d", n)
+	}
+}
+
 func TestOnCardByName(t *testing.T) {
 	const gba = romRoot + "Game Boy Advance (GBA)/"
 	l, _ := scanLibrary(t, fstest.MapFS{
 		gba + "Game.gba":       {Data: []byte("x")},
 		gba + "Loose.sav":      {Data: []byte("x")},
+		gba + "Battery.SRM":    {Data: []byte("x")},
+		gba + "Auto.state":     {Data: []byte("x")},
+		gba + "Slot.state1":    {Data: []byte("x")},
 		gba + "Imgs/Art.png":   {Data: []byte("x")},
 		gba + "Folder.gba/a":   {Data: []byte("x")},
 		gba + ".Hidden.gba":    {Data: []byte("x")},
@@ -121,6 +149,11 @@ func TestOnCardByName(t *testing.T) {
 		{"Other.gba", false},
 		{"Other.zip", false},
 		{"Loose.gba", false},
+		{"Loose.zip", false},
+		{"Loose.sav", true},
+		{"Battery.zip", false},
+		{"Auto.7z", false},
+		{"Slot.zip", false},
 		{"Art.zip", false},
 		{"Folder.gba", false},
 		{".Hidden.zip", false},

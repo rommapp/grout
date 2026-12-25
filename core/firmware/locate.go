@@ -34,6 +34,22 @@ var validSaveExtensions = map[string]bool{
 	".nv":  true,
 }
 
+func (f *Firmware) IsSaveData(name, stem string) bool {
+	ext := strings.ToLower(path.Ext(name))
+	if validSaveExtensions[ext] {
+		return true
+	}
+	if slot, ok := strings.CutPrefix(ext, ".state"); ok && strings.Trim(slot, "0123456789") == "" {
+		return true
+	}
+	rules, ok := f.StateRules()
+	if !ok {
+		return false
+	}
+	_, _, matched := rules.ForStem(stem).Match(name)
+	return matched
+}
+
 func (f *Firmware) RomDirs(slug string) []string {
 	if v, ok := f.Overrides.RomFolders[slug]; ok && v != "" {
 		return []string{path.Join(f.Roms, v)}
