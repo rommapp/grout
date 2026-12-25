@@ -255,3 +255,23 @@ func TestDownloadStateAndScreenshotUseDownloadPath(t *testing.T) {
 		t.Fatalf("paths=%s", got)
 	}
 }
+
+func TestOnResponseCalledForSuccessfulPushOnly(t *testing.T) {
+	status := http.StatusCreated
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.WriteHeader(status)
+		w.Write([]byte(`{"id":3}`))
+	}))
+	defer srv.Close()
+	calls := 0
+	c := New(Options{BaseURL: srv.URL, OnResponse: func() { calls++ }})
+
+	if _, err := c.Push(context.Background(), "dev", Manifest{}, nil); err != nil || calls != 1 {
+		t.Fatalf("calls = %d err = %v", calls, err)
+	}
+	status = http.StatusInternalServerError
+	if _, err := c.Push(context.Background(), "dev", Manifest{}, nil); err == nil || calls != 1 {
+		t.Fatalf("calls = %d err = %v", calls, err)
+	}
+}

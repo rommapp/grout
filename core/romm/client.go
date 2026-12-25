@@ -77,9 +77,6 @@ func (c *Client) doURL(ctx context.Context, method, target string, body io.Reade
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 		return nil, &StatusError{Code: resp.StatusCode, Body: string(msg)}
 	}
-	if c.onResponse != nil {
-		c.onResponse()
-	}
 	return resp, nil
 }
 
@@ -112,7 +109,11 @@ func (c *Client) doURLRaw(ctx context.Context, method, target string, body io.Re
 		}
 		hc = &cp
 	}
-	return hc.Do(req)
+	resp, err := hc.Do(req)
+	if err == nil && c.onResponse != nil && resp.StatusCode >= 200 && resp.StatusCode <= 299 {
+		c.onResponse()
+	}
+	return resp, err
 }
 
 func (c *Client) getJSON(ctx context.Context, path string, query url.Values, out any) error {
