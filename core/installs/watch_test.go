@@ -910,3 +910,57 @@ func TestCheckStopped(t *testing.T) {
 	r.wantStates(StateQueued, StateDownloading)
 	r.noReport()
 }
+
+func TestWatchLiveRetriesParkedWhileConnected(t *testing.T) {
+	r := newRig(t, ModeLive)
+	r.queue(claimResult{}, claimResult{reqs: []romm.InstallRequest{req("a", 1, 1)}})
+	r.failGame(1, errOffline)
+	r.start()
+	r.waitClaim()
+	r.clock.waitAfter(t, 120*time.Second)
+	ev := r.waitSocket()
+	ev(romm.SocketEvent{Kind: romm.SocketConnected})
+	r.waitClaim()
+	r.waitDownload(1)
+	r.clock.waitAfter(t, 120*time.Second)
+	r.clock.Advance(120 * time.Second)
+	r.waitClaim()
+	r.waitDownload(1)
+	r.waitReport(done("a"))
+}
+
+func TestWatchLiveRetriesFailedClaimWhileConnected(t *testing.T) {
+	r := newRig(t, ModeLive)
+	r.queue(claimResult{}, claimResult{err: errors.New("dial")}, claimResult{reqs: []romm.InstallRequest{req("a", 1, 1)}})
+	r.start()
+	r.waitClaim()
+	r.clock.waitAfter(t, 120*time.Second)
+	r.clock.Advance(10 * time.Second)
+	ev := r.waitSocket()
+	ev(romm.SocketEvent{Kind: romm.SocketConnected})
+	r.waitClaim()
+	r.clock.waitAfter(t, 120*time.Second)
+	r.clock.Advance(120 * time.Second)
+	r.waitClaim()
+	r.waitReport(done("a"))
+}
+
+func TestWatchLiveRetriesFollowBackoff(t *testing.T) {
+	r := newRig(t, ModeLive)
+	r.queue(claimResult{}, claimResult{err: errors.New("dial")})
+	r.start()
+	r.waitClaim()
+	r.clock.waitAfter(t, 120*time.Second)
+	r.clock.Advance(10 * time.Second)
+	ev := r.waitSocket()
+	ev(romm.SocketEvent{Kind: romm.SocketConnected})
+	start := r.waitClaim().at
+	for _, d := range []time.Duration{120, 240, 480, 480} {
+		r.clock.waitAfter(t, d*time.Second)
+		r.clock.Advance(d * time.Second)
+		if c := r.waitClaim(); c.at.Sub(start) != d*time.Second {
+			t.Fatalf("claim %v after the last, want %v", c.at.Sub(start), d*time.Second)
+		}
+		start = start.Add(d * time.Second)
+	}
+}

@@ -155,7 +155,7 @@ func (l *loop) run(ctx context.Context) error {
 		if at, ok := l.nextClaim(now); !ok {
 			l.timer, l.timerAt = nil, time.Time{}
 		} else if !at.After(now) {
-			if err := l.claim(ctx, !l.socketUp && l.sched.Due(now)); err != nil {
+			if err := l.claim(ctx, (!l.socketUp || l.retrying()) && l.sched.Due(now)); err != nil {
 				return err
 			}
 			continue
@@ -210,7 +210,7 @@ func (l *loop) step(ctx context.Context) error {
 func (l *loop) nextClaim(now time.Time) (time.Time, bool) {
 	var at time.Time
 	ok := false
-	if !l.socketUp {
+	if !l.socketUp || l.retrying() {
 		at, ok = l.sched.nextAt(now), true
 	}
 	if l.running != nil {
@@ -219,6 +219,10 @@ func (l *loop) nextClaim(now time.Time) (time.Time, bool) {
 		}
 	}
 	return at, ok
+}
+
+func (l *loop) retrying() bool {
+	return !l.claimOK || slices.ContainsFunc(l.queue, func(q queued) bool { return q.parked })
 }
 
 func (l *loop) claim(ctx context.Context, scheduled bool) error {
