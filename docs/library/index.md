@@ -273,7 +273,7 @@ Every failure is an envelope with one of these codes:
 | `server_unreachable` | RomM could not be reached, or answered with something that is not RomM. |
 | `unauthorized` | RomM rejected the credentials. |
 | `server_too_old` | The RomM server does not support save channel snapshots. |
-| `busy` | A refresh or scan, or an `auth.pair_wait`, is already running on this handle. |
+| `busy` | A refresh or scan, an `auth.pair_wait`, or an `installs.watch` or `installs.check`, is already running on this handle. |
 | `data_dir_locked` | Another handle or process has this data directory open. |
 | `bad_request` | Unknown method, bad arguments, an unknown or closed handle, or a duplicate in-flight `call_id`. |
 | `cancelled` | The call was cancelled. |
@@ -283,4 +283,4 @@ Every failure is an envelope with one of these codes:
 | `rate_limited` | RomM is limiting requests from this device; wait a minute. |
 | `installs_disabled` | Remote installs are off on the RomM server, or RomM no longer knows this device. |
 
-The [contract reference](contract.md) lists which codes each method returns. A host should handle `busy` (try later), `rate_limited` (wait a minute), `invalid_code` (ask for a new code), `cancelled`, `unauthorized` (ask the user to log in again), `server_too_old`, `not_configured` (set a host first) and `data_dir_locked`. Everything else can be shown to the user as-is, using `message`.
+The [contract reference](contract.md) lists which codes each method returns. A host should handle `busy` (try later), `rate_limited` (wait a minute), `invalid_code` (ask for a new code), `cancelled`, `unauthorized` (ask the user to log in again), `server_too_old`, `not_configured` (set a host first), `installs_disabled` (remote installs are off on the server, or pair again) and `data_dir_locked`. Everything else can be shown to the user as-is, using `message`.

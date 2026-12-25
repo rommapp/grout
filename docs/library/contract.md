@@ -48,7 +48,7 @@ Every `download` event carries `bytes_done` and `bytes_total`. `bios` events car
 { "call_id": 11, "type": "installs_online", "online": true, "via": "socket" }
 ```
 
-`online` is false when RomM cannot be reached. `via` is `socket` while the live socket is connected, and `poll` in adaptive mode or in live mode with the socket down.
+`online` is false when RomM cannot be reached. `via` is `socket` while the socket is connected, and `poll` in adaptive mode or in live mode with the socket down. A claim that fails while the socket is connected changes neither.
 
 `install` follows one request sent from RomM:
 
@@ -56,7 +56,7 @@ Every `download` event carries `bytes_done` and `bytes_total`. `bios` events car
 { "call_id": 11, "type": "install", "request_id": "9b2e...", "game_id": 12, "name": "Pokemon Emerald", "platform": "Game Boy Advance", "state": "failed", "reason": "Card is full" }
 ```
 
-`state` is `queued` when Grout starts handling the request, then `downloading`, and ends as `done`, `already_installed`, `failed` or `cancelled`. A request that is tried again repeats `queued` and `downloading`. `reason` comes only with `failed`, in English, and is what RomM shows. `name` and `platform` are absent when the game could not be looked up. While a game downloads, `progress` events with the stages `download`, `extract` and `art` carry the same `call_id`.
+`state` is `queued` when Grout starts handling the request. `downloading` is sent only when a download starts. The final states are `done`, `already_installed`, `failed` and `cancelled`. A request that cannot finish now, because RomM cannot be reached, Grout is busy or a download failed in a way worth retrying, gets no final event and is retried at a later claim or check, repeating `queued`. `cancelled` means RomM cancelled the request. Stopping the watch or check mid-download sends nothing final; the request stays waiting for the next claim. `reason` comes only with `failed`, in English, and is what RomM shows. `name` and `platform` are absent when the game could not be looked up. While a game downloads, `progress` events with the stages `download`, `extract` and `art` carry the same `call_id`.
 
 ## Error codes
 
@@ -537,7 +537,7 @@ Errors: `not_configured`, `bad_request` (no game named, both `game_id` and `rom_
 
 Arguments: `{ "mode", "active_seconds", "idle_max_seconds" }`, all optional. Receives the games the user sends to this device from RomM and installs them, one at a time, oldest first. It runs until the host cancels it with `grout_cancel`, closes the handle, or a fatal error ends it. On start it marks the device as accepting remote installs and claims what is waiting. This device must be registered and signed in by pairing, see Error codes.
 
-`mode` is `adaptive` (the default) or `live`. `live` keeps a socket open to RomM and claims when RomM says something was queued or cancelled, falling back to the adaptive schedule while the socket is down. `adaptive` has no socket and claims on a schedule driven by `installs.activity`: every `active_seconds` (default 30) while input keeps arriving, then backing off to every `idle_max_seconds` (default 480). `0` means the default. In both modes, other calls that talk to RomM on this handle also prompt a claim.
+`mode` is `adaptive` (the default) or `live`. `live` keeps a socket open to RomM. It claims on every connect, including reconnects, and on `install:queued`. On `install:cancelled` it stops or drops that request without a claim. While the socket is down it reconnects and claims on the adaptive schedule. `adaptive` has no socket and claims on a schedule driven by `installs.activity`: every `active_seconds` (default 30) while input keeps arriving, then backing off to every `idle_max_seconds` (default 480). `0` means the default. In both modes, other calls that talk to RomM on this handle also prompt a claim, except that none is made if a claim ran in the last 30 seconds.
 
 A game is downloaded as `fetch.game` downloads it. A `multi` game is refused when the firmware definition turns off [`multi_file_games`](index.md#writing-a-firmware-definition).
 
@@ -545,7 +545,7 @@ Result: `{}`, though a cancelled watch ends with the `cancelled` error like othe
 
 Events: `installs_online`, `install` and `progress` with stages `download`, `extract` and `art`.
 
-Errors: `not_configured` (no host, no token or no registered device), `bad_request` (unknown `mode`, or a negative or too large number of seconds), `busy` (another `installs.watch` or `installs.check` is running), `unauthorized`, `forbidden`, `installs_disabled`, `cancelled`, `storage`, `internal`. A RomM that cannot be reached does not end the watch; it reports `online` false and keeps trying.
+Errors: `not_configured` (no host, no token or no registered device), `bad_request` (unknown `mode`, or a negative or too large number of seconds), `busy` (another `installs.watch` or `installs.check` is running), `unauthorized`, `forbidden`, `installs_disabled`, `cancelled`, `storage`, `internal`. A RomM that cannot be reached does not end the watch; it keeps trying, and reports `online` false unless the socket is still connected.
 
 ### `installs.check`
 

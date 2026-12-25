@@ -108,7 +108,7 @@ type queued struct {
 
 type download struct {
 	req    romm.InstallRequest
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 }
 
 type finished struct {
@@ -237,7 +237,9 @@ func (l *loop) claim(ctx context.Context, scheduled bool) error {
 			return err
 		}
 		l.claimOK = false
-		l.setOnline(false, ViaPoll)
+		if !l.socketUp {
+			l.setOnline(false, ViaPoll)
+		}
 		return nil
 	}
 	l.claimOK = true
@@ -264,7 +266,7 @@ func (l *loop) replace(reqs []romm.InstallRequest) {
 	}
 	sortQueue(l.queue)
 	if l.running != nil && !found {
-		l.running.cancel()
+		l.running.cancel(ErrServerCancelled)
 	}
 }
 
@@ -290,7 +292,7 @@ func (l *loop) startNext(ctx context.Context) {
 	}
 	r := l.queue[i].req
 	l.queue = slices.Delete(l.queue, i, i+1)
-	dctx, cancel := context.WithCancel(ctx)
+	dctx, cancel := context.WithCancelCause(ctx)
 	l.running = &download{req: r, cancel: cancel}
 	go func() {
 		o, err := l.cfg.Handler.Handle(dctx, r)
@@ -301,7 +303,7 @@ func (l *loop) startNext(ctx context.Context) {
 func (l *loop) done(f finished) error {
 	d := l.running
 	l.running = nil
-	d.cancel()
+	d.cancel(nil)
 	if f.err != nil {
 		return f.err
 	}
@@ -328,7 +330,7 @@ func (l *loop) event(ctx context.Context, ev romm.SocketEvent) error {
 	case romm.SocketInstallCancelled:
 		l.settled[ev.Request.ID] = true
 		if l.running != nil && l.running.req.ID == ev.Request.ID {
-			l.running.cancel()
+			l.running.cancel(ErrServerCancelled)
 			return nil
 		}
 		l.queue = slices.DeleteFunc(l.queue, func(q queued) bool { return q.req.ID == ev.Request.ID })
@@ -364,7 +366,7 @@ func (l *loop) dropped(ctx context.Context) {
 
 func (l *loop) wait() {
 	if l.running != nil {
-		l.running.cancel()
+		l.running.cancel(nil)
 		<-l.finished
 		l.running = nil
 	}
@@ -380,6 +382,9 @@ func Check(ctx context.Context, claim func(ctx context.Context) ([]romm.InstallR
 	for _, r := range reqs {
 		if _, err := handler.Handle(ctx, r); err != nil {
 			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
 	}
 	return nil

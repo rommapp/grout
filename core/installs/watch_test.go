@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -352,6 +353,17 @@ func (r *rig) waitSocket() func(romm.SocketEvent) {
 	}
 }
 
+func (r *rig) wantStates(want ...State) {
+	r.t.Helper()
+	var got []State
+	for len(r.updates) > 0 {
+		got = append(got, (<-r.updates).State)
+	}
+	if !slices.Equal(got, want) {
+		r.t.Fatalf("states = %v, want %v", got, want)
+	}
+}
+
 func req(id string, rom int, minute int) romm.InstallRequest {
 	return romm.InstallRequest{ID: id, RomID: rom, CreatedAt: time.Date(2026, 12, 24, 11, minute, 0, 0, time.UTC)}
 }
@@ -583,7 +595,7 @@ func TestWatchEndsWithContext(t *testing.T) {
 	case <-time.After(wait):
 		t.Fatal("Run did not end")
 	}
-	r.waitUpdate("a", StateCancelled)
+	r.wantStates(StateQueued, StateDownloading)
 }
 
 func TestWatchLiveClaimsOnQueued(t *testing.T) {
@@ -843,7 +855,7 @@ func TestWatchCancelAfterRetryLaterSettles(t *testing.T) {
 	cancelled := false
 	l := &loop{
 		settled: map[string]bool{},
-		running: &download{req: req("a", 1, 1), cancel: func() { cancelled = true }},
+		running: &download{req: req("a", 1, 1), cancel: func(cause error) { cancelled = cancelled || errors.Is(cause, ErrServerCancelled) }},
 		freed:   true,
 	}
 	if err := l.event(context.Background(), romm.SocketEvent{Kind: romm.SocketInstallCancelled, Request: romm.InstallRequest{ID: "a"}}); err != nil {
@@ -855,4 +867,46 @@ func TestWatchCancelAfterRetryLaterSettles(t *testing.T) {
 	if !cancelled || len(l.queue) != 0 || !l.settled["a"] {
 		t.Fatalf("cancelled %v, queue %+v, settled %v", cancelled, l.queue, l.settled)
 	}
+}
+
+func TestWatchFailedClaimWithSocketUpStaysOnline(t *testing.T) {
+	r := newRig(t, ModeLive)
+	r.start()
+	r.waitClaim()
+	r.waitOnline(online{true, ViaPoll})
+	ev := r.waitSocket()
+	ev(romm.SocketEvent{Kind: romm.SocketConnected})
+	r.waitOnline(online{true, ViaSocket})
+	r.waitClaim()
+	r.queue(claimResult{err: errors.New("dial")})
+	ev(romm.SocketEvent{Kind: romm.SocketInstallQueued})
+	r.waitClaim()
+	ev(romm.SocketEvent{Kind: romm.SocketInstallQueued})
+	r.waitClaim()
+	if n := len(r.onlines); n != 0 {
+		t.Fatalf("online changed %d times, first %+v", n, <-r.onlines)
+	}
+	r.sockErr <- errors.New("dropped")
+	r.waitOnline(online{false, ViaPoll})
+}
+
+func TestCheckStopped(t *testing.T) {
+	r := newRig(t, ModeAdaptive)
+	r.blockGame(1)
+	r.queue(claimResult{reqs: []romm.InstallRequest{req("a", 1, 1), req("b", 2, 2)}})
+	ctx, cancel := context.WithCancel(context.Background())
+	end := make(chan error, 1)
+	go func() { end <- Check(ctx, r.claim, r.cfg.Handler) }()
+	r.waitDownload(1)
+	cancel()
+	select {
+	case err := <-end:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Check = %v", err)
+		}
+	case <-time.After(wait):
+		t.Fatal("Check did not end")
+	}
+	r.wantStates(StateQueued, StateDownloading)
+	r.noReport()
 }

@@ -22,6 +22,8 @@ const (
 	reasonDamaged     = "The download was damaged"
 )
 
+var ErrServerCancelled = errors.New("RomM cancelled the install request")
+
 type pendingReport struct {
 	update Update
 	status romm.InstallStatus
@@ -77,7 +79,7 @@ func chooseFile(game Game, ids []int) int {
 
 func (h *Handler) failed(ctx context.Context, u Update, err error) (Outcome, error) {
 	if ctx.Err() != nil {
-		return h.cancelled(u), nil
+		return h.cancelled(ctx, u), nil
 	}
 	var reason string
 	switch h.deps.Classify(err) {
@@ -149,9 +151,11 @@ func settled(err error) bool {
 	return romm.IsNotFound(err) || errors.As(err, &se) && se.Code == http.StatusConflict
 }
 
-func (h *Handler) cancelled(u Update) Outcome {
+func (h *Handler) cancelled(ctx context.Context, u Update) Outcome {
 	delete(h.attempts, u.RequestID)
-	h.emit(u, StateCancelled)
+	if errors.Is(context.Cause(ctx), ErrServerCancelled) {
+		h.emit(u, StateCancelled)
+	}
 	return OutcomeDropped
 }
 

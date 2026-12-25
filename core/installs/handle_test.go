@@ -293,7 +293,20 @@ func TestHandleLookupFailures(t *testing.T) {
 	f.checkFailed(t, "Game is gone from the server")
 }
 
-func TestHandleCancelLeavesNothing(t *testing.T) {
+func TestHandleCancelledByRomM(t *testing.T) {
+	f := newFake()
+	ctx, cancel := context.WithCancelCause(context.Background())
+	f.onDownload = func() { cancel(ErrServerCancelled) }
+	f.downloadErr = []error{errStorage}
+	h := f.handler()
+	got, err := h.Handle(ctx, request())
+	if err != nil || got != OutcomeDropped {
+		t.Fatalf("Handle = %v, %v", got, err)
+	}
+	f.check(t, nil, []Update{f.update(StateQueued, ""), f.update(StateDownloading, ""), f.update(StateCancelled, "")})
+}
+
+func TestHandleStoppedEmitsNothingFinal(t *testing.T) {
 	f := newFake()
 	ctx, cancel := context.WithCancel(context.Background())
 	f.onDownload = cancel
@@ -303,7 +316,7 @@ func TestHandleCancelLeavesNothing(t *testing.T) {
 	if err != nil || got != OutcomeDropped {
 		t.Fatalf("Handle = %v, %v", got, err)
 	}
-	f.check(t, nil, []Update{f.update(StateQueued, ""), f.update(StateDownloading, ""), f.update(StateCancelled, "")})
+	f.check(t, nil, []Update{f.update(StateQueued, ""), f.update(StateDownloading, "")})
 }
 
 func TestHandleReportGoneDropped(t *testing.T) {
