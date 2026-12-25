@@ -257,7 +257,7 @@ Errors: `not_configured`, `server_unreachable`, `unauthorized`, `server_too_old`
 
 ### `library.scan`
 
-Arguments: none. Works without a RomM host.
+Arguments: none. Works without a RomM host, but walks only the ROM folders of platforms an earlier `library.refresh` stored, so before the first refresh it finds nothing.
 
 Result: ScanResult, `{ "files", "matched", "platforms", "skipped_folders": [] }`. Folders that could not be read are listed and skipped.
 
